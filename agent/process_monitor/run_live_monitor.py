@@ -2,10 +2,10 @@
 Module: run_live_monitor.py
 Mục đích: Script chạy thử nghiệm trực tiếp trên màn hình Windows của lập trình viên.
 Hiển thị thời gian thực (Real-time Console Dashboard):
-- Ứng dụng con đang dùng (Active Window & Process Name).
+- Ứng dụng con đang dùng (Process Name & SHA-256 Hash - Tuân thủ F2 & NT2: Không lưu tiêu đề cửa sổ).
 - Phân loại (STUDY vs ENTERTAINMENT vs SYSTEM).
-- Thời gian nhàn rỗi (User Idle Detection - nếu rời máy thì không đếm).
-- Ngân sách giải trí còn lại và cảnh báo minh bạch (NT1).
+- Thời gian nhàn rỗi (User Idle Detection - chuẩn F1: 300s thực tế / 10s chế độ demo nhanh).
+- Ngân sách giải trí còn lại, ân hạn 60s và cảnh báo minh bạch (NT1 & F1).
 """
 
 import sys
@@ -45,29 +45,33 @@ def on_warning_notification(remaining_minutes: int, reason: str):
 
 def on_enforce_action(action: str, process_name: str, reason: str):
     """Callback khi hệ thống thực thi hạn chế ứng dụng."""
-    print(f"\n🛑 [THỰC THI HẠN CHẾ]: Ứng dụng '{process_name}' bị hạn chế vì lý do: {reason}!")
+    print(f"\n🛑 [{action}]: Ứng dụng '{process_name}' bị can thiệp vì lý do: {reason}!")
 
 
 def main():
-    print("=" * 70)
+    print("=" * 75)
     print("🚀 OPENGUARD KIDS - GIÁM SÁT TIẾN TRÌNH & SCREEN-TIME (LIVE CONSOLE)")
-    print("   Tuân thủ nguyên tắc: NT1 (Minh bạch) - NT2 (Tối thiểu hóa dữ liệu) - NT3 (Quyền lên tiếng)")
-    print("=" * 70)
+    print("   Tuân thủ: NT1 (Minh bạch) - NT2 (Không lưu Title) - F1 (Anti-Tamper) - F2 (SHA-256)")
+    print("=" * 75)
 
-    # Khởi tạo Policy giả lập: 30 phút giải trí/ngày, cảnh báo ở các mốc 10, 5, 1 phút
+    # Khởi tạo Policy giả lập: 30 phút ngày thường, 60 phút cuối tuần, cảnh báo 10, 5, 1 phút, ân hạn 60s
     policy = ScreenTimePolicy(
         daily_entertainment_limit_minutes=30,
+        weekday_limit_minutes=30,
+        weekend_limit_minutes=60,
         curfew_enabled=True,
         curfew_start_hour=22,
         curfew_start_minute=0,
         curfew_end_hour=6,
         curfew_end_minute=0,
-        warning_thresholds=[10, 5, 1]
+        warning_thresholds=[10, 5, 1],
+        grace_period_seconds=60,
     )
 
     classifier = AppClassifier()
-    # Để demo Idle nhanh, đặt ngưỡng 10 giây không chạm chuột/phím sẽ coi là Idle
-    tracker = WindowTracker(classifier=classifier, idle_threshold_seconds=10.0)
+    # Chuẩn F1 là 300s (5 phút); ở chế độ demo trực quan có thể truyền --demo-idle để test nhanh 10s
+    idle_sec = 10.0 if "--demo-idle" in sys.argv else 300.0
+    tracker = WindowTracker(classifier=classifier, idle_threshold_seconds=idle_sec)
 
     manager = ScreenTimeManager(
         policy=policy,
@@ -77,7 +81,7 @@ def main():
     )
 
     print("👉 Hãy thử chuyển qua lại giữa các cửa sổ (VS Code, Chrome, Game, Notepad)...")
-    print("👉 Hãy thử buông chuột trong 10 giây để xem chế độ Idle tự động kích hoạt.")
+    print(f"👉 Ngưỡng Idle hiện tại: {idle_sec:.0f} giây (mặc định chuẩn F1 là 300s = 5 phút).")
     print("🛑 Nhấn Ctrl + C để dừng script.\n")
 
     last_tick_time = time.time()
@@ -96,7 +100,7 @@ def main():
             # Gọi tick để cập nhật
             window = manager.tick(elapsed_seconds=elapsed)
 
-            now_str = datetime.datetime.now().strftime("%H:%M:%S")
+            now_str = manager.get_trusted_now().strftime("%H:%M:%S")
             rem_sec = manager.get_remaining_entertainment_seconds()
             rem_min = int(rem_sec // 60)
             rem_rem_sec = int(rem_sec % 60)
@@ -105,23 +109,24 @@ def main():
                 print(f"[{now_str}] 💤 [NGƯỜI DÙNG VẮNG MẶT / IDLE ({idle_seconds:.1f}s)]: Tạm dừng đếm giờ!")
             elif window:
                 icon = "📚" if window.category == AppCategory.STUDY else ("🎮" if window.category == AppCategory.ENTERTAINMENT else "⚙️")
+                sha_short = (window.sha256_hash[:12] + "...") if window.sha256_hash else "N/A"
                 print(
                     f"[{now_str}] {icon} [{window.category.value:13}] "
-                    f"App: {window.process_name:20} | Title: {window.window_title[:30]:30} | "
+                    f"App: {window.process_name:20} | SHA256: {sha_short:15} | "
                     f"Giải trí còn: {rem_min:02d}m{rem_rem_sec:02d}s"
                 )
             else:
-                print(f"[{now_str}] 🖥️ Không có cửa sổ ứng dụng người dùng nào đang kích hoạt.")
+                print(f"[{now_str}] 🖥️ Màn hình khóa hoặc không có cửa sổ người dùng kích hoạt.")
 
     except KeyboardInterrupt:
-        print("\n\n" + "=" * 70)
-        print("📊 TỔNG KẾT PHIÊN LÀM VIỆC (LOCAL METRICS):")
+        print("\n\n" + "=" * 75)
+        print("📊 TỔNG KẾT PHIÊN LÀM VIỆC (LOCAL METRICS - CHUẨN NT2 & F3):")
         print(f"   - Thời gian học tập hôm nay : {manager.study_seconds_used:.1f} giây")
         print(f"   - Thời gian giải trí hôm nay: {manager.entertainment_seconds_used:.1f} giây")
-        print("   - Thống kê chi tiết từng ứng dụng (NT2 metadata):")
+        print("   - Thống kê chi tiết từng ứng dụng (NT2 metadata - không lưu tiêu đề cửa sổ):")
         for app, sec in manager.app_usage_seconds.items():
             print(f"     + {app:25}: {sec:.1f} giây")
-        print("=" * 70)
+        print("=" * 75)
         print("✅ Đã dừng bộ giám sát an toàn.")
 
 

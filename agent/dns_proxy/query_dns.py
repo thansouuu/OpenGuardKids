@@ -2,6 +2,7 @@
 Module: query_dns.py
 Mục đích: Công cụ tương tác cho phép bạn gõ bất kỳ tên miền nào và tận mắt thấy
 socket UDP cục bộ gửi - nhận - bắt gói tin DNS như thế nào.
+Tuân thủ quy định kiểm thử: Chỉ sử dụng các tên miền mô phỏng an toàn, trung tính.
 """
 
 import sys
@@ -50,7 +51,7 @@ def query_domain(domain: str):
         print(f"  └── Danh sách IP nhận được: {ips}")
         if "127.0.0.1" in ips:
             print("  └── 👉 KẾT LUẬN: Trang này ĐÃ BỊ CHẶN (Điều hướng về Block Page)!")
-        elif any(ip in ["216.239.38.120", "216.239.38.119", "204.79.197.220"] for ip in ips):
+        elif any(ip in ["216.239.38.120", "216.239.38.119", "204.79.197.220", "52.142.124.215"] for ip in ips):
             print("  └── 👉 KẾT LUẬN: ĐÃ ÉP SAFESEARCH THÀNH CÔNG (Nội dung sạch)!")
         else:
             print("  └── 👉 KẾT LUẬN: ĐƯỢC PHÉP TRUY CẬP (IP thật từ Internet)!")
@@ -82,12 +83,12 @@ def main():
 
     try:
         if len(sys.argv) > 1:
-            # Nếu truyền domain qua dòng lệnh: python query_dns.py pornhub.com
+            # Nếu truyền domain qua dòng lệnh: python query_dns.py adult-sim-01.example.com
             for dom in sys.argv[1:]:
                 query_domain(dom)
         else:
-            # Chạy thử 4 tên miền mẫu để xem quy trình
-            sample_domains = ["pornhub.com", "google.com", "youtube.com", "chinhphu.vn"]
+            # Chạy thử các tên miền mẫu an toàn để xem quy trình
+            sample_domains = ["adult-sim-01.example.com", "bet88.com", "google.com", "youtube.com", "chinhphu.vn"]
             for dom in sample_domains:
                 query_domain(dom)
                 time.sleep(0.5)

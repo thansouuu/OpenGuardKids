@@ -1,10 +1,13 @@
 """
 Module: tracker.py
-Mục đích: Sử dụng Windows Win32 API để theo dõi cửa sổ đang kích hoạt (Foreground Window)
-và phát hiện trạng thái không hoạt động (User Idle Detection).
-Tuân thủ tiêu chuẩn đạo đức:
+Mục đích: Sử dụng Windows Win32 API để theo dõi tiến trình cửa sổ đang kích hoạt (Foreground Window),
+          kiểm tra khóa màn hình và phát hiện trạng thái không hoạt động (User Idle Detection - 5 phút).
+Tuân thủ tiêu chuẩn đạo đức & kỹ thuật:
 - NT1: Minh bạch, không chạy giấu lén.
-- NT2: Thu nhỏ dữ liệu (Data Minimization) - Không ghi bàn phím (NO keylogger), không chụp màn hình (NO screen capture).
+- NT2: Tối thiểu dữ liệu (Data Minimization) - Tuyệt đối KHÔNG lưu tiêu đề cửa sổ, không ghi bàn phím (NO keylogger),
+       không chụp màn hình (NO screen capture).
+- F1: Không tính thời gian khi máy khóa màn hình hoặc không có thao tác quá 5 phút (300 giây).
+- F2: Lấy đường dẫn tệp thực thi và mã băm SHA-256 để nhận diện chính xác ứng dụng khi bị đổi tên.
 """
 
 import sys
@@ -30,17 +33,27 @@ class LASTINPUTINFO(ctypes.Structure):
 
 
 class WindowTracker:
-    """Theo dõi cửa sổ đang thao tác và đo đếm thời gian thực trên Windows."""
+    """Theo dõi tiến trình đang thao tác và đo đếm thời gian thực trên Windows."""
 
-    def __init__(self, classifier: Optional[AppClassifier] = None, idle_threshold_seconds: float = 120.0):
+    LOCK_SCREEN_PROCESSES = {"lockapp.exe", "logonui.exe", "scrnsave.scr"}
+
+    def __init__(
+        self,
+        classifier: Optional[AppClassifier] = None,
+        idle_threshold_seconds: float = 300.0,
+        store_window_title: bool = False,
+    ):
         self.classifier = classifier or AppClassifier()
-        self.idle_threshold_seconds = idle_threshold_seconds  # Mặc định 2 phút không động chuột/phím -> Coi là Idle
+        # F1 BẮT BUỘC: Không tính thời gian khi không có thao tác quá 5 phút (300 giây)
+        self.idle_threshold_seconds = idle_threshold_seconds
+        # NT2 BẮT BUỘC: Không lưu tiêu đề cửa sổ vào đối tượng kết quả / bản ghi
+        self.store_window_title = store_window_title
         self._is_windows = sys.platform == "win32"
 
     def get_idle_duration_seconds(self) -> float:
         """
         Tính toán thời gian người dùng không chạm vào bàn phím hoặc chuột.
-        Nếu trẻ rời máy đi uống nước/làm bài tập giấy, ta không đếm trừ giờ giải trí.
+        Nếu trẻ rời máy quá 5 phút (300s), hệ thống không đếm trừ giờ sử dụng (F1).
         """
         if not self._is_windows:
             return 0.0
@@ -49,43 +62,38 @@ class WindowTracker:
             lii = LASTINPUTINFO()
             lii.cbSize = ctypes.sizeof(LASTINPUTINFO)
             if ctypes.windll.user32.GetLastInputInfo(ctypes.byref(lii)):
-                millis = ctypes.windll.kernel32.GetTickCount() - lii.dwTime
-                return max(0.0, millis / 1000.0)
+                # Xử lý tràn số unsigned 32-bit của GetTickCount
+                tick_now = ctypes.windll.kernel32.GetTickCount() & 0xFFFFFFFF
+                elapsed_ms = (tick_now - (lii.dwTime & 0xFFFFFFFF)) & 0xFFFFFFFF
+                return max(0.0, elapsed_ms / 1000.0)
         except Exception:
             pass
         return 0.0
 
     def is_user_idle(self) -> bool:
-        """Kiểm tra người dùng có đang ở trạng thái nhàn rỗi (vắng mặt) không."""
+        """Kiểm tra người dùng có đang ở trạng thái nhàn rỗi (quá 5 phút không thao tác) không."""
         return self.get_idle_duration_seconds() >= self.idle_threshold_seconds
 
-    def _get_process_name_from_pid(self, pid: int) -> str:
-        """Lấy tên file thực thi (.exe) từ Process ID (PID)."""
+    def _get_process_details_from_pid(self, pid: int) -> Tuple[str, str]:
+        """Lấy tên file thực thi (.exe) và đường dẫn đầy đủ từ Process ID (PID)."""
         if pid <= 0:
-            return ""
+            return ("", "")
         try:
             process = psutil.Process(pid)
-            return process.name()
+            name = process.name() or ""
+            try:
+                exe_path = process.exe() or ""
+            except (psutil.AccessDenied, Exception):
+                exe_path = ""
+            return (name, exe_path)
         except (psutil.NoSuchProcess, psutil.AccessDenied, Exception):
-            return ""
-
-    def _sanitize_title(self, raw_title: str) -> str:
-        """
-        Làm sạch tiêu đề cửa sổ theo nguyên tắc NT2 (Data Minimization):
-        - Cắt ngắn tối đa 80 ký tự.
-        - Loại bỏ các ký tự xuống dòng hoặc khoảng trắng thừa.
-        """
-        if not raw_title:
-            return ""
-        cleaned = " ".join(raw_title.strip().split())
-        if len(cleaned) > 80:
-            cleaned = cleaned[:77] + "..."
-        return cleaned
+            return ("", "")
 
     def get_foreground_window_info(self) -> Optional[WindowInfo]:
         """
-        Lấy thông tin cửa sổ hiện tại mà người dùng đang tương tác.
-        Trả về None nếu máy tính đang khóa màn hình hoặc ở màn hình chờ (Screensaver).
+        Lấy thông tin tiến trình hiện tại mà người dùng đang tương tác.
+        Trả về None nếu máy tính đang khóa màn hình (LockApp/LogonUI) hoặc ở màn hình chờ (F1).
+        Tuân thủ NT2: Không lưu tiêu đề cửa sổ vào WindowInfo trả về (trừ khi bật cờ debug cục bộ).
         """
         if not self._is_windows:
             return None
@@ -93,17 +101,10 @@ class WindowTracker:
         try:
             hwnd = ctypes.windll.user32.GetForegroundWindow()
             if not hwnd:
+                # Khi màn hình khóa (Win+L) hoặc UAC secure desktop, GetForegroundWindow trả về 0
                 return None
 
-            # 1. Lấy Tiêu đề cửa sổ
-            length = ctypes.windll.user32.GetWindowTextLengthW(hwnd)
-            title = ""
-            if length > 0:
-                buffer = ctypes.create_unicode_buffer(length + 1)
-                ctypes.windll.user32.GetWindowTextW(hwnd, buffer, length + 1)
-                title = buffer.value
-
-            # 2. Lấy Process ID
+            # 1. Lấy Process ID
             pid = ctypes.c_ulong()
             ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             pid_val = pid.value
@@ -111,22 +112,39 @@ class WindowTracker:
             if pid_val <= 0:
                 return None
 
-            # 3. Lấy tên tiến trình (.exe)
-            process_name = self._get_process_name_from_pid(pid_val)
+            # 2. Lấy tên tiến trình (.exe) và đường dẫn tệp thực thi
+            process_name, exe_path = self._get_process_details_from_pid(pid_val)
             if not process_name:
                 return None
 
-            # 4. Phân loại ứng dụng
-            sanitized_title = self._sanitize_title(title)
-            category = self.classifier.classify(process_name, sanitized_title)
+            # Nếu đang ở màn hình khóa Windows (LockApp.exe / LogonUI.exe) -> coi như máy đang khóa (F1)
+            if process_name.lower() in self.LOCK_SCREEN_PROCESSES:
+                return None
+
+            # 3. Tính mã băm SHA-256 (có cache) và tên chuẩn để chống đổi tên file .exe (F2)
+            sha256_hash = self.classifier.compute_file_sha256(exe_path) if exe_path else ""
+            canonical_name = self.classifier.resolve_canonical_name(
+                process_name, exe_path=exe_path, sha256_hash=sha256_hash
+            )
+
+            # 4. Phân loại ứng dụng (NT2: không lưu tiêu đề cửa sổ)
+            category = self.classifier.classify(
+                process_name,
+                window_title="",
+                exe_path=exe_path,
+                sha256_hash=sha256_hash,
+            )
 
             return WindowInfo(
                 hwnd=hwnd,
                 pid=pid_val,
                 process_name=process_name,
-                window_title=sanitized_title,
+                window_title="",  # NT2: Không lưu tiêu đề cửa sổ
                 category=category,
-                timestamp=time.time()
+                timestamp=time.time(),
+                exe_path=exe_path,
+                sha256_hash=sha256_hash,
+                canonical_name=canonical_name,
             )
         except Exception:
             return None
