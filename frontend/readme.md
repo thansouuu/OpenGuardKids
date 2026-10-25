@@ -282,11 +282,21 @@ export const mockAppState = {
 
 ---
 
-## 🚀 4. Hướng Dẫn Khởi Tạo Nhanh Cho Frontend Dev
+## 🚀 4. Hướng Dẫn Cài Đặt & Khởi Chạy Frontend (React + Vite)
 
-```bash
-cd frontend
-npm create vite@latest . -- --template react
-npm install tailwindcss @tailwindcss/vite lucide-react axios chart.js react-chartjs-2
-npm run dev
+> **Lưu ý:** Hãy đảm bảo máy chủ **Backend (`http://127.0.0.1:8000`)** đã được bật ở một cửa sổ Terminal khác trước khi dùng Frontend.  
+> Trên Windows PowerShell, nếu gặp lỗi chặn thực thi script `npm.ps1`, hãy dùng `npm.cmd` thay cho `npm`.
+
+### 4.1. Cài đặt thư viện (Chạy 1 lần đầu)
+```powershell
+cd OpenGuardKids/frontend
+npm.cmd install
 ```
+
+### 4.2. Khởi chạy Máy chủ Frontend (Cổng `5173`)
+Mở **Terminal 2 (PowerShell)** và chạy:
+```powershell
+cd OpenGuardKids/frontend
+npm.cmd run dev
+```
+- **Địa chỉ Giao diện Web (Mở trên trình duyệt):** `http://127.0.0.1:5173` *(hoặc `http://localhost:5173`)*

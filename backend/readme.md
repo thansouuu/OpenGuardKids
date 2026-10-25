@@ -240,9 +240,19 @@ Backend Dev phối hợp tạo file `PRIVACY.md` ở thư mục gốc của dự
 
 ## 🚀 5. Cài Đặt & Khởi Chạy Nhanh Cho Backend Dev
 
-```bash
-cd backend
-pip install "fastapi[all]" uvicorn sqlalchemy "passlib[argon2]" argon2-cffi pyjwt cryptography
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
+### 5.1. Cài đặt thư viện (Chạy 1 lần đầu)
+```powershell
+cd OpenGuardKids/backend
+python -m pip install fastapi "uvicorn[standard]" sqlalchemy argon2-cffi passlib pyjwt cryptography httpx pytest email-validator
 ```
-- **Swagger UI kiểm thử trực tiếp:** `http://localhost:8000/docs`
+
+### 5.2. Khởi chạy Máy chủ Backend (Cổng `8000`)
+Mở **Terminal 1 (PowerShell)** và chạy:
+```powershell
+cd OpenGuardKids/backend
+python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+- **Địa chỉ Backend:** `http://127.0.0.1:8000`
+- **Swagger UI kiểm thử trực tiếp API:** `http://127.0.0.1:8000/docs`
+- **Chạy kiểm thử tự động (Unit & Integration Tests):** `python test_backend.py` (hoặc `python -m pytest test_backend.py -v`)
+- **Chạy kịch bản Demo console:** `python demo_flow.py`
