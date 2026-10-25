@@ -46,38 +46,32 @@ Dựa sát vào file `MoTa_Doan_QLyViecSuDungPCCuaTre.docx`, hãy soạn bản t
 
 ---
 
-#### 💻 Nhiệm vụ B: Các hạng mục UI/UX trên code `frontend/` cần hoàn thiện thêm (trước 19h00 30/10)
-Code giao diện hiện tại trong `ParentPortal.jsx` và `ChildAgent.jsx` đã rất đẹp, nhưng để **ăn trọn 100% điểm nghiệm thu F1–F5 trong file mô tả của thầy**, bạn cần bổ sung thêm 6 điểm sau trên giao diện:
+#### 💻 Nhiệm vụ B: Xây dựng 2 Component UI độc lập & Chuẩn hóa Mock Data (trước 19h00 30/10)
 
-1. **Đổi mã ghép đôi từ 6 chữ số sang Mã 8 Ký Tự + Checkbox Nghị định 13/2023 (Mục 2.3 BẮT BUỘC):**
-   - Trong `mockData.js` (dòng 138) và hàm `handleGenerateOtp` ở `App.jsx` (dòng 369) đang tạo mã 6 số (`824913`). Hãy đổi sang sinh **mã 8 ký tự chữ-số** (VD: `OGK8249A`).
-   - Trên màn hình `/devices/pair` (`ParentPortal.jsx`), thêm ô Checkbox bắt buộc phải tích trước khi bấm tạo mã: *"Tôi là phụ huynh/người giám hộ hợp pháp và đồng ý thiết lập công cụ đồng hành trên máy tính của con (theo Nghị định 13/2023/NĐ-CP)"*.
-2. **Bổ sung Lưới chọn Ma trận Lịch tuần $7 \times 48$ (Độ phân giải 30 phút) & Quota Ngày thường / Cuối tuần (Mục F1 BẮT BUỘC):**
-   - Trên màn hình `/policies`, tách thanh trượt giới hạn giờ thành 2 cấu hình riêng: **Hạn mức Ngày thường (Thứ 2 – Thứ 6)** và **Hạn mức Cuối tuần (Thứ 7 – Chủ nhật)**.
-   - Vẽ bảng lưới **$7 \text{ ngày} \times 48 \text{ khung 30 phút}$** cho phép phụ huynh bấm chọn các khung giờ Cho phép (màu xanh) / Khóa máy (màu đỏ). *(Có thể tham khảo giao diện lưới $7 \times 48$ mẫu đã dựng sẵn tại `http://127.0.0.1:8000/demo` của Backend)*.
-3. **Bổ sung Cụm Nút Lệnh Khẩn Cấp Qua WebSocket ($< 5$ giây) trên `/dashboard` (Mục F4 BẮT BUỘC):**
-   - Thêm 3 nút bấm thao tác nhanh ngay trên thẻ Thiết bị của con ở trang `/dashboard`:
-     - **[🔒 Khóa máy ngay (`LOCK_NOW`)]**
-     - **[🔓 Mở khóa (`UNLOCK`)]**
-     - **[⏱️ Cộng nóng +15 phút (`ADD_TIME`)]**
-4. **Bổ sung Quản lý Ứng dụng kèm Mã băm SHA-256 & Nút Preset 6–11 tuổi (Mục F2 BẮT BUỘC):**
-   - Trên màn hình `/policies`, thêm nút **[👶 Áp dụng nhanh chính sách mặc định cho trẻ 6–11 tuổi]** (tự động bật chặn Mạng xã hội, Trò chơi, Nội dung không phù hợp; mở Giáo dục & Giải trí phù hợp lứa tuổi).
-   - Thêm bảng **Danh sách kiểm soát ứng dụng (`.exe`) kèm cột Mã băm SHA-256** (giải thích rõ: giúp nhận diện đúng khi trẻ đổi tên `notepad.exe` thành `game.exe`).
-5. **Bổ sung Nút "Xóa toàn bộ dữ liệu của con tôi" & Chuẩn hóa Top 10 (Mục F3 BẮT BUỘC):**
-   - Trên màn hình `/activity` (Báo cáo), hiển thị **Top 10 Ứng dụng** và **Top 10 Tên miền cấp hai** (lưu ý: đổi nhãn trường `title` trong `appUsageTop` thành tên gợi nhớ của ứng dụng, tuyệt đối không hiển thị tiêu đề cửa sổ theo NT2).
-   - Thêm nút màu đỏ **[🗑️ Xóa toàn bộ dữ liệu của con tôi]** (ghi chú rõ: *"Dữ liệu tự động xóa sau 90 ngày. Bấm nút này sẽ xóa sạch lịch sử hoạt động trên cả Server và bộ đệm của Agent"*).
-6. **Hiển thị đầy đủ thông tin Nhật ký Kiểm toán (Audit Log - Mục F4 & NT5 BẮT BUỘC):**
-   - Trong bảng Nhật ký thay đổi quy tắc (ở cả `ParentPortal.jsx` và `ChildAgent.jsx`), bổ sung hiển thị rõ các trường bắt buộc của mục F4: **Ai thay đổi (`actor`)**, **Lúc nào (`timestamp`)**, **Từ địa chỉ IP nào (`ipAddress`)**, và **Giá trị cũ (`oldValue`) $\rightarrow$ Giá trị mới (`newValue`)**.
-7. **Phối hợp với Backend Developer để nối API thật:**
-   - Hỗ trợ Backend Developer kiểm tra giao diện sau khi Backend nối `services/api.js` vào máy chủ FastAPI cổng `8000`.
+> **⚡ Phân chia chống đụng file (Git Conflict) & Cân bằng khối lượng 50–50:**  
+> Vì tuần này bạn đã phụ trách viết **Bản thảo Báo cáo 4–6 trang** và trong cùng thời gian đó **Backend Developer** sẽ mở các file `frontend/src/services/api.js`, `ParentPortal.jsx`, `ChildAgent.jsx`, `PairingModal.jsx` để nối API thật + gắn các nút lệnh gọi API, nên để **2 bạn code song song không bao giờ bị đụng file (Git Conflict)**, phần code của Frontend tuần này được tách gọn vào **3 file riêng biệt** sau:
+
+1. **Tạo Component độc lập `frontend/src/components/WeeklyScheduleGrid.jsx` (Mục F1 BẮT BUỘC):**
+   - Thiết kế thanh trượt tách biệt 2 cấu hình: **Hạn mức Ngày thường (Thứ 2 – Thứ 6)** và **Hạn mức Cuối tuần (Thứ 7 – Chủ nhật)**.
+   - Vẽ bảng lưới **$7 \text{ ngày} \times 48 \text{ khung 30 phút}$** cho phép phụ huynh bấm hoặc kéo chọn các khung giờ Cho phép (màu xanh) / Khóa máy (màu đỏ).
+   - Component nhận `props` chuẩn (`weekdayLimit`, `weekendLimit`, `weeklySchedule`, `onChange`) để Backend chỉ việc `import` vào `ParentPortal.jsx` và nối vào API. *(Có thể tham khảo giao diện lưới $7 \times 48$ mẫu tại `http://127.0.0.1:8000/demo`)*.
+2. **Tạo Component độc lập `frontend/src/components/AppRulesTable.jsx` (Mục F2 BẮT BUỘC):**
+   - Thiết kế nút **[👶 Áp dụng nhanh chính sách mặc định cho trẻ 6–11 tuổi]** (tự động bật chặn Mạng xã hội, Trò chơi, Nội dung không phù hợp; mở Giáo dục & Giải trí phù hợp lứa tuổi).
+   - Thiết kế bảng **Danh sách kiểm soát ứng dụng (`.exe`) kèm cột Mã băm SHA-256** (có ghi chú giải thích rõ: giúp nhận diện đúng ngay cả khi trẻ đổi tên `notepad.exe` thành `game.exe`).
+   - Component nhận `props` (`appRules`, `onApplyPreset6To11`, `onAddRule`, `onRemoveRule`) để Backend nhúng thẳng vào tab `/policies`.
+3. **Chuẩn hóa dữ liệu mẫu trong `frontend/src/data/mockData.js` (Mục 2.3, F3 & NT2):**
+   - Đổi mã ghép đôi mẫu từ 6 chữ số (`824913`) sang **mã 8 ký tự chữ-số** (VD: `OGK8249A`).
+   - Trong `appUsageTop`, đổi nhãn hiển thị sang tên gợi nhớ của ứng dụng, đảm bảo tuyệt đối không mô phỏng tiêu đề cửa sổ (Window Title) hay URL đầy đủ để tuân thủ nguyên tắc `NT2`.
 
 ---
 
-## 🌿 QUY TẮC LÀM VIỆC VỚI GIT (QUAN TRỌNG)
+## 🌿 QUY TẮC LÀM VIỆC VỚI GIT & PHÂN VÙNG FILE TUẦN NÀY (QUAN TRỌNG)
 
 - **Gộp thẳng vào nhánh `main`:** Hai thành viên (`frontend` và `backend`) cứ tự tin làm việc và **merge / push thẳng vào nhánh `main`**, không cần tạo nhiều branch phụ phức tạp.
-- **Giữ đúng phạm vi thư mục:** Ai phụ trách phần nào thì chỉ chỉnh sửa các file nằm trong đúng thư mục của mình (`frontend/` hoặc `backend/`).
-- **Thông báo khi tạo/sửa file bên ngoài thư mục:** Nếu có tạo thêm hoặc chỉnh sửa bất kỳ file nào nằm ở **bên ngoài thư mục `frontend/`** (ví dụ ở thư mục gốc dự án như file báo cáo Word hoặc tài liệu chung), bắt buộc phải **ghi rõ trong nội dung commit (`git commit -m "..."`) là làm gì** và **nhắn báo lại ngay cho nhóm qua Zalo** để mọi người biết mà tải về không bị sót!
+- **Phân vùng file rõ ràng trong tuần này để KHÔNG đụng độ khi code song song:**
+  - **Frontend Developer** chỉ tạo/sửa: `frontend/src/components/WeeklyScheduleGrid.jsx`, `frontend/src/components/AppRulesTable.jsx`, `frontend/src/data/mockData.js` và file Word Báo cáo / Take-Note.
+  - **Backend Developer** sẽ sửa: `frontend/src/services/api.js`, `frontend/src/pages/ParentPortal.jsx`, `frontend/src/pages/ChildAgent.jsx`, `frontend/src/components/PairingModal.jsx` (để nối API thật, gắn cụm nút Lệnh khẩn cấp, nút Xóa dữ liệu, cột Audit Log và `import` 2 component của Frontend vào trang).
+- **Thông báo khi tạo/sửa file bên ngoài phạm vi trên:** Nếu cần sửa bất kỳ file nào nằm ngoài danh sách phân vùng trên, bắt buộc phải **ghi rõ trong nội dung commit (`git commit -m "..."`) là làm gì** và **nhắn báo lại ngay cho nhóm qua Zalo** trước khi sửa!
 
 ---
 

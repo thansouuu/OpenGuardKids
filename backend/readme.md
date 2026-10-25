@@ -50,18 +50,35 @@ Hiện tại phần `backend/` đã hoàn thiện rất tốt các REST API & We
 7. **Nối kênh Real-time WebSocket (`/ws/device/{device_id}`):**
    - Tích hợp `new WebSocket("ws://127.0.0.1:8000/ws/device/...")` hoặc cơ chế đồng bộ thời gian thực để khi Phụ huynh bấm duyệt yêu cầu / khóa máy ngay trên `ParentPortal.jsx`, giao diện `ChildAgent.jsx` nhận được phản hồi trong vòng **$< 5$ giây** (Mục F4).
 
-#### 🛡️ Nhiệm vụ B: Các hạng mục Backend bổ trợ cần hoàn thiện thêm (trước 19h00 30/10)
-1. **Bổ sung Rate Limiting theo IP & Script khởi tạo dữ liệu mẫu (`seed_demo_data.py`):**
-   - Bổ sung giới hạn tần suất request theo địa chỉ IP (Rate Limit - Mục 2.2 & F5) cho các endpoint nhạy cảm (`/auth/login`, `/enroll/pair`).
-   - Tạo sẵn một script/endpoint seed dữ liệu mẫu 7 ngày trong tuần (an toàn, chỉ dùng tên miền giáo dục & tên miền mô phỏng trung tính `*.example.com`) để khi nhóm bật máy thuyết trình là biểu đồ trên React Frontend có sẵn số liệu trực quan ngay lập tức.
+#### 🛡️ Nhiệm vụ B: Gắn các Nút chức năng gắn liền với API trên `ParentPortal.jsx` & Hoàn thiện Backend (trước 19h00 30/10)
+
+> **⚡ Phân chia chống đụng file (Git Conflict) & Cân bằng khối lượng 50–50 với Frontend:**  
+> Vì tuần này **Frontend Developer** phải gánh viết **Bản thảo Báo cáo 4–6 trang** và đang code 2 component tách rời (`frontend/src/components/WeeklyScheduleGrid.jsx` và `frontend/src/components/AppRulesTable.jsx`), nên trong lúc bạn mở `ParentPortal.jsx`, `ChildAgent.jsx` và `PairingModal.jsx` ra để nối API, bạn **phụ trách gắn luôn các nút bấm gọi thẳng xuống API của mình** trên các file đó (để 2 người không bao giờ sửa chung 1 file cùng lúc):
+
+1. **Trên `PairingModal.jsx` / `ParentPortal.jsx` (Mục 2.3 BẮT BUỘC):**
+   - Hiển thị **Mã ghép đôi 8 ký tự** thật lấy từ API `POST /api/v1/enroll/generate-code` và thêm ô Checkbox bắt buộc tích trước khi tạo mã: *"Tôi là phụ huynh/người giám hộ hợp pháp và đồng ý thiết lập công cụ đồng hành trên máy tính của con (theo Nghị định 13/2023/NĐ-CP)"*.
+2. **Trên `ParentPortal.jsx` tab `/dashboard` — Cụm 3 Nút Lệnh Khẩn Cấp WebSocket $< 5$ giây (Mục F4 BẮT BUỘC):**
+   - Gắn 3 nút bấm thao tác nhanh ngay trên thẻ Thiết bị của con và nối thẳng vào API lệnh khẩn của Backend:
+     - **[🔒 Khóa máy ngay (`LOCK_NOW`)]**
+     - **[🔓 Mở khóa (`UNLOCK`)]**
+     - **[⏱️ Cộng nóng +15 phút (`ADD_TIME`)]**
+3. **Trên `ParentPortal.jsx` tab `/activity` — Nút "Xóa toàn bộ dữ liệu của con tôi" (Mục F3 BẮT BUỘC):**
+   - Gắn nút màu đỏ **[🗑️ Xóa toàn bộ dữ liệu của con tôi]** gọi thẳng xuống API xóa dữ liệu (`DELETE /api/v1/reports/{child_id}/wipe` / `DELETE /api/v1/children/{child_id}/data`) kèm ghi chú rõ dữ liệu tự xóa sau 90 ngày.
+4. **Trên bảng Nhật ký Kiểm toán (Audit Log) ở `ParentPortal.jsx` & `ChildAgent.jsx` (Mục F4 & NT5 BẮT BUỘC):**
+   - Hiển thị đầy đủ các trường trả về từ API `/api/v1/audit/{child_id}`: **Ai thay đổi (`actor_name`)**, **Lúc nào (`timestamp`)**, **Từ địa chỉ IP nào (`ip_address`)**, và **Giá trị cũ (`old_value`) $\rightarrow$ Giá trị mới (`new_value`)**.
+5. **Nhúng 2 Component của Frontend vào tab `/policies` & Tạo Script Seed Data (`seed_demo_data.py`):**
+   - Khi Frontend tạo xong `WeeklyScheduleGrid.jsx` và `AppRulesTable.jsx`, bạn `import` 2 component đó vào tab `/policies` trên `ParentPortal.jsx` và truyền dữ liệu từ API `/api/v1/policy/{child_id}` vào.
+   - Bổ sung giới hạn tần suất request theo IP (Rate Limit - Mục 2.2 & F5) và tạo script `seed_demo_data.py` bơm sẵn dữ liệu mẫu 7 ngày (an toàn, chỉ dùng tên miền giáo dục & tên miền mô phỏng `*.example.com`) để bật máy lên là biểu đồ Frontend có số liệu đẹp ngay.
 
 ---
 
-## 🌿 QUY TẮC LÀM VIỆC VỚI GIT (QUAN TRỌNG)
+## 🌿 QUY TẮC LÀM VIỆC VỚI GIT & PHÂN VÙNG FILE TUẦN NÀY (QUAN TRỌNG)
 
 - **Gộp thẳng vào nhánh `main`:** Hai thành viên (`backend` và `frontend`) cứ tự tin làm việc và **merge / push thẳng vào nhánh `main`**, không cần tạo nhiều branch phụ phức tạp.
-- **Giữ đúng phạm vi thư mục:** Ai phụ trách phần nào thì chỉ chỉnh sửa các file nằm trong đúng thư mục của mình (`backend/` hoặc `frontend/`, riêng lúc nối API có thể sửa `frontend/src/services/api.js` và các chỗ gọi API trong `frontend/src/`).
-- **Thông báo khi tạo/sửa file bên ngoài thư mục:** Nếu có tạo thêm hoặc chỉnh sửa bất kỳ file nào nằm ở **bên ngoài thư mục của mình** (ví dụ ở thư mục gốc của dự án như `PRIVACY.md`), bắt buộc phải **ghi rõ trong nội dung commit (`git commit -m "..."`) là thêm/sửa file gì ở ngoài** và **nhắn báo lại ngay cho nhóm qua Zalo** để mọi người biết mà tải về không bị sót!
+- **Phân vùng file rõ ràng trong tuần này để KHÔNG đụng độ khi code song song:**
+  - **Backend Developer** toàn quyền chỉnh sửa: Thư mục `backend/` + các file `frontend/src/services/api.js`, `frontend/src/pages/ParentPortal.jsx`, `frontend/src/pages/ChildAgent.jsx`, `frontend/src/components/PairingModal.jsx` và file Word Take-Note của Backend.
+  - **Frontend Developer** chỉ tạo/sửa: `frontend/src/components/WeeklyScheduleGrid.jsx`, `frontend/src/components/AppRulesTable.jsx`, `frontend/src/data/mockData.js` và file Word Báo cáo 4–6 trang / Take-Note của Frontend.
+- **Thông báo khi tạo/sửa file bên ngoài phạm vi trên:** Nếu cần sửa bất kỳ file nào nằm ngoài danh sách phân vùng trên (ví dụ ở thư mục gốc của dự án), bắt buộc phải **ghi rõ trong nội dung commit (`git commit -m "..."`) là thêm/sửa file gì** và **nhắn báo lại ngay cho nhóm qua Zalo** trước khi sửa!
 
 ---
 
