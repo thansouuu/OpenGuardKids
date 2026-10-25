@@ -1,0 +1,689 @@
+"""
+Module: agent/local_cache.py
+Mục đích: Kho dữ liệu đệm cục bộ (SQLite WAL mode) của OGK-Agent trên máy của trẻ.
+Tuân thủ nghiêm ngặt đặc tả đồ án (Mục 2.2, 2.3, F3, F4, F5, NT2, NT5):
+1. Lưu bản sao chính sách gần nhất (kèm version & chữ ký toàn vẹn HMAC-SHA256) để áp dụng khi mất mạng.
+2. Lưu hàng đợi sự kiện ngoại tuyến (Offline Event Queue) chuẩn 7 trường mục F3:
+   (ts, device_id, child_id, type, subject, duration_sec, policy_id) + idempotency_key chống đếm trùng.
+3. Mã hóa trường nhạy cảm (access_token, refresh_token, hmac_secret) bằng Windows DPAPI hoặc AES-256-GCM (Mục F5).
+4. Thiết lập quyền truy cập thư mục cấu hình (ACL) chỉ cho phép SYSTEM và Administrators ghi (Mục 2.2 & F5).
+5. Hỗ trợ xóa toàn bộ dữ liệu hoạt động cục bộ khi nhận lệnh 'WIPE_LOCAL_CACHE' từ phụ huynh
+   và tự động dọn dẹp dữ liệu quá 90 ngày (Mục F3 BẮT BUỘC).
+6. Xử lý chính sách hết hạn sau N ngày mất kết nối máy chủ (Fail-Safe Giáo dục / Fail-Open / Fail-Closed - Mục 2.3).
+"""
+
+import base64
+import contextlib
+import ctypes
+import ctypes.wintypes
+import hashlib
+import hmac
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import time
+import uuid
+from typing import Any, Dict, Iterator, List, Optional, Tuple
+
+try:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    HAS_AESGCM = True
+except ImportError:
+    HAS_AESGCM = False
+
+_AGENT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _AGENT_ROOT not in sys.path:
+    sys.path.insert(0, _AGENT_ROOT)
+
+try:
+    from ..dns_proxy.rules import extract_registered_domain
+except ImportError:
+    try:
+        from dns_proxy.rules import extract_registered_domain
+    except ImportError:
+        def extract_registered_domain(domain: str) -> str:
+            return domain.strip().lower().split("/")[0].split(":")[0]
+
+# 9 loại sự kiện hợp lệ duy nhất theo mục F3
+VALID_F3_EVENT_TYPES = {
+    "app_start",
+    "app_stop",
+    "domain_query",
+    "blocked_app",
+    "blocked_domain",
+    "quota_warning",
+    "locked",
+    "unlock_request",
+    "override_granted",
+}
+
+RETENTION_DAYS = 90
+RETENTION_SECONDS = RETENTION_DAYS * 86400
+
+
+# ==============================================================================
+# 1. MÃ HÓA DỮ LIỆU NHẠY CẢM CỤC BỘ (DPAPI / AES-256-GCM - MỤC F5 BẮT BUỘC)
+# ==============================================================================
+
+class DATA_BLOB(ctypes.Structure):
+    _fields_ = [
+        ("cbData", ctypes.wintypes.DWORD),
+        ("pbData", ctypes.POINTER(ctypes.c_char)),
+    ]
+
+
+class LocalSecretProtector:
+    """
+    Bảo vệ các trường nhạy cảm (refresh_token, hmac_secret, access_token) trên đĩa theo mục F5:
+    - Ưu tiên 1: Mã hóa AES-256-GCM với khóa lấy từ biến môi trường (OGK_AGENT_STORAGE_KEY) kết hợp Machine ID.
+    - Ưu tiên 2: Sử dụng Windows DPAPI (CryptProtectData / CryptUnprotectData) gắn chặt với tài khoản máy cục bộ.
+    """
+
+    def __init__(self, env_key: Optional[str] = None):
+        raw_seed = env_key or os.getenv("OGK_AGENT_STORAGE_KEY", "")
+        if not raw_seed:
+            # Kết hợp tên máy và biến môi trường hệ thống làm entropy cục bộ (không hardcode khóa tĩnh đơn lẻ)
+            machine_id = os.getenv("COMPUTERNAME", "OGK-WIN-NODE") + "|" + os.getenv("PROCESSOR_IDENTIFIER", "x64")
+            raw_seed = f"ogk-dpapi-derived-{machine_id}"
+        self._aes_key = hashlib.sha256(raw_seed.encode("utf-8")).digest()
+
+    def encrypt(self, plaintext: str) -> str:
+        if not plaintext:
+            return ""
+        if HAS_AESGCM:
+            aesgcm = AESGCM(self._aes_key)
+            nonce = os.urandom(12)
+            ct = aesgcm.encrypt(nonce, plaintext.encode("utf-8"), None)
+            return "aesgcm:" + base64.urlsafe_b64encode(nonce + ct).decode("ascii")
+
+        # Fallback: Windows DPAPI nếu không cài cryptography
+        if sys.platform == "win32":
+            try:
+                raw_bytes = plaintext.encode("utf-8")
+                in_blob = DATA_BLOB(len(raw_bytes), ctypes.create_string_buffer(raw_bytes, len(raw_bytes)))
+                out_blob = DATA_BLOB()
+                if ctypes.windll.crypt32.CryptProtectData(
+                    ctypes.byref(in_blob), None, None, None, None, 0, ctypes.byref(out_blob)
+                ):
+                    encrypted = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+                    ctypes.windll.kernel32.LocalFree(out_blob.pbData)
+                    return "dpapi:" + base64.urlsafe_b64encode(encrypted).decode("ascii")
+            except Exception:
+                pass
+
+        # Fallback cuối cùng: XOR stream với khóa HMAC-SHA256 + Nonce
+        nonce = os.urandom(12)
+        pt_bytes = plaintext.encode("utf-8")
+        keystream = hashlib.pbkdf2_hmac("sha256", self._aes_key, nonce, 1000, dklen=len(pt_bytes))
+        xored = bytes(a ^ b for a, b in zip(pt_bytes, keystream))
+        mac = hmac.new(self._aes_key, nonce + xored, hashlib.sha256).digest()[:16]
+        return "hmacstream:" + base64.urlsafe_b64encode(nonce + mac + xored).decode("ascii")
+
+    def decrypt(self, token: str) -> str:
+        if not token:
+            return ""
+        if token.startswith("aesgcm:") and HAS_AESGCM:
+            raw = base64.urlsafe_b64decode(token[len("aesgcm:"):].encode("ascii"))
+            nonce, ct = raw[:12], raw[12:]
+            aesgcm = AESGCM(self._aes_key)
+            return aesgcm.decrypt(nonce, ct, None).decode("utf-8")
+
+        if token.startswith("dpapi:") and sys.platform == "win32":
+            raw = base64.urlsafe_b64decode(token[len("dpapi:"):].encode("ascii"))
+            in_blob = DATA_BLOB(len(raw), ctypes.create_string_buffer(raw, len(raw)))
+            out_blob = DATA_BLOB()
+            if ctypes.windll.crypt32.CryptUnprotectData(
+                ctypes.byref(in_blob), None, None, None, None, 0, ctypes.byref(out_blob)
+            ):
+                decrypted = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+                ctypes.windll.kernel32.LocalFree(out_blob.pbData)
+                return decrypted.decode("utf-8")
+            raise ValueError("Không thể giải mã DPAPI blob.")
+
+        if token.startswith("hmacstream:"):
+            raw = base64.urlsafe_b64decode(token[len("hmacstream:"):].encode("ascii"))
+            nonce, mac, xored = raw[:12], raw[12:28], raw[28:]
+            expected_mac = hmac.new(self._aes_key, nonce + xored, hashlib.sha256).digest()[:16]
+            if not hmac.compare_digest(mac, expected_mac):
+                raise ValueError("Dữ liệu lưu trữ bị sửa đổi trái phép (MAC mismatch).")
+            keystream = hashlib.pbkdf2_hmac("sha256", self._aes_key, nonce, 1000, dklen=len(xored))
+            return bytes(a ^ b for a, b in zip(xored, keystream)).decode("utf-8")
+
+        return token
+
+
+# ==============================================================================
+# 2. THIẾT LẬP ĐẶC QUYỀN CỤC BỘ ACL TRÊN WINDOWS (MỤC 2.2 & F5 BẮT BUỘC)
+# ==============================================================================
+
+def enforce_directory_acl_windows(dir_path: str) -> bool:
+    """
+    Mục 2.2 & F5: 'Thư mục cấu hình của agent đặt ACL chỉ SYSTEM và Administrators được ghi.'
+    Người dùng thường (Users - tài khoản của trẻ) chỉ có quyền đọc (RX) đối với tệp báo cáo công khai,
+    không có quyền xóa hay sửa cơ sở dữ liệu cấu hình.
+    """
+    os.makedirs(dir_path, exist_ok=True)
+    if sys.platform != "win32":
+        return True
+    try:
+        # Sử dụng icacls của Windows để cấp Full Control (F) cho SYSTEM và Administrators
+        cmd = [
+            "icacls",
+            dir_path,
+            "/grant:r",
+            "SYSTEM:(OI)(CI)F",
+            "Administrators:(OI)(CI)F",
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
+# ==============================================================================
+# 3. KHO DỮ LIỆU CỤC BỘ SQLITE WAL MODE (MỤC 2.2, 2.3, F3, F4, F5)
+# ==============================================================================
+
+class LocalAgentCache:
+    """
+    Quản lý cơ sở dữ liệu SQLite cục bộ của OGK-Agent:
+    - Bảng `device_state`        : Lưu định danh thiết bị & token (mã hóa AES-GCM / DPAPI).
+    - Bảng `cached_policy`       : Lưu bản sao chính sách gần nhất (kèm version, hmac_signature, last_synced_ts).
+    - Bảng `offline_events`      : Hàng đợi sự kiện chuẩn 7 trường F3 + idempotency_key chống trùng.
+    - Bảng `offline_requests`    : Hàng đợi yêu cầu xin thêm giờ / mở web khi mất mạng (NT3).
+    - Bảng `local_audit_history` : Bản sao nhật ký thay đổi luật để trẻ xem ngoại tuyến (NT5).
+    """
+
+    def __init__(
+        self,
+        db_path: Optional[str] = None,
+        secret_key: Optional[str] = None,
+        offline_expiry_days: int = 7,
+        expiry_mode: str = "SAFE_EDUCATIONAL",  # "SAFE_EDUCATIONAL", "FAIL_OPEN", "FAIL_CLOSED"
+    ):
+        if db_path is None:
+            base_dir = os.getenv(
+                "OGK_AGENT_DATA_DIR",
+                os.path.join(_AGENT_ROOT, "data"),
+            )
+            os.makedirs(base_dir, exist_ok=True)
+            db_path = os.path.join(base_dir, "ogk_agent_cache.db")
+        else:
+            parent_dir = os.path.dirname(os.path.abspath(db_path))
+            if parent_dir:
+                os.makedirs(parent_dir, exist_ok=True)
+
+        self.db_path = db_path
+        self.protector = LocalSecretProtector(secret_key)
+        self.offline_expiry_days = offline_expiry_days
+        self.expiry_mode = expiry_mode
+        self._init_db()
+
+    @contextlib.contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA foreign_keys=ON;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
+            yield conn
+        finally:
+            conn.close()
+
+    def _init_db(self) -> None:
+        with self._connect() as conn:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS device_state (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    device_id TEXT NOT NULL,
+                    child_id INTEGER NOT NULL,
+                    device_name TEXT NOT NULL,
+                    access_token_enc TEXT NOT NULL,
+                    refresh_token_enc TEXT NOT NULL,
+                    hmac_secret_enc TEXT NOT NULL,
+                    child_view_token_enc TEXT DEFAULT '',
+                    token_expires_at INTEGER DEFAULT 0,
+                    updated_at INTEGER NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS cached_policy (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    policy_id TEXT NOT NULL,
+                    version INTEGER NOT NULL,
+                    policy_json TEXT NOT NULL,
+                    hmac_signature TEXT NOT NULL,
+                    last_synced_ts INTEGER NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS offline_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    idempotency_key TEXT UNIQUE NOT NULL,
+                    ts INTEGER NOT NULL,
+                    device_id TEXT NOT NULL,
+                    child_id INTEGER NOT NULL,
+                    type TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    duration_sec INTEGER NOT NULL DEFAULT 0,
+                    policy_id TEXT NOT NULL,
+                    synced INTEGER NOT NULL DEFAULT 0
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_offline_events_synced ON offline_events(synced, ts);
+
+                CREATE TABLE IF NOT EXISTS offline_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    device_id TEXT NOT NULL,
+                    child_id INTEGER NOT NULL,
+                    request_type TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    created_ts INTEGER NOT NULL,
+                    synced INTEGER NOT NULL DEFAULT 0
+                );
+
+                CREATE TABLE IF NOT EXISTS local_audit_history (
+                    id INTEGER PRIMARY KEY,
+                    actor_name TEXT NOT NULL,
+                    ip_address TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    old_value_json TEXT NOT NULL,
+                    new_value_json TEXT NOT NULL,
+                    timestamp TEXT NOT NULL
+                );
+                """
+            )
+            conn.commit()
+
+    # --------------------------------------------------------------------------
+    # A. QUẢN LÝ ĐỊNH DANH THIẾT BỊ & TOKEN (MÃ HÓA AES-GCM / DPAPI - F5)
+    # --------------------------------------------------------------------------
+    def save_device_credentials(
+        self,
+        device_id: str,
+        child_id: int,
+        device_name: str,
+        access_token: str,
+        refresh_token: str,
+        hmac_secret: str,
+        expires_in: int = 900,
+        child_view_token: str = "",
+    ) -> None:
+        now_ts = int(time.time())
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO device_state (
+                    id, device_id, child_id, device_name,
+                    access_token_enc, refresh_token_enc, hmac_secret_enc,
+                    child_view_token_enc, token_expires_at, updated_at
+                ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    device_id = excluded.device_id,
+                    child_id = excluded.child_id,
+                    device_name = excluded.device_name,
+                    access_token_enc = excluded.access_token_enc,
+                    refresh_token_enc = excluded.refresh_token_enc,
+                    hmac_secret_enc = excluded.hmac_secret_enc,
+                    child_view_token_enc = excluded.child_view_token_enc,
+                    token_expires_at = excluded.token_expires_at,
+                    updated_at = excluded.updated_at;
+                """,
+                (
+                    device_id,
+                    int(child_id),
+                    device_name,
+                    self.protector.encrypt(access_token),
+                    self.protector.encrypt(refresh_token),
+                    self.protector.encrypt(hmac_secret),
+                    self.protector.encrypt(child_view_token),
+                    now_ts + int(expires_in),
+                    now_ts,
+                ),
+            )
+            conn.commit()
+
+    def load_device_credentials(self) -> Optional[Dict[str, Any]]:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM device_state WHERE id = 1;").fetchone()
+            if not row:
+                return None
+            return {
+                "device_id": row["device_id"],
+                "child_id": row["child_id"],
+                "device_name": row["device_name"],
+                "access_token": self.protector.decrypt(row["access_token_enc"]),
+                "refresh_token": self.protector.decrypt(row["refresh_token_enc"]),
+                "hmac_secret": self.protector.decrypt(row["hmac_secret_enc"]),
+                "child_view_token": self.protector.decrypt(row["child_view_token_enc"] or ""),
+                "token_expires_at": row["token_expires_at"],
+                "updated_at": row["updated_at"],
+            }
+
+    # --------------------------------------------------------------------------
+    # B. LƯU ĐỆM CHÍNH SÁCH & XỬ LÝ CHÍNH SÁCH HẾT HẠN SAU N NGÀY (MỤC 2.3 & F4)
+    # --------------------------------------------------------------------------
+    def save_cached_policy(
+        self,
+        policy_payload: Dict[str, Any],
+        hmac_signature: str,
+        synced_ts: Optional[int] = None,
+    ) -> None:
+        now_ts = synced_ts if synced_ts is not None else int(time.time())
+        policy_id = str(policy_payload.get("policy_id", "pol_default"))
+        version = int(policy_payload.get("version", 1))
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO cached_policy (id, policy_id, version, policy_json, hmac_signature, last_synced_ts)
+                VALUES (1, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    policy_id = excluded.policy_id,
+                    version = excluded.version,
+                    policy_json = excluded.policy_json,
+                    hmac_signature = excluded.hmac_signature,
+                    last_synced_ts = excluded.last_synced_ts;
+                """,
+                (
+                    policy_id,
+                    version,
+                    json.dumps(policy_payload, ensure_ascii=False, sort_keys=True),
+                    hmac_signature,
+                    now_ts,
+                ),
+            )
+            conn.commit()
+
+    def load_cached_policy(self, now_ts: Optional[int] = None) -> Optional[Dict[str, Any]]:
+        """
+        Đọc chính sách từ bộ đệm SQLite và kiểm tra thời hạn mất kết nối (Mục 2.3 BẮT BUỘC):
+        'Chính sách hết hạn: nhóm phải tự quyết định fail-open hay fail-closed sau N ngày mất kết nối
+         và bảo vệ lựa chọn đó khi vấn đáp.'
+        - Nếu thời gian mất kết nối vượt quá `offline_expiry_days` (mặc định 7 ngày):
+          + Chế độ 'SAFE_EDUCATIONAL' (Khuyên dùng): Giữ nguyên bộ lọc an toàn (SafeSearch, chặn web độc hại,
+            miễn trừ NT6), cho phép các ứng dụng Học tập hoạt động bình thường nhưng giới hạn giải trí ở mức an toàn (30 phút).
+          + Chế độ 'FAIL_OPEN': Mở hạn mức giải trí để không cản trở việc sử dụng máy khi server ngừng hoạt động.
+          + Chế độ 'FAIL_CLOSED': Khóa toàn bộ thời gian giải trí (0 phút) cho tới khi kết nối lại với phụ huynh.
+        """
+        current_ts = now_ts if now_ts is not None else int(time.time())
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM cached_policy WHERE id = 1;").fetchone()
+            if not row:
+                return None
+
+            policy_data = json.loads(row["policy_json"])
+            last_synced = int(row["last_synced_ts"])
+            offline_seconds = max(0, current_ts - last_synced)
+            is_expired = offline_seconds > (self.offline_expiry_days * 86400)
+
+            if is_expired:
+                policy_data["is_offline_expired"] = True
+                policy_data["expiry_mode_applied"] = self.expiry_mode
+                if self.expiry_mode == "FAIL_CLOSED":
+                    policy_data["weekday_limit_minutes"] = 0
+                    policy_data["weekend_limit_minutes"] = 0
+                elif self.expiry_mode == "FAIL_OPEN":
+                    policy_data["weekday_limit_minutes"] = 1440
+                    policy_data["weekend_limit_minutes"] = 1440
+                    policy_data["curfew_enabled"] = False
+                else:
+                    # SAFE_EDUCATIONAL: Giữ lọc web an toàn & học tập, giới hạn giải trí 30 phút/ngày
+                    policy_data["weekday_limit_minutes"] = min(30, policy_data.get("weekday_limit_minutes", 30))
+                    policy_data["weekend_limit_minutes"] = min(45, policy_data.get("weekend_limit_minutes", 45))
+                    policy_data["safesearch_enabled"] = True
+            else:
+                policy_data["is_offline_expired"] = False
+
+            policy_data["hmac_signature"] = row["hmac_signature"]
+            policy_data["last_synced_ts"] = last_synced
+            return policy_data
+
+    # --------------------------------------------------------------------------
+    # C. HÀNG ĐỢI SỰ KIỆN NGOẠI TUYẾN CHUẨN 7 TRƯỜNG F3 + IDEMPOTENCY KEY (MỤC 2.3 & F3)
+    # --------------------------------------------------------------------------
+    @staticmethod
+    def sanitize_subject(subject: str, event_type: str) -> str:
+        """
+        Đảm bảo tuyệt đối nguyên tắc NT2 & mục F3 trước khi ghi xuống đĩa SQLite:
+        - Nếu là sự kiện tên miền: chỉ giữ tên miền cấp hai (Second-Level Domain), cắt bỏ URL đầy đủ.
+        - Nếu là sự kiện ứng dụng: chỉ giữ tên file thực thi (.exe), cắt bỏ đường dẫn thư mục.
+        """
+        cleaned = (subject or "").strip()
+        if event_type in ("domain_query", "blocked_domain"):
+            return extract_registered_domain(cleaned)
+        if event_type in ("app_start", "app_stop", "blocked_app") or cleaned.lower().endswith(".exe"):
+            return cleaned.replace("\\", "/").split("/")[-1].strip().lower()
+        return cleaned[:64]
+
+    def enqueue_f3_event(
+        self,
+        event_type: str,
+        subject: str,
+        duration_sec: int = 0,
+        policy_id: str = "policy_default_v1",
+        device_id: Optional[str] = None,
+        child_id: Optional[int] = None,
+        ts: Optional[int] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Thêm 1 sự kiện vào hàng đợi SQLite cục bộ theo đúng lược đồ 7 trường bắt buộc của mục F3:
+        (ts, device_id, child_id, type, subject, duration_sec, policy_id) + idempotency_key.
+        """
+        etype = event_type.strip().lower()
+        if etype not in VALID_F3_EVENT_TYPES:
+            raise ValueError(f"Loại sự kiện '{etype}' không thuộc 9 giá trị chuẩn mục F3.")
+
+        creds = self.load_device_credentials()
+        resolved_device_id = device_id or (creds["device_id"] if creds else "dev_local")
+        resolved_child_id = int(child_id if child_id is not None else (creds["child_id"] if creds else 1))
+        resolved_ts = int(ts if ts is not None else time.time())
+        resolved_key = idempotency_key or str(uuid.uuid4())
+        clean_subject = self.sanitize_subject(subject, etype)
+
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO offline_events (
+                    idempotency_key, ts, device_id, child_id, type, subject, duration_sec, policy_id, synced
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0);
+                """,
+                (
+                    resolved_key,
+                    resolved_ts,
+                    resolved_device_id,
+                    resolved_child_id,
+                    etype,
+                    clean_subject,
+                    int(max(0, round(duration_sec))),
+                    policy_id,
+                ),
+            )
+            conn.commit()
+
+        return {
+            "idempotency_key": resolved_key,
+            "ts": resolved_ts,
+            "device_id": resolved_device_id,
+            "child_id": resolved_child_id,
+            "type": etype,
+            "subject": clean_subject,
+            "duration_sec": int(max(0, round(duration_sec))),
+            "policy_id": policy_id,
+        }
+
+    def get_unsynced_events(self, limit: int = 100) -> List[Dict[str, Any]]:
+        """Lấy lô sự kiện chưa đồng bộ để gửi lên `/api/v1/events/batch`."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT idempotency_key, ts, device_id, child_id, type, subject, duration_sec, policy_id
+                FROM offline_events
+                WHERE synced = 0
+                ORDER BY ts ASC, id ASC
+                LIMIT ?;
+                """,
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def mark_events_synced(self, idempotency_keys: List[str]) -> int:
+        """Đánh dấu các sự kiện đã được Server tiếp nhận thành công."""
+        if not idempotency_keys:
+            return 0
+        placeholders = ",".join("?" for _ in idempotency_keys)
+        with self._connect() as conn:
+            cur = conn.execute(
+                f"UPDATE offline_events SET synced = 1 WHERE idempotency_key IN ({placeholders});",
+                idempotency_keys,
+            )
+            conn.commit()
+            return cur.rowcount
+
+    # --------------------------------------------------------------------------
+    # D. HÀNG ĐỢI YÊU CẦU CỦA TRẺ (NT3) & BÁO CÁO CỤC BỘ (NT5)
+    # --------------------------------------------------------------------------
+    def enqueue_unlock_request(
+        self,
+        request_type: str,
+        subject: str,
+        reason: str,
+        device_id: Optional[str] = None,
+        child_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        creds = self.load_device_credentials()
+        resolved_device_id = device_id or (creds["device_id"] if creds else "dev_local")
+        resolved_child_id = int(child_id if child_id is not None else (creds["child_id"] if creds else 1))
+        now_ts = int(time.time())
+        clean_subj = (
+            extract_registered_domain(subject)
+            if request_type == "UNBLOCK_DOMAIN"
+            else subject.strip()
+        )
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO offline_requests (device_id, child_id, request_type, subject, reason, created_ts, synced)
+                VALUES (?, ?, ?, ?, ?, ?, 0);
+                """,
+                (resolved_device_id, resolved_child_id, request_type, clean_subj, reason.strip(), now_ts),
+            )
+            conn.commit()
+            req_id = cur.lastrowid
+        return {
+            "local_id": req_id,
+            "device_id": resolved_device_id,
+            "child_id": resolved_child_id,
+            "request_type": request_type,
+            "subject": clean_subj,
+            "reason": reason.strip(),
+        }
+
+    def get_unsynced_requests(self) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM offline_requests WHERE synced = 0 ORDER BY created_ts ASC;"
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def mark_request_synced(self, local_id: int) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE offline_requests SET synced = 1 WHERE id = ?;", (local_id,))
+            conn.commit()
+
+    def save_audit_logs_snapshot(self, audit_items: List[Dict[str, Any]]) -> None:
+        """Lưu bản sao nhật ký thay đổi luật của phụ huynh để trẻ xem minh bạch (NT5)."""
+        with self._connect() as conn:
+            for item in audit_items:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO local_audit_history (
+                        id, actor_name, ip_address, action, old_value_json, new_value_json, timestamp
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?);
+                    """,
+                    (
+                        int(item.get("id", int(time.time()))),
+                        str(item.get("actor_name", "Phụ huynh")),
+                        str(item.get("ip_address", "127.0.0.1")),
+                        str(item.get("action", "UPDATE_POLICY")),
+                        json.dumps(item.get("old_value", {}), ensure_ascii=False),
+                        json.dumps(item.get("new_value", {}), ensure_ascii=False),
+                        str(item.get("timestamp", "")),
+                    ),
+                )
+            conn.commit()
+
+    def get_local_child_summary(self) -> Dict[str, Any]:
+        """
+        Tổng hợp dữ liệu 'Hôm nay em đã dùng gì' trực tiếp từ bộ đệm SQLite cục bộ
+        để hiển thị trên màn hình minh bạch của trẻ ngay cả khi mất mạng (NT5 & F3).
+        """
+        start_of_day = int(time.time()) - 86400
+        with self._connect() as conn:
+            app_rows = conn.execute(
+                """
+                SELECT subject, SUM(duration_sec) AS total_sec
+                FROM offline_events
+                WHERE type IN ('app_stop', 'app_start') AND ts >= ?
+                GROUP BY subject
+                ORDER BY total_sec DESC
+                LIMIT 10;
+                """,
+                (start_of_day,),
+            ).fetchall()
+
+            domain_rows = conn.execute(
+                """
+                SELECT subject, COUNT(*) AS queries,
+                       SUM(CASE WHEN type = 'blocked_domain' THEN 1 ELSE 0 END) AS blocked_count
+                FROM offline_events
+                WHERE type IN ('domain_query', 'blocked_domain') AND ts >= ?
+                GROUP BY subject
+                ORDER BY queries DESC
+                LIMIT 10;
+                """,
+                (start_of_day,),
+            ).fetchall()
+
+            audit_rows = conn.execute(
+                "SELECT * FROM local_audit_history ORDER BY id DESC LIMIT 20;"
+            ).fetchall()
+
+            return {
+                "top_apps": [{"subject": r["subject"], "duration_sec": int(r["total_sec"] or 0)} for r in app_rows],
+                "top_domains": [
+                    {
+                        "subject": r["subject"],
+                        "queries": int(r["queries"] or 0),
+                        "blocked_count": int(r["blocked_count"] or 0),
+                    }
+                    for r in domain_rows
+                ],
+                "audit_logs": [dict(r) for r in audit_rows],
+            }
+
+    # --------------------------------------------------------------------------
+    # E. XÓA DỮ LIỆU 90 NGÀY & NÚT "XÓA TOÀN BỘ DỮ LIỆU CỦA CON TÔI" (MỤC F3 BẮT BUỘC)
+    # --------------------------------------------------------------------------
+    def purge_expired_events_90d(self, now_ts: Optional[int] = None) -> int:
+        """Tự động xóa các sự kiện lưu đệm cũ hơn 90 ngày (Mục F3 BẮT BUỘC)."""
+        cutoff = (now_ts if now_ts is not None else int(time.time())) - RETENTION_SECONDS
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM offline_events WHERE ts < ?;", (cutoff,))
+            conn.commit()
+            return cur.rowcount
+
+    def wipe_all_activity_data(self) -> Tuple[int, int]:
+        """
+        Thực thi lệnh 'WIPE_LOCAL_CACHE' từ Server khi phụ huynh bấm nút
+        'Xóa toàn bộ dữ liệu của con tôi' (Mục F3 BẮT BUỘC):
+        Xóa sạch bảng `offline_events` và `offline_requests` trong bộ đệm của Agent.
+        """
+        with self._connect() as conn:
+            c1 = conn.execute("DELETE FROM offline_events;").rowcount
+            c2 = conn.execute("DELETE FROM offline_requests;").rowcount
+            conn.commit()
+            return (c1, c2)

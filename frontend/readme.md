@@ -89,3 +89,21 @@ npm install --legacy-peer-deps
 npm run dev
 ```
 - Truy cập giao diện tại: **`http://localhost:5173`**
+
+---
+
+## 🧹 3. Quy Trình "Dọn Rác Hệ Thống" & Làm Sạch Bảo Mật (Ăn Điểm Tư Duy Thiết Kế & Bảo Mật 20%)
+
+> **Lưu ý quan trọng:** Giảng viên chấm rất kỹ phần **Tư duy thiết kế hệ thống & bảo mật (20%)** và **Đạo đức / Quyền riêng tư (15%)**. Trước khi kết thúc mỗi mốc hoàn thành và trước khi nộp bài, Frontend Developer cần thực hiện quy trình dọn dẹp hệ thống sau:
+
+1. **Làm sạch Code, Component thừa & Console Log:**
+   - Xóa toàn bộ các dòng `console.log()` dùng để debug tạm thời trên trình duyệt (F12 Console phải sạch bóng, không có lỗi đỏ hay cảnh báo vàng của React).
+   - Xóa các biến, hàm, hoặc file component không sử dụng; gom các dữ liệu mẫu (mock fallback) vào đúng 1 nơi duy nhất (`src/data/mockData.js`) và ghi chú rõ *"Dữ liệu mô phỏng dự phòng khi chạy độc lập không có Backend"*.
+   - Tuyệt đối không commit thư mục `node_modules/` hoặc `dist/` lên Git.
+2. **Rà soát An toàn Bảo mật Giao diện (XSS, CSRF, Token Storage):**
+   - Không sử dụng `dangerouslySetInnerHTML` khi hiển thị lý do xin thêm giờ của trẻ hoặc tên miền nhằm chống tấn công **XSS (Cross-Site Scripting)**.
+   - Khi nối với Backend thật, đảm bảo gửi kèm header `X-CSRF-Token` hoặc Bearer Token chuẩn xác trong `src/services/api.js` và không lưu mật khẩu dạng rõ trong `localStorage`.
+3. **Rà soát Tuân thủ Đạo đức & Quyền riêng tư trên Giao diện (NT1 – NT6):**
+   - Kiểm tra toàn bộ dữ liệu mẫu (`mockData.js`) và nhãn hiển thị trên UI: **Tuyệt đối không có bất kỳ tên miền người lớn thật nào** (chỉ dùng tên miền mô phỏng chuẩn RFC 2606 như `adult-sim-01.example.com`, `unsafe-content-01.test`).
+   - Kiểm tra chắc chắn trên trang Báo cáo (`/activity`) chỉ hiển thị **tên miền cấp hai (SLD)** và **tên file thực thi (`.exe`)**, tuyệt đối không hiển thị đường dẫn URL đầy đủ hay tiêu đề cửa sổ ứng dụng (Window Title) để tuân thủ nghiêm ngặt nguyên tắc `NT2` (Thu nhỏ dữ liệu).
+

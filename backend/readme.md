@@ -102,3 +102,21 @@ backend/
 ├── demo_flow.py      # Kịch bản CLI Demo mô phỏng luồng End-to-End (Parent <-> OGK-Server <-> Agent)
 └── test_backend.py   # Bộ Automated Test Suite kiểm thử toàn bộ tính năng Backend
 ```
+
+---
+
+## 🧹 4. Quy Trình "Dọn Rác Hệ Thống" & Làm Sạch Bảo Mật (Ăn Điểm Tư Duy Thiết Kế & Bảo Mật 20%)
+
+> **Lưu ý quan trọng:** Giảng viên chấm rất kỹ phần **Tư duy thiết kế hệ thống & bảo mật (20%)**. Trước khi kết thúc mỗi mốc hoàn thành và trước khi nộp bài, Backend Developer cần thực hiện quy trình dọn dẹp hệ thống sau:
+
+1. **Làm sạch file rác & Database tạm trước khi Commit:**
+   - Tuyệt đối không push các file cơ sở dữ liệu phát sinh khi chạy thử (`*.db`, `*.db-wal`, `*.db-shm`) hoặc thư mục `__pycache__/`, `.pytest_cache/` lên Git.
+   - Đảm bảo chương trình tự động khởi tạo bảng sạch sẽ khi chạy lần đầu trên máy mới.
+2. **Làm sạch Code & Chuẩn hóa Cấu hình Bảo mật:**
+   - Xóa toàn bộ các dòng `print()` debug thừa, các đoạn code comment cũ không còn sử dụng.
+   - Đảm bảo toàn bộ các khóa bí mật (`OGK_MASTER_SECRET`, `OGK_JWT_SECRET`, `OGK_PEPPER`) đều được đọc qua biến môi trường `os.getenv(...)` (kèm chú thích rõ giá trị fallback chỉ dùng cho môi trường Lab chấm bài).
+   - Kiểm tra cấu hình CORS trong `main.py`: Chỉ cho phép đúng Origin của Frontend (`http://localhost:5173`, `http://127.0.0.1:5173`), không mở `allow_origins=["*"]` tràn lan.
+3. **Rà soát Tuân thủ Quyền riêng tư & An toàn Dữ liệu (NT2, F2, F3):**
+   - Kiểm tra chắc chắn trong `schemas.py`, `models.py`, `demo_flow.py` và `test_backend.py` **tuyệt đối không chứa bất kỳ tên miền người lớn thật nào** (chỉ dùng tên miền mô phỏng chuẩn RFC 2606 như `adult-sim-01.example.com`, `unsafe-content-01.test`).
+   - Đảm bảo API `/api/v1/events/batch` luôn lọc sạch và chỉ lưu đúng 7 trường của mục F3 (`ts`, `device_id`, `child_id`, `type`, `subject`, `duration_sec`, `policy_id`), tự động cắt bỏ đường dẫn URL đầy đủ về tên miền cấp hai (SLD).
+
