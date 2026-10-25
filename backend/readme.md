@@ -1,248 +1,104 @@
-# 🛡️ OpenGuard Kids (OGK-Server) – Đặc Tả Kỹ Thuật Cho Backend Developer
+# 🛡️ OpenGuard Kids – Phân Công Công Việc & Đặc Tả Cho Backend Developer (`OGK-Server`)
 
 > **Phụ trách:** Thành viên 2 (Backend Developer)  
-> **Nền tảng:** Python 3.11+ · FastAPI · SQLite (WAL mode) · SQLAlchemy · Uvicorn · Passlib (`Argon2id`)  
-> **Mục tiêu:** Xây dựng `OGK-Server` cung cấp REST API (HTTPS/TLS 1.2+) và Real-time WebSocket kết nối giữa **OGK-Agent** (máy của trẻ) và **Dashboard Phụ huynh / Màn hình Minh bạch của trẻ**.  
-> **Tài liệu gốc bắt buộc bám sát:** `MoTa_Doan_QLyViecSuDungPCCuaTre.docx` (Mục 2, F1, F2, F3, F4, F5).
+> **Tech Stack:** Python 3.11+ · FastAPI · SQLite (WAL Mode) · SQLAlchemy ORM · Pydantic · Argon2id · AES-256-GCM · HMAC-SHA256 · WebSocket  
+> **Tài liệu gốc bắt buộc bám sát:** `MoTa_Doan_QLyViecSuDungPCCuaTre.docx`
 
 ---
 
-## ⚠️ 1. Nguyên Tắc Sống Còn (Tránh Bị Trừ Điểm Khi Chấm & Vấn Đáp)
+## ⏰ 1. LỊCH TRÌNH & DEADLINE BẮT BUỘC TRONG TUẦN NÀY
 
-1. **Nguyên tắc NT2 & Mục F3 (Tối thiểu dữ liệu & Lược đồ sự kiện 7 trường BẮT BUỘC):**
-   - Bảng sự kiện (`events`) chỉ được phép lưu đúng **7 trường**: `ts`, `device_id`, `child_id`, `type`, `subject`, `duration_sec`, `policy_id`.
-   - **TUYỆT ĐỐI KHÔNG** tạo cột lưu URL đầy đủ, tiêu đề cửa sổ (`window_title`), nội dung gõ phím, hay ảnh chụp màn hình.
-   - Trường `subject` chỉ nhận **tên ứng dụng** (VD: `valorant.exe`) hoặc **tên miền cấp hai** (VD: `facebook.com`, `hcmus.edu.vn`).
-2. **Quy định dữ liệu kiểm thử (Mục F2 & Phụ lục):**
-   - Trong toàn bộ file seed DB, unit test, swagger example của Backend: **Tuyệt đối không sử dụng tên miền người lớn thật** (sẽ bị trừ điểm trực tiếp). Bắt buộc dùng tên miền mô phỏng trung tính chuẩn RFC 2606 như `adult-sim-01.example.com`, `unsafe-content-01.test`, `restricted-demo.invalid`.
-3. **Ký hiệu toàn vẹn chính sách (Mục F4):**
-   - Mọi gói chính sách (`Policy`) trả về cho Agent bắt buộc phải có `version` (số nguyên tăng dần) và chữ ký **`hmac_signature` (HMAC-SHA256)** để Agent xác thực không bị chỉnh sửa trái phép.
-4. **Nhật ký kiểm toán (Audit Log - Mục F4 & NT5):**
-   - Mọi thao tác thay đổi chính sách của phụ huynh phải ghi vào bảng `audit_logs` gồm: `ai (actor_id)`, `lúc nào (ts)`, `từ IP nào (ip_address)`, `giá trị cũ (old_value)`, `giá trị mới (new_value)`. Trẻ được quyền xem bảng này (NT5).
-
----
-
-## 🗄️ 2. Thiết Kế Cơ Sở Dữ Liệu (SQLite + SQLAlchemy)
-
-> **Cấu hình SQLite bắt buộc (Mục 2.2):** Khi khởi tạo kết nối SQLite, bắt buộc bật chế độ **WAL (Write-Ahead Logging)** bằng lệnh `PRAGMA journal_mode=WAL;` và `PRAGMA foreign_keys=ON;` để không bị lỗi `database is locked` khi Agent gửi heartbeat/events đồng thời với Phụ huynh xem báo cáo.
-
-### 2.1. Bảng `users` (Tài khoản Phụ huynh / Quản trị - Mục F4, F5)
-- `id`: Integer, Primary Key.
-- `email`: String, Unique, Not Null, Indexed.
-- `password_hash`: String, Not Null *(Bắt buộc băm bằng **Argon2id** hoặc **scrypt** qua `passlib` / `argon2-cffi`, mật khẩu gốc tối thiểu 10 ký tự)*.
-- `full_name`: String, Not Null.
-- `role`: String, Default `"parent"` *(Ba vai trò chuẩn F5: `"parent"`, `"child-view"`, `"admin"`)*.
-- `failed_login_attempts`: Integer, Default `0`.
-- `locked_until`: DateTime, Nullable *(Khóa tạm **15 phút** sau **5 lần** nhập sai mật khẩu - F5)*.
-- `totp_secret`: String, Nullable *(Điểm cộng F5: Xác thực 2 yếu tố TOTP, mã hóa AES-GCM khi lưu)*.
-- `created_at`: DateTime.
-
-### 2.2. Bảng `children` (Hồ sơ Trẻ em - Mô hình 1 Phụ huynh : $n$ Trẻ - Mục F4)
-- `id`: Integer, Primary Key (`child_id`).
-- `parent_id`: Integer, Foreign Key $\rightarrow$ `users.id` *(Luôn kiểm tra `child.parent_id == current_user.id` ở mọi câu query để **chống lỗ hổng IDOR** - F5)*.
-- `child_name`: String, Not Null.
-- `birth_year`: Integer.
-- `age_group`: String, Default `"6-11"` *(`"6-11"` hoặc `"12-15"` để áp dụng chính sách mặc định theo độ tuổi - F2)*.
-- `child_view_token`: String, Unique *(Token chỉ đọc giúp trẻ xem màn hình "Hôm nay em đã dùng gì" và Audit Log theo vai trò `child-view` - NT5)*.
-
-### 2.3. Bảng `devices` (Thiết bị của Trẻ - Mô hình $n$ Trẻ : $m$ Thiết bị - Mục 2.3, F4, F5)
-- `id`: String/Integer, Primary Key (`device_id`).
-- `child_id`: Integer, Foreign Key $\rightarrow$ `children.id`.
-- `device_name`: String (VD: `"PC-PhongHoc"`).
-- `device_fingerprint`: String *(Mã định danh phần cứng gửi lên lúc ghép đôi)*.
-- `refresh_token_hash`: String *(Băm của refresh token thiết bị, không lưu plaintext - F5)*.
-- `shared_hmac_secret_enc`: String *(Khóa bí mật dùng để ký HMAC chính sách cho thiết bị này, mã hóa AES-GCM bằng khóa từ biến môi trường - F5)*.
-- `is_revoked`: Boolean, Default `False` *(Thu hồi khi phụ huynh gỡ thiết bị - F5)*.
-- `is_online`: Boolean, Default `False`.
-- `last_heartbeat_at`: DateTime.
-- `policy_version_ack`: Integer, Default `0` *(Phiên bản policy mà Agent đang áp dụng báo về qua Heartbeat)*.
-
-### 2.4. Bảng `enrollment_codes` (Mã ghép đôi 8 ký tự - Mục 2.3)
-- `id`: Integer, Primary Key.
-- `child_id`: Integer, Foreign Key $\rightarrow$ `children.id`.
-- `code`: String(8), Unique, Indexed *(Mã **8 ký tự** chữ-số ngẫu nhiên, VD: `"OGK8249A"`)*.
-- `consent_confirmed`: Boolean, Default `True` *(Ghi nhận sự đồng ý của cha mẹ theo Nghị định 13/2023 - Mục 2.3)*.
-- `expires_at`: DateTime *(Hết hạn sau đúng **10 phút** - Mục 2.3)*.
-- `is_used`: Boolean, Default `False`.
-
-### 2.5. Bảng `policies` (Chính sách kiểm soát có đánh số phiên bản & ký HMAC - Mục F1, F2, F4)
-- `id`: String, Primary Key (`policy_id`, VD: `"pol_child1_v3"`).
-- `child_id`: Integer, Foreign Key $\rightarrow$ `children.id`, Unique.
-- `version`: Integer, Not Null, Default `1` *(Tăng thêm +1 mỗi khi phụ huynh lưu thay đổi)*.
-- `weekday_limit_minutes`: Integer, Default `60` *(Hạn mức ngày thường Thứ 2 – Thứ 6 - F1)*.
-- `weekend_limit_minutes`: Integer, Default `120` *(Hạn mức cuối tuần Thứ 7 – Chủ nhật - F1)*.
-- `curfew_enabled`: Boolean, Default `True`.
-- `curfew_start`: String, Default `"22:00"`.
-- `curfew_end`: String, Default `"06:00"`.
-- `weekly_schedule_json`: Text *(JSON ma trận $7 \times 48$ boolean tương ứng 7 ngày $\times$ 48 khung 30 phút; `true` = cho phép, `false` = khóa - F1 BẮT BUỘC)*.
-- `app_budgets_json`: Text *(JSON ngân sách theo nhóm ứng dụng, VD: `{"STUDY": null, "ENTERTAINMENT": 60, "GAMES": 45}` - F1)*.
-- `app_rules_json`: Text *(JSON danh sách ứng dụng cho phép/chặn kèm **mã băm SHA-256** để chống đổi tên file `.exe`, VD: `[{"process_name": "valorant.exe", "sha256": "...", "action": "BLOCK", "category": "GAMES"}]` - F2 BẮT BUỘC)*.
-- `web_categories_json`: Text *(JSON trạng thái bật/tắt 6 nhóm phân loại: `education`, `entertainment`, `social`, `games`, `inappropriate`, `doh` - F2 BẮT BUỘC)*.
-- `safesearch_enabled`: Boolean, Default `True` *(Cưỡng chế SafeSearch VIP - F2)*.
-- `custom_blacklist_json`: Text *(JSON danh sách tên miền phụ huynh chặn thêm)*.
-- `custom_whitelist_json`: Text *(JSON danh sách tên miền phụ huynh mở thêm; lưu ý nhóm NT6 `111.vn`, `chinhphu.vn`, `*.edu.vn` luôn miễn chặn vĩnh viễn)*.
-- `hmac_signature`: String, Not Null *(Chữ ký HMAC-SHA256 tính trên payload chính sách - F4 BẮT BUỘC)*.
-- `updated_at`: DateTime.
-
-### 2.6. Bảng `events` (Lược đồ sự kiện 7 trường BẮT BUỘC - Mục F3 & NT2)
-> ⚠️ **BẮT BUỘC (Mục F3):** Lược đồ sự kiện chỉ gồm đúng 7 trường dữ liệu nghiệp vụ dưới đây (+ khóa chống trùng `idempotency_key` khi đồng bộ offline theo lô ở Mục 2.3). Trường nào không giải thích được mục đích trong `PRIVACY.md` phải loại bỏ.
-- `id`: Integer, Primary Key (Internal row ID).
-- `idempotency_key`: String, Unique, Indexed *(UUID do Agent sinh ra cho từng sự kiện để khi đồng bộ offline theo lô không bị ghi trùng 2 lần - Mục 2.3)*.
-- `ts`: Integer, Not Null, Indexed *(Unix timestamp tính bằng giây)*.
-- `device_id`: String, Foreign Key $\rightarrow$ `devices.id`, Not Null, Indexed.
-- `child_id`: Integer, Foreign Key $\rightarrow$ `children.id`, Not Null, Indexed.
-- `type`: String, Not Null *(Bắt buộc chỉ thuộc 1 trong 9 giá trị chuẩn F3: `app_start`, `app_stop`, `domain_query`, `blocked_app`, `blocked_domain`, `quota_warning`, `locked`, `unlock_request`, `override_granted`)*.
-- `subject`: String, Not Null *(Chỉ lưu tên ứng dụng `.exe` hoặc tên miền cấp hai, tuyệt đối không lưu URL đầy đủ hay tiêu đề cửa sổ)*.
-- `duration_sec`: Integer, Default `0` *(Thời lượng tính bằng giây)*.
-- `policy_id`: String, Not Null *(Phiên bản chính sách đang áp dụng lúc xảy ra sự kiện)*.
-
-### 2.7. Bảng `unlock_requests` (Yêu cầu xin thêm giờ / mở web bị chặn nhầm - NT3 & F3)
-- `id`: Integer, Primary Key (`request_id`).
-- `device_id`: String, Foreign Key $\rightarrow$ `devices.id`.
-- `child_id`: Integer, Foreign Key $\rightarrow$ `children.id`.
-- `request_type`: String *(`"TIME_EXTENSION"` hoặc `"UNBLOCK_DOMAIN"`)*.
-- `subject`: String *(Số phút xin thêm VD `"15"` hoặc tên miền xin mở VD `"scratch.mit.edu"`)*.
-- `reason`: String *(Lời nhắn của trẻ gửi bố mẹ)*.
-- `status`: String, Default `"PENDING"` *(`"PENDING"`, `"APPROVED"`, `"REJECTED"`)*.
-- `parent_response_note`: String, Nullable *(Lời nhắn phản hồi của phụ huynh cho trẻ - NT3)*.
-- `created_at`: DateTime.
-- `reviewed_at`: DateTime, Nullable.
-
-### 2.8. Bảng `audit_logs` (Nhật ký kiểm toán minh bạch 2 chiều - Mục F4 & NT5)
-- `id`: Integer, Primary Key.
-- `child_id`: Integer, Foreign Key $\rightarrow$ `children.id`, Indexed.
-- `actor_id`: Integer, Foreign Key $\rightarrow$ `users.id` *(Ai thay đổi)*.
-- `actor_name`: String *(VD: `"Mẹ Mai"`)*.
-- `ip_address`: String, Not Null *(Thay đổi từ địa chỉ IP nào - F4 BẮT BUỘC)*.
-- `action`: String *(VD: `"UPDATE_QUOTA"`, `"UPDATE_SCHEDULE"`, `"APPROVE_REQUEST"`, `"LOCK_NOW"`)*.
-- `old_value_json`: Text *(Giá trị cũ trước khi sửa - F4 BẮT BUỘC)*.
-- `new_value_json`: Text *(Giá trị mới sau khi sửa - F4 BẮT BUỘC)*.
-- `timestamp`: DateTime, Default `utcnow`, Indexed *(Lúc nào - F4 BẮT BUỘC)*.
+### 📌 DEADLINE 1: 20h00 Thứ Ba (Ngày 27/10/2026) — Nộp File Word Take-Note Kỹ Thuật
+- **Sản phẩm bàn giao:** 01 file Word đặt tên `TakeNote_KyThuat_Backend.docx`.
+- **Mục đích:** Chuẩn bị kiến thức chuyên sâu cho buổi **Vấn đáp cá nhân** với giảng viên (đề bài quy định chấm điểm qua *Sản phẩm + Báo cáo + Vấn đáp cá nhân*).
+- **Nội dung bắt buộc phải trình bày trong file Word (dựa trên `MoTa_Doan_QLyViecSuDungPCCuaTre.docx` và code `backend/`):**
+  1. **Danh mục các kỹ thuật mật mã, bảo mật & cơ sở dữ liệu đã sử dụng trong `backend/`:**
+     - **SQLite WAL Mode (`PRAGMA journal_mode=WAL;`) & Foreign Keys (`database.py`):** Cơ chế đọc/ghi đồng thời không khóa bảng.
+     - **Băm mật khẩu bằng `Argon2id` & Brute-Force Lockout (`security.py`, `routers/auth.py`):** Tham số `time_cost`, `memory_cost`, `parallelism` và cơ chế khóa tạm 15 phút sau 5 lần đăng nhập sai (Mục F5).
+     - **Mã hóa đối xứng xác thực `AES-256-GCM` (`security.py`):** Cấu trúc `nonce (12 bytes) + ciphertext + authentication tag` dùng để bảo vệ `shared_hmac_secret` và `totp_secret` trong CSDL (Mục F5).
+     - **Chữ ký toàn vẹn chính sách `HMAC-SHA256` & Versioning (`security.py`, `routers/policy.py`):** Cách chuẩn hóa JSON (`sort_keys=True, separators=(",", ":")`) để ký trên Server và đối chiếu khớp 100% dưới Agent nhằm chống sửa đổi chính sách và chống tấn công hạ cấp phiên bản (Rollback Attack - Mục F4).
+     - **Quản lý phiên Cookie `HttpOnly`, `Secure`, `SameSite=Lax` (12 giờ) + `X-CSRF-Token` + Token Rotation Thiết bị (Access Token 15 phút + Refresh Token băm SHA-256) + Chống lỗ hổng IDOR (`verify_child_ownership`) (Mục F5).**
+     - **Cơ chế Idempotent Batch Ingestion (`idempotency_key`), Second-Level Domain Sanitization (`sanitize_f3_subject`) và Kênh Lệnh Khẩn WebSocket $< 5$ giây (`ws_manager.py`, `routers/telemetry.py`).**
+  2. **Giải thích bản chất kỹ thuật (Hiểu sao về kỹ thuật đó):**
+     - Giải thích nguyên lý hoạt động của từng kỹ thuật trên (ví dụ: Vì sao `Argon2id` chống GPU cracking tốt hơn `MD5/SHA256/bcrypt`? Vì sao `AES-GCM` vừa mã hóa vừa xác thực toàn vẹn? Vì sao cần `idempotency_key` khi mạng chập chờn?).
+  3. **Ánh xạ cụ thể vào đồ án (Ứng dụng ở file/hàm nào & Tại sao):**
+     - Chỉ rõ từng kỹ thuật nằm ở file nào, hàm nào trong `backend/`, giải quyết yêu cầu nào trong mục F1–F5 và NT1–NT6 của đề bài, và tại sao lại thiết kế như vậy.
 
 ---
 
-## 📡 3. Đặc Tả Các Nhóm REST API & WebSocket Cần Lập Trình
+### 📌 DEADLINE 2: 19h00 Thứ Sáu (Ngày 30/10/2026) — Kết Nối Full-Stack (`backend/` $\leftrightarrow$ `frontend/`) & Hoàn Thiện Bảo Mật
 
-### Nhóm 1: Xác Thực & Phiên Làm Việc (`/api/v1/auth` - Mục F5)
-- `POST /api/v1/auth/register`:
-  - Kiểm tra mật khẩu $\ge 10$ ký tự, băm bằng **Argon2id**.
-- `POST /api/v1/auth/login`:
-  - Giới hạn tần suất (Rate-limit) theo IP. Nếu sai mật khẩu 5 lần liên tiếp $\rightarrow$ cập nhật `locked_until = now + 15 phút` và trả về HTTP `429 Too Many Requests`.
-  - Khi thành công: Cấp Session Cookie (`HttpOnly`, `Secure`, `SameSite=Lax`, hạn **12 giờ**) kèm `csrf_token` (hoặc JWT phục vụ Header + CSRF protection cho mọi thao tác ghi `POST/PUT/DELETE`).
-- `POST /api/v1/auth/logout`:
-  - Hủy phiên làm việc phía máy chủ (xóa session trong DB/cache) và xóa Cookie.
-- `GET /api/v1/auth/me`:
-  - Trả về thông tin phụ huynh và danh sách các con (`children`) + thiết bị (`devices`).
+Hiện tại phần `backend/` đã hoàn thiện rất tốt các REST API & WebSocket, và phần `frontend/` (React Vite) cũng đã có đầy đủ giao diện `ParentPortal.jsx` và `ChildAgent.jsx` nhưng đang chạy bằng dữ liệu giả lập (`mockData.js`). Nhiệm vụ trọng tâm của Backend trong tuần này là **nối trực tiếp code React `frontend/` vào `backend/`**:
 
-### Nhóm 2: Ghép Đôi Thiết Bị & Định Danh Agent (`/api/v1/enroll` - Mục 2.3 & F5)
-- `POST /api/v1/enroll/generate-code` *(Phụ huynh gọi trên Dashboard)*:
-  - Body: `{ "child_id": 1, "consent_confirmed": true }`
-  - Sinh mã **8 ký tự** (VD: `"OGK8249A"`), hạn **10 phút**.
-- `POST /api/v1/enroll/pair` *(Agent gọi khi cài đặt)*:
-  - Body: `{ "code": "OGK8249A", "device_name": "DESKTOP-BE-AN", "device_fingerprint": "sha256-hw-id" }`
-  - Response:
-    ```json
-    {
-      "device_id": "dev_01",
-      "child_id": 1,
-      "access_token": "jwt_short_lived_15m",
-      "expires_in": 900,
-      "refresh_token": "rt_long_lived_secret",
-      "hmac_secret": "shared_secret_for_policy_verification",
-      "policy": { "...gói policy kèm version & hmac_signature..." }
-    }
-    ```
-- `POST /api/v1/enroll/refresh` *(Agent gọi mỗi 15 phút để làm mới Access Token - F5)*:
-  - Dùng `refresh_token` để lấy `access_token` mới (hạn 15 phút). Từ chối nếu `is_revoked == True`.
+#### 🔗 Nhiệm vụ A (Trọng tâm): Kết nối trực tiếp Code `frontend/` với `backend/`
+1. **Cấu hình HTTP Client & CORS (`frontend/src/services/api.js` & `backend/main.py`):**
+   - Trong `frontend/src/services/api.js`, đổi `baseURL` từ `http://localhost:8080/api/v1` sang **`http://127.0.0.1:8000/api/v1`**.
+   - Bật `withCredentials: true` trong `axios` và tự động đính kèm Header `Authorization: Bearer <access_token>` cùng `X-CSRF-Token: <csrf_token>` cho mọi thao tác ghi (`POST`, `PUT`, `DELETE`).
+2. **Nối luồng Xác thực & Hồ sơ gia đình (`ParentPortal.jsx` $\leftrightarrow$ `/api/v1/auth/*`):**
+   - Khi phụ huynh Đăng nhập / Đăng ký trên giao diện React, gọi thật tới `POST /api/v1/auth/login` và `POST /api/v1/auth/register`.
+   - Sau khi đăng nhập, gọi `GET /api/v1/auth/me` để lấy danh sách con (`children`), `child_view_token` và trạng thái thiết bị (`devices`).
+3. **Nối luồng Sinh mã ghép đôi 8 ký tự (`ParentPortal.jsx` $\leftrightarrow$ `/api/v1/enroll/generate-code`):**
+   - Khi phụ huynh bấm tạo mã ghép đôi trên React, gọi `POST /api/v1/enroll/generate-code` (`consent_confirmed: true`) và hiển thị mã **8 ký tự** thật từ Server kèm đồng hồ đếm ngược 10 phút.
+4. **Nối luồng Đọc & Cập nhật Chính sách có ký HMAC (`ParentPortal.jsx` $\leftrightarrow$ `GET/PUT /api/v1/policy/{child_id}`):**
+   - Khi phụ huynh chỉnh hạn mức giờ giải trí, giờ giới nghiêm, bật/tắt danh mục web hoặc thêm tên miền tùy chỉnh trên React, gọi `PUT /api/v1/policy/{child_id}` để lưu vào SQLite, tự động nâng `version += 1`, ký lại `hmac_signature` và sinh bản ghi `AuditLog` thật.
+5. **Nối luồng Tiếng nói của Trẻ & Xét duyệt Yêu cầu (`ChildAgent.jsx` & `ParentPortal.jsx` $\leftrightarrow$ `/api/v1/requests`):**
+   - Khi trẻ bấm *"Xin thêm giờ"* hoặc *"Báo trang bị chặn nhầm"* bên `ChildAgent.jsx`, gọi `POST /api/v1/requests`.
+   - Khi phụ huynh bấm *"Duyệt"* hoặc *"Từ chối"* bên `ParentPortal.jsx`, gọi `POST /api/v1/requests/{request_id}/review` để cập nhật trạng thái thật và cộng giờ tự động.
+6. **Nối luồng Báo cáo, Nhật ký Kiểm toán & Xóa dữ liệu 90 ngày (`/api/v1/reports/*`, `/api/v1/audit/*`):**
+   - Đổ dữ liệu từ `GET /api/v1/reports/{child_id}/summary` và `GET /api/v1/audit/{child_id}` lên biểu đồ và bảng lịch sử của cả Phụ huynh lẫn màn hình của Trẻ (sử dụng `X-Child-View-Token` cho chế độ của trẻ theo NT5).
+   - Nối nút *"Xóa toàn bộ dữ liệu của con tôi"* vào `DELETE /api/v1/children/{child_id}/data`.
+7. **Nối kênh Real-time WebSocket (`/ws/device/{device_id}`):**
+   - Tích hợp `new WebSocket("ws://127.0.0.1:8000/ws/device/...")` hoặc cơ chế đồng bộ thời gian thực để khi Phụ huynh bấm duyệt yêu cầu / khóa máy ngay trên `ParentPortal.jsx`, giao diện `ChildAgent.jsx` nhận được phản hồi trong vòng **$< 5$ giây** (Mục F4).
 
-### Nhóm 3: Quản Lý Chính Sách & Ký Toàn Vẹn HMAC (`/api/v1/policy` - Mục F1, F2, F4)
-- `GET /api/v1/policy/{child_id}` *(Cho cả Dashboard & Agent)*:
-  - Trả về gói chính sách kèm `version` và chữ ký `hmac_signature` (tính bằng `PolicyRuleEngine.compute_policy_hmac(payload, secret)` như trong `agent/dns_proxy/rules.py`).
-- `PUT /api/v1/policy/{child_id}` *(Phụ huynh cập nhật trên Dashboard)*:
-  - Kiểm tra quyền sở hữu `child.parent_id == current_user.id` (chống IDOR).
-  - Tăng `version += 1`, tính lại `hmac_signature`.
-  - **Tự động ghi 1 bản ghi vào `audit_logs`** (lưu `ip_address` từ `request.client.host`, `old_value_json`, `new_value_json`).
-  - Đẩy thông báo qua WebSocket xuống Agent để có hiệu lực ngay lập tức.
-
-### Nhóm 4: Nhịp Tim 60s, Nhận Sự Kiện Lô & Lệnh Khẩn (`/api/v1/events` & `/api/v1/commands` - Mục 2.3, F3, F4)
-- `POST /api/v1/heartbeat` *(Agent gọi định kỳ mỗi 60 giây - Mục 2.3)*:
-  - Body từ Agent:
-    ```json
-    {
-      "device_id": "dev_01",
-      "policy_version": 2,
-      "entertainment_used_sec": 2400,
-      "study_used_sec": 5400
-    }
-    ```
-  - Response từ Server:
-    ```json
-    {
-      "server_time": 1792754383,
-      "latest_policy_version": 3,
-      "sync_policy_required": true,
-      "pending_commands": [
-        { "command_id": "cmd_101", "type": "ADD_TIME", "payload": { "minutes": 15 } }
-      ]
-    }
-    ```
-- `POST /api/v1/events/batch` *(Agent gửi lô sự kiện chuẩn F3, hỗ trợ đồng bộ sau khi có mạng lại - Mục 2.3 & F3)*:
-  - Body: Mảng các sự kiện chuẩn 7 trường + `idempotency_key`:
-    ```json
-    [
-      {
-        "idempotency_key": "550e8400-e29b-41d4-a716-446655440000",
-        "ts": 1792754300,
-        "device_id": "dev_01",
-        "child_id": 1,
-        "type": "blocked_domain",
-        "subject": "example.com",
-        "duration_sec": 0,
-        "policy_id": "pol_child1_v2"
-      }
-    ]
-    ```
-  - Server dùng `INSERT OR IGNORE` (hoặc kiểm tra `idempotency_key`) để **không bao giờ tính trùng sự kiện 2 lần**.
-- `POST /api/v1/commands/{child_id}/urgent` *(Phụ huynh bấm Khóa ngay / Mở khóa / Cộng 15 phút - F4)*:
-  - Ghi vào `audit_logs` và bắn ngay lập tức xuống kênh **WebSocket `/ws/device/{device_id}`** (đảm bảo độ trễ **< 5 giây** theo tiêu chí nghiệm thu F4).
-
-### Nhóm 5: Yêu Cầu Của Trẻ (NT3), Báo Cáo Minh Bạch (F3, NT5) & Xóa Dữ Liệu 90 Ngày
-- `POST /api/v1/requests` *(Agent gửi khi trẻ bấm "Xin thêm giờ" hoặc "Con nghĩ trang này bị chặn nhầm" - NT3)*:
-  - Lưu vào `unlock_requests` và đồng thời ghi sự kiện `unlock_request` vào bảng `events`.
-- `POST /api/v1/requests/{request_id}/review` *(Phụ huynh Duyệt / Từ chối)*:
-  - Nếu `APPROVED`: Ghi sự kiện `override_granted`, ghi `audit_logs`, và đẩy lệnh qua WebSocket xuống Agent trong vòng < 5 giây.
-- `GET /api/v1/reports/{child_id}/summary?period=day|week` *(Dùng chung cho cả Phụ huynh và màn hình "Hôm nay em đã dùng gì" của Trẻ - F3 & NT5)*:
-  - Trả về: Tổng thời gian theo ngày/tuần, **Top 10 ứng dụng**, **Top 10 tên miền**, **Số lần bị chặn**, **Danh sách yêu cầu của trẻ**.
-- `GET /api/v1/audit/{child_id}` *(Phụ huynh và Trẻ cùng xem được nhật ký thay đổi luật - F4 & NT5)*:
-  - Hỗ trợ phân trang (`page`, `limit`).
-- `DELETE /api/v1/children/{child_id}/data` *(Nút "Xóa toàn bộ dữ liệu của con tôi" - F3 BẮT BUỘC)*:
-  - Xóa toàn bộ bản ghi trong `events` và `unlock_requests` của `child_id` trên Server, đồng thời gửi lệnh `WIPE_LOCAL_CACHE` xuống Agent để xóa bộ đệm SQLite trên máy con.
-- **Tác vụ tự động xóa sau 90 ngày (F3 BẮT BUỘC):**
-  - Khi `OGK-Server` khởi động (sử dụng `lifespan` của FastAPI), chạy background task định kỳ xóa mọi bản ghi trong bảng `events` có `ts < now - 90 ngày`.
+#### 🛡️ Nhiệm vụ B: Các hạng mục Backend bổ trợ cần hoàn thiện thêm (trước 19h00 30/10)
+1. **Bổ sung Rate Limiting theo IP & Script khởi tạo dữ liệu mẫu (`seed_demo_data.py`):**
+   - Bổ sung giới hạn tần suất request theo địa chỉ IP (Rate Limit - Mục 2.2 & F5) cho các endpoint nhạy cảm (`/auth/login`, `/enroll/pair`).
+   - Tạo sẵn một script/endpoint seed dữ liệu mẫu 7 ngày trong tuần (an toàn, chỉ dùng tên miền giáo dục & tên miền mô phỏng trung tính `*.example.com`) để khi nhóm bật máy thuyết trình là biểu đồ trên React Frontend có sẵn số liệu trực quan ngay lập tức.
 
 ---
 
-## 📄 4. Tệp Tài Liệu Bắt Buộc Nộp Kèm: `PRIVACY.md` (Mục F3)
+## 🌿 QUY TẮC LÀM VIỆC VỚI GIT (QUAN TRỌNG)
 
-Backend Dev phối hợp tạo file `PRIVACY.md` ở thư mục gốc của dự án theo đúng cấu trúc bảng bắt buộc của mục F3:
-
-| Trường dữ liệu (`events`) | Mục đích thu thập | Thời hạn lưu trữ | Ai được quyền xem |
-| :--- | :--- | :--- | :--- |
-| `ts` | Xác định thời điểm diễn ra hoạt động để vẽ biểu đồ theo khung giờ/ngày/tuần | Tối đa 90 ngày (tự động xóa) | Phụ huynh & Trẻ (NT5) |
-| `device_id` | Phân biệt hoạt động giữa các máy tính khác nhau của trẻ | Tối đa 90 ngày | Phụ huynh & Trẻ |
-| `child_id` | Gắn kết dữ liệu với hồ sơ của trẻ thuộc quyền quản lý của phụ huynh | Tối đa 90 ngày | Phụ huynh & Trẻ |
-| `type` | Phân loại 9 sự kiện chuẩn (`app_start`, `blocked_domain`, `unlock_request`,...) | Tối đa 90 ngày | Phụ huynh & Trẻ |
-| `subject` | Tên ứng dụng (`.exe`) hoặc tên miền cấp hai để thống kê Top 10 ứng dụng/website | Tối đa 90 ngày | Phụ huynh & Trẻ |
-| `duration_sec` | Tính tổng thời gian sử dụng thực tế và kiểm tra hạn mức (Quota) | Tối đa 90 ngày | Phụ huynh & Trẻ |
-| `policy_id` | Đối chiếu sự kiện với phiên bản chính sách mà phụ huynh đã ban hành | Tối đa 90 ngày | Phụ huynh & Trẻ |
+- **Gộp thẳng vào nhánh `main`:** Hai thành viên (`backend` và `frontend`) cứ tự tin làm việc và **merge / push thẳng vào nhánh `main`**, không cần tạo nhiều branch phụ phức tạp.
+- **Giữ đúng phạm vi thư mục:** Ai phụ trách phần nào thì chỉ chỉnh sửa các file nằm trong đúng thư mục của mình (`backend/` hoặc `frontend/`, riêng lúc nối API có thể sửa `frontend/src/services/api.js` và các chỗ gọi API trong `frontend/src/`).
+- **Thông báo khi tạo/sửa file bên ngoài thư mục:** Nếu có tạo thêm hoặc chỉnh sửa bất kỳ file nào nằm ở **bên ngoài thư mục của mình** (ví dụ ở thư mục gốc của dự án như `PRIVACY.md`), bắt buộc phải **ghi rõ trong nội dung commit (`git commit -m "..."`) là thêm/sửa file gì ở ngoài** và **nhắn báo lại ngay cho nhóm qua Zalo** để mọi người biết mà tải về không bị sót!
 
 ---
 
-## 🚀 5. Cài Đặt & Khởi Chạy Nhanh Cho Backend Dev
+## 🚀 2. Hướng Dẫn Chạy Backend Server Trên Máy Local
 
-```bash
+Mở **PowerShell / Terminal** và chạy:
+
+```powershell
 cd backend
-pip install "fastapi[all]" uvicorn sqlalchemy "passlib[argon2]" argon2-cffi pyjwt cryptography
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
+python -m pip install fastapi "uvicorn[standard]" sqlalchemy argon2-cffi passlib pyjwt cryptography httpx pytest email-validator
+python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
-- **Swagger UI kiểm thử trực tiếp:** `http://localhost:8000/docs`
+
+- **Backend API Base URL:** `http://127.0.0.1:8000`
+- **Swagger UI (Test trực tiếp REST API):** `http://127.0.0.1:8000/docs`
+- **Giao diện Demo tích hợp sẵn của Backend:** `http://127.0.0.1:8000/demo`
+- **Chạy Automated Test Suite (Unit & Integration Tests):** `python test_backend.py`
+- **Chạy CLI Demo Flow:** `python demo_flow.py`
+
+---
+
+## 📂 3. Cấu Trúc Thư Mục Backend Hiện Tại
+
+```text
+backend/
+├── main.py           # Điểm khởi chạy FastAPI, cấu hình CORS Middleware, gắn Router & chạy Background Retention Worker (90d)
+├── database.py       # Khởi tạo SQLite Engine & SessionLocal, tự động bật PRAGMA journal_mode=WAL & foreign_keys=ON
+├── models.py         # Khai báo 8 SQLAlchemy ORM Models (Database Schema)
+├── schemas.py        # Khai báo Pydantic Schemas, kiểm tra 7 trường Event F3 & xử lý Second-Level Domain Sanitization
+├── security.py       # Xử lý Argon2id Password Hashing, AES-256-GCM Encryption, HMAC-SHA256 Signing, JWT/CSRF & IDOR Guard
+├── ws_manager.py     # Quản lý kết nối Real-Time WebSocket & hàng đợi Pending Command Queue (< 5s latency)
+├── routers/
+│   ├── auth.py       # Xử lý Authentication, Brute-Force Lockout (khóa 15p sau 5 lần sai), Session Cookie & Child Profiles
+│   ├── enroll.py     # Sinh One-Time Enrollment Code 8 ký tự (10m TTL), Device Pairing & Token Rotation (15m)
+│   ├── policy.py     # Quản lý Policy CRUD, tăng Version, ký HMAC-SHA256 Signature, ghi Audit Log & phát WebSocket Broadcast
+│   ├── telemetry.py  # Nhận Heartbeat 60s, xử lý Idempotent Batch Event Ingestion & gửi Urgent WebSocket Commands
+│   └── reports.py    # Xử lý Unlock Requests của trẻ, xuất Activity Summary Reports, xem Audit Log & gọi Data Wipe API
+├── demo_flow.py      # Kịch bản CLI Demo mô phỏng luồng End-to-End (Parent <-> OGK-Server <-> Agent)
+└── test_backend.py   # Bộ Automated Test Suite kiểm thử toàn bộ tính năng Backend
+```

@@ -1,292 +1,91 @@
-# 🎨 OpenGuard Kids – Đặc Tả Giao Diện Web Dashboard (Phụ Huynh & Trẻ Em)
+# 🎨 OpenGuard Kids – Phân Công Công Việc & Đặc Tả Cho Frontend Developer
 
 > **Phụ trách:** Thành viên 3 (Frontend Developer)  
-> **Công nghệ:** React + Vite + TailwindCSS (hoặc Jinja2 + HTMX nhẹ), Chart.js / Recharts, Lucide Icons  
-> **Yêu cầu đa thiết bị (Mục 2.2):** Giao diện bắt buộc phải **Responsive** (dùng tốt trên cả trình duyệt máy tính và **trình duyệt điện thoại của phụ huynh**).  
-> **Tài liệu gốc bắt buộc bám sát:** `MoTa_Doan_QLyViecSuDungPCCuaTre.docx` (Nguyên tắc NT1–NT6, Mục 2, F1, F2, F3, F4, F5).
+> **Nền tảng:** React + Vite + TailwindCSS + Chart.js + Lucide Icons  
+> **Tài liệu gốc bắt buộc bám sát:** `MoTa_Doan_QLyViecSuDungPCCuaTre.docx`
 
 ---
 
-## ⚠️ 1. Quy Tắc Đạo Đức & Kỹ Thuật Bắt Buộc Trên Giao Diện (Tránh Mất Điểm)
+## ⏰ 1. LỊCH TRÌNH & DEADLINE BẮT BUỘC TRONG TUẦN NÀY
 
-1. **Nguyên tắc NT2 (Tối thiểu dữ liệu - KHÔNG hiển thị tiêu đề cửa sổ & URL đầy đủ):**
-   - Trên mọi bảng biểu và biểu đồ, chỉ hiển thị **tên ứng dụng (`.exe`)** và **tên miền cấp hai** (VD: `facebook.com`, `hcmus.edu.vn`).
-   - **Tuyệt đối không thiết kế cột "Tiêu đề cửa sổ (Window Title)" hay "Đường dẫn URL đầy đủ"**.
-2. **Nguyên tắc NT5 & Mục F3, F4 (Minh bạch hai chiều - Có giao diện dành riêng cho Trẻ):**
-   - Ngoài Dashboard cho Phụ huynh, bắt buộc phải có màn hình **"Hôm nay em đã dùng gì" (`/child-view`)** hiển thị cùng bộ dữ liệu báo cáo bằng ngôn ngữ đơn giản, thân thiện kèm **Nhật ký thay đổi luật của phụ huynh (Audit Log)**.
-3. **Quy định dữ liệu mẫu (Mục F2 & Phụ lục):**
-   - Trong toàn bộ Mock Data và ảnh chụp báo cáo: **Tuyệt đối không dùng tên miền người lớn thật**. Chỉ dùng các tên miền mô phỏng trung tính như `adult-sim-01.example.com`, `unsafe-content-01.test`.
-
----
-
-## 📱 2. Danh Sách Các Màn Hình Cần Xây Dựng
-
-### Màn hình 1: Xác Thực Phụ Huynh (`/login`, `/register` - Mục F5)
-- **Form Đăng ký:** Kiểm tra mật khẩu tối thiểu **10 ký tự** ngay trên giao diện (Client-side validation).
-- **Form Đăng nhập:**
-  - Hiển thị thông báo rõ ràng nếu nhập sai quá 5 lần bị khóa tạm **15 phút** (F5).
-  - Ô nhập mã **TOTP 6 số (2FA)** tùy chọn (điểm cộng mục F5).
-  - Hỗ trợ Cookie phiên làm việc (`withCredentials: true`) và gửi kèm `X-CSRF-Token` cho các thao tác ghi (`POST`, `PUT`, `DELETE`).
+### 📌 DEADLINE 1: 20h00 Thứ Ba (Ngày 27/10/2026) — Nộp File Word Take-Note Kỹ Thuật
+- **Sản phẩm bàn giao:** 01 file Word đặt tên `TakeNote_KyThuat_Frontend.docx`.
+- **Mục đích:** Chuẩn bị kiến thức vững chắc cho buổi **Vấn đáp cá nhân** với giảng viên (đề bài quy định chấm điểm qua *Sản phẩm + Báo cáo + Vấn đáp cá nhân*).
+- **Nội dung bắt buộc phải trình bày trong file Word (dựa trên `MoTa_Doan_QLyViecSuDungPCCuaTre.docx` và code `frontend/`):**
+  1. **Danh mục các kỹ thuật & công nghệ sử dụng:**
+     - Kiến trúc SPA với React Hooks (`useState`, `useEffect`), quản lý trạng thái đồng bộ giữa màn hình Phụ huynh (`ParentPortal.jsx`) và màn hình Trẻ em (`ChildAgent.jsx`).
+     - Cơ chế giao tiếp HTTP REST API qua `axios` Interceptor (`services/api.js`), cơ chế xác thực phiên bằng Cookie `HttpOnly` + Header chống tấn công `X-CSRF-Token` (Mục F5).
+     - Kỹ thuật trực quan hóa dữ liệu thời gian thực bằng `Chart.js` (`Doughnut`, `Bar`) và thiết kế **Responsive Mobile-First** (Mục 2.2: dùng được trên trình duyệt điện thoại của phụ huynh).
+  2. **Giải thích bản chất kỹ thuật (Hiểu sao về kỹ thuật đó):**
+     - Giải thích vì sao phải dùng `X-CSRF-Token` khi dùng Cookie phiên làm việc?
+     - Giải thích cách React cập nhật giao diện tức thì (Reactive State) khi nhận sự kiện từ WebSocket mà không cần tải lại trang.
+  3. **Ánh xạ cụ thể vào đồ án (Ứng dụng ở file/hàm nào & Tại sao):**
+     - Chỉ rõ từng nguyên tắc đạo đức **NT1 – NT6** và yêu cầu chức năng **F1 – F5** đang được thể hiện ở dòng code/component nào trong `ParentPortal.jsx` và `ChildAgent.jsx`, tại sao lại thiết kế UX như vậy (ví dụ: tại sao không hiển thị cột `window_title` hay `full_url` để tuân thủ NT2).
 
 ---
 
-### Màn hình 2: Tổng Quan Gia Đình & Lệnh Khẩn Cấp (`/dashboard` - Mục F1, F3, F4, NT3)
-- **Bộ chuyển đổi Hồ sơ Con & Thiết bị (Mô hình $1 \text{ Phụ huynh} : n \text{ Trẻ} : m \text{ Thiết bị}$ - Mục F4):**
-  - Dropdown/Tabs chọn bé (VD: `Bé An - 10 tuổi`, `Bé Bình - 14 tuổi`) và danh sách các máy tính của bé kèm trạng thái 🟢 Online / 🔴 Offline, phiên bản chính sách hiện tại (`Policy v3`).
-- **Cụm Nút Lệnh Khẩn Cấp Qua WebSocket (Hiệu lực $< 5$ giây - Mục 2.3 & F4 BẮT BUỘC):**
-  - **[🔒 Khóa máy ngay]** · **[🔓 Mở khóa]** · **[⏱️ Cộng thêm +15 phút]**.
-- **Thanh Tiến Độ Ngân Sách Thời Gian Theo Nhóm (Mục F1):**
-  - Hạn mức hôm nay (tự động nhận diện Ngày thường hay Cuối tuần): Đã dùng **45 / 60 phút** Giải trí.
-  - Bộ đếm độc lập: Thời gian Học tập hôm nay (**130 phút** – Không giới hạn).
-- **Hộp Thư Tiếng Nói Của Trẻ (Nguyên tắc NT3 & F3 BẮT BUỘC):**
-  - Hiển thị nổi bật các yêu cầu `unlock_request` đang chờ duyệt:
-    - *Xin thêm giờ:* *"Con xin thêm 15 phút để hoàn thành bài tập nhóm môn MMT"*.
-    - *Báo chặn nhầm:* *"Con nghĩ trang `scratch.mit.edu` bị chặn nhầm"*.
-  - Nút thao tác nhanh: **[✅ Duyệt ngay]** / **[❌ Từ chối]** kèm ô nhập lời nhắn phản hồi gửi về máy con.
+### 📌 DEADLINE 2: 19h00 Thứ Sáu (Ngày 30/10/2026) — Hoàn Thiện Bản Thảo Báo Cáo (4–6 Trang) & Nâng Cấp UI
+
+#### 📝 Nhiệm vụ A: Viết sơ lược Báo cáo Đồ án (Report dài 4 – 6 trang Word)
+Dựa sát vào file `MoTa_Doan_QLyViecSuDungPCCuaTre.docx`, hãy soạn bản thảo báo cáo đồ án của nhóm (từ 4 đến 6 trang) gồm các mục cốt lõi sau:
+1. **Chương 1 – Tổng quan & Triết lý thiết kế minh bạch (NT1 – NT6):**
+   - Trình bày bài toán quản lý thời gian dùng máy của trẻ và sự khác biệt giữa *"Công cụ đồng hành"* so với phần mềm gián điệp theo dõi lén (Danh mục cấm).
+   - Bảng đối chiếu 6 nguyên tắc đạo đức (NT1 $\rightarrow$ NT6) với các tính năng thực tế trong sản phẩm của nhóm.
+2. **Chương 2 – Kiến trúc hệ thống & Đặc tả giao thức (Mục 2.1, 2.2, 2.3 - BẮT BUỘC TRONG ĐỀ BÀI):**
+   - Vẽ và giải thích sơ đồ tổng thể 3 thành phần: `OGK-Agent (Windows)` $\leftrightarrow$ `OGK-Server (FastAPI)` $\leftrightarrow$ `Web Dashboard (React)`.
+   - Đặc tả chi tiết 5 luồng giao thức bắt buộc của mục 2.3:
+     1. **Ghép đôi (Enrollment):** Mã 8 ký tự có hạn 10 phút, ghi nhận sự đồng ý của phụ huynh theo Nghị định 13/2023/NĐ-CP.
+     2. **Nhịp tim (Heartbeat 60 giây):** Đồng bộ trạng thái, đối chiếu `policy_version`.
+     3. **Lệnh khẩn qua WebSocket:** Độ trễ $< 5$ giây (Khóa ngay, Mở khóa, Cộng thêm 15 phút).
+     4. **Chế độ ngoại tuyến (Offline Mode):** Bộ đệm SQLite và đồng bộ theo lô có khóa chống trùng (`idempotency_key`).
+     5. **Chính sách hết hạn (Fail-open vs Fail-closed):** Trình bày lựa chọn của nhóm sau $N$ ngày mất kết nối máy chủ và lập luận bảo vệ lựa chọn đó.
+3. **Chương 3 – Thiết kế Quyền riêng tư & Bảng `PRIVACY.md` (Mục F3 & F5):**
+   - Đưa bảng giải trình 7 trường dữ liệu sự kiện (`ts`, `device_id`, `child_id`, `type`, `subject`, `duration_sec`, `policy_id`) $\leftrightarrow$ Mục đích $\leftrightarrow$ Thời hạn lưu trữ 90 ngày $\leftrightarrow$ Ai được xem.
+4. **Chương 4 – Kết quả hiện thực Giao diện & Kịch bản Demo:**
+   - Chụp ảnh màn hình các giao diện chính (`ParentPortal`, `ChildAgent`, chế độ giả lập điện thoại Mobile View) và thuyết minh luồng sử dụng.
 
 ---
 
-### Màn hình 3: Báo Cáo Hoạt Động & Quyền Riêng Tư (`/reports` - Mục F3 BẮT BUỘC)
-Tuân thủ đúng danh mục báo cáo bắt buộc của mục F3:
-1. **Biểu đồ thời lượng sử dụng theo Ngày và theo Tuần (Bar/Line Chart):**
-   - Cho phép chuyển đổi tab **[Theo Ngày]** và **[Theo Tuần]**, phân tách màu giữa Học tập và Giải trí.
-2. **Bảng / Biểu đồ Top 10 Ứng Dụng sử dụng nhiều nhất (`Top 10 Apps`):**
-   - Chỉ hiển thị tên tiến trình (`.exe`), nhóm phân loại và số phút sử dụng (không hiển thị `window_title`).
-3. **Bảng / Biểu đồ Top 10 Tên Miền truy cập nhiều nhất (`Top 10 Domains`):**
-   - Chỉ hiển thị tên miền cấp hai (VD: `hcmus.edu.vn`, `google.com`, `youtube.com`).
-4. **Thống kê Số Lần Bị Chặn & Lịch sử sự kiện (`events`):**
-   - Tổng số lần chặn ứng dụng (`blocked_app`) và chặn tên miền (`blocked_domain`), lọc theo 9 loại sự kiện chuẩn F3 (`app_start`, `app_stop`, `domain_query`, `blocked_app`, `blocked_domain`, `quota_warning`, `locked`, `unlock_request`, `override_granted`).
-5. **Khu vực Quyền Riêng Tư & Xóa Dữ Liệu (Mục F3 BẮT BUỘC):**
-   - Hiển thị thông tin: *"Dữ liệu hoạt động tự động xóa sau 90 ngày"*.
-   - Nút màu đỏ nổi bật: **[🗑️ Xóa toàn bộ dữ liệu của con tôi]** (Có hộp thoại xác nhận; khi bấm sẽ gọi API xóa đồng thời trên Server và trong bộ đệm SQLite của Agent).
+#### 💻 Nhiệm vụ B: Các hạng mục UI/UX trên code `frontend/` cần hoàn thiện thêm (trước 19h00 30/10)
+Code giao diện hiện tại trong `ParentPortal.jsx` và `ChildAgent.jsx` đã rất đẹp, nhưng để **ăn trọn 100% điểm nghiệm thu F1–F5 trong file mô tả của thầy**, bạn cần bổ sung thêm 6 điểm sau trên giao diện:
+
+1. **Đổi mã ghép đôi từ 6 chữ số sang Mã 8 Ký Tự + Checkbox Nghị định 13/2023 (Mục 2.3 BẮT BUỘC):**
+   - Trong `mockData.js` (dòng 138) và hàm `handleGenerateOtp` ở `App.jsx` (dòng 369) đang tạo mã 6 số (`824913`). Hãy đổi sang sinh **mã 8 ký tự chữ-số** (VD: `OGK8249A`).
+   - Trên màn hình `/devices/pair` (`ParentPortal.jsx`), thêm ô Checkbox bắt buộc phải tích trước khi bấm tạo mã: *"Tôi là phụ huynh/người giám hộ hợp pháp và đồng ý thiết lập công cụ đồng hành trên máy tính của con (theo Nghị định 13/2023/NĐ-CP)"*.
+2. **Bổ sung Lưới chọn Ma trận Lịch tuần $7 \times 48$ (Độ phân giải 30 phút) & Quota Ngày thường / Cuối tuần (Mục F1 BẮT BUỘC):**
+   - Trên màn hình `/policies`, tách thanh trượt giới hạn giờ thành 2 cấu hình riêng: **Hạn mức Ngày thường (Thứ 2 – Thứ 6)** và **Hạn mức Cuối tuần (Thứ 7 – Chủ nhật)**.
+   - Vẽ bảng lưới **$7 \text{ ngày} \times 48 \text{ khung 30 phút}$** cho phép phụ huynh bấm chọn các khung giờ Cho phép (màu xanh) / Khóa máy (màu đỏ). *(Có thể tham khảo giao diện lưới $7 \times 48$ mẫu đã dựng sẵn tại `http://127.0.0.1:8000/demo` của Backend)*.
+3. **Bổ sung Cụm Nút Lệnh Khẩn Cấp Qua WebSocket ($< 5$ giây) trên `/dashboard` (Mục F4 BẮT BUỘC):**
+   - Thêm 3 nút bấm thao tác nhanh ngay trên thẻ Thiết bị của con ở trang `/dashboard`:
+     - **[🔒 Khóa máy ngay (`LOCK_NOW`)]**
+     - **[🔓 Mở khóa (`UNLOCK`)]**
+     - **[⏱️ Cộng nóng +15 phút (`ADD_TIME`)]**
+4. **Bổ sung Quản lý Ứng dụng kèm Mã băm SHA-256 & Nút Preset 6–11 tuổi (Mục F2 BẮT BUỘC):**
+   - Trên màn hình `/policies`, thêm nút **[👶 Áp dụng nhanh chính sách mặc định cho trẻ 6–11 tuổi]** (tự động bật chặn Mạng xã hội, Trò chơi, Nội dung không phù hợp; mở Giáo dục & Giải trí phù hợp lứa tuổi).
+   - Thêm bảng **Danh sách kiểm soát ứng dụng (`.exe`) kèm cột Mã băm SHA-256** (giải thích rõ: giúp nhận diện đúng khi trẻ đổi tên `notepad.exe` thành `game.exe`).
+5. **Bổ sung Nút "Xóa toàn bộ dữ liệu của con tôi" & Chuẩn hóa Top 10 (Mục F3 BẮT BUỘC):**
+   - Trên màn hình `/activity` (Báo cáo), hiển thị **Top 10 Ứng dụng** và **Top 10 Tên miền cấp hai** (lưu ý: đổi nhãn trường `title` trong `appUsageTop` thành tên gợi nhớ của ứng dụng, tuyệt đối không hiển thị tiêu đề cửa sổ theo NT2).
+   - Thêm nút màu đỏ **[🗑️ Xóa toàn bộ dữ liệu của con tôi]** (ghi chú rõ: *"Dữ liệu tự động xóa sau 90 ngày. Bấm nút này sẽ xóa sạch lịch sử hoạt động trên cả Server và bộ đệm của Agent"*).
+6. **Hiển thị đầy đủ thông tin Nhật ký Kiểm toán (Audit Log - Mục F4 & NT5 BẮT BUỘC):**
+   - Trong bảng Nhật ký thay đổi quy tắc (ở cả `ParentPortal.jsx` và `ChildAgent.jsx`), bổ sung hiển thị rõ các trường bắt buộc của mục F4: **Ai thay đổi (`actor`)**, **Lúc nào (`timestamp`)**, **Từ địa chỉ IP nào (`ipAddress`)**, và **Giá trị cũ (`oldValue`) $\rightarrow$ Giá trị mới (`newValue`)**.
+7. **Phối hợp với Backend Developer để nối API thật:**
+   - Hỗ trợ Backend Developer kiểm tra giao diện sau khi Backend nối `services/api.js` vào máy chủ FastAPI cổng `8000`.
 
 ---
 
-### Màn hình 4: Cấu Hình Chính Sách, Lịch Tuần $7 \times 48$ & Bộ Lọc (`/policies` - Mục F1, F2, F4)
-1. **Hạn mức Ngày Thường & Cuối Tuần (Mục F1 BẮT BUỘC):**
-   - Thanh trượt / Ô nhập riêng cho **Ngày thường (Thứ 2 – Thứ 6)** (VD: `60 phút`) và **Cuối tuần (Thứ 7 – Chủ nhật)** (VD: `120 phút`).
-   - Ngân sách riêng theo nhóm ứng dụng (VD: Học tập `Không giới hạn`, Trò chơi `45 phút`).
-2. **Ma Trận Lịch Tuần $7 \times 48$ Độ Phân Giải 30 Phút (Mục F1 BẮT BUỘC):**
-   - Bảng lưới gồm **7 hàng** (Thứ Hai $\rightarrow$ Chủ Nhật) $\times$ **48 cột** (mỗi cột là 30 phút từ `00:00` đến `24:00`).
-   - Phụ huynh có thể click hoặc kéo chuột để tô màu: 🟩 **Cho phép dùng máy** / 🟥 **Khóa máy (Giờ giới nghiêm/Giờ ngủ)**.
-3. **Lọc Website Theo 6 Nhóm Chuẩn & SafeSearch (Mục F2 BẮT BUỘC):**
-   - Nút chọn nhanh Preset: **[👶 Áp dụng chính sách mặc định cho trẻ 6–11 tuổi]**.
-   - Công tắc bật/tắt cho **6 nhóm phân loại chuẩn F2**:
-     1. 📚 **Giáo dục (`education`)** – *Mặc định Cho phép*
-     2. 🎨 **Giải trí phù hợp lứa tuổi (`entertainment`)** – *Mặc định Cho phép*
-     3. 💬 **Mạng xã hội (`social`)** – *Mặc định Chặn với nhóm 6–11 tuổi*
-     4. 🎮 **Trò chơi trực tuyến (`games`)** – *Mặc định Chặn / Giới hạn giờ*
-     5. 🚫 **Không phù hợp lứa tuổi & Cờ bạc (`inappropriate`)** – *Mặc định Chặn*
-     6. ❓ **Chưa phân loại (`unclassified`)** – *Cho phép / Cảnh báo*
-   - Công tắc **[🔍 Cưỡng chế SafeSearch (Google, YouTube, Bing, DuckDuckGo)]** và **[🛡️ Chặn vượt rào DNS-over-HTTPS (DoH)]**.
-   - Banner cố định (NT6): *"Danh sách miễn chặn vĩnh viễn: Cổng thông tin trường học (`*.edu.vn`), Tổng đài quốc gia bảo vệ trẻ em (`111.vn`), dịch vụ cứu hộ khẩn cấp luôn được phép truy cập"*.
-4. **Kiểm Soát Ứng Dụng Kèm Mã Băm SHA-256 (Mục F2 BẮT BUỘC):**
-   - Bảng danh sách ứng dụng Cho phép / Chặn gồm: **Tên tiến trình (`.exe`)**, **Mã băm SHA-256** (để chống trẻ đổi tên `notepad.exe` thành `game.exe`), **Nhóm phân loại**, và trạng thái **Cho phép / Chặn**.
+## 🌿 QUY TẮC LÀM VIỆC VỚI GIT (QUAN TRỌNG)
+
+- **Gộp thẳng vào nhánh `main`:** Hai thành viên (`frontend` và `backend`) cứ tự tin làm việc và **merge / push thẳng vào nhánh `main`**, không cần tạo nhiều branch phụ phức tạp.
+- **Giữ đúng phạm vi thư mục:** Ai phụ trách phần nào thì chỉ chỉnh sửa các file nằm trong đúng thư mục của mình (`frontend/` hoặc `backend/`).
+- **Thông báo khi tạo/sửa file bên ngoài thư mục:** Nếu có tạo thêm hoặc chỉnh sửa bất kỳ file nào nằm ở **bên ngoài thư mục `frontend/`** (ví dụ ở thư mục gốc dự án như file báo cáo Word hoặc tài liệu chung), bắt buộc phải **ghi rõ trong nội dung commit (`git commit -m "..."`) là làm gì** và **nhắn báo lại ngay cho nhóm qua Zalo** để mọi người biết mà tải về không bị sót!
 
 ---
 
-### Màn hình 5: Ghép Đôi Thiết Bị Mới Bằng Mã 8 Ký Tự (`/enroll` - Mục 2.3)
-- Checkbox bắt buộc: *"Tôi là phụ huynh/người giám hộ hợp pháp và đồng ý thiết lập công cụ đồng hành trên máy tính của con (theo Nghị định 13/2023/NĐ-CP)"*.
-- Nút **[Tạo mã ghép đôi 8 ký tự]** $\rightarrow$ Hiển thị mã 8 ký tự to rõ (VD: `O G K 8 - 2 4 9 A`) kèm đồng hồ đếm ngược **10:00 phút**.
+## 🚀 2. Hướng Dẫn Chạy Frontend Trên Máy Local
 
----
-
-### Màn hình 6: Góc Minh Bạch Của Con – "Hôm Nay Em Đã Dùng Gì" (`/child-view` - Nguyên tắc NT5, F3, F4 BẮT BUỘC)
-> Đây là màn hình ăn điểm tuyệt đối về triết lý thiết kế (NT5). Sử dụng tông màu tươi sáng, ngôn ngữ khích lệ, biểu tượng trực quan:
-1. **Thẻ "Hôm nay em đã dùng gì":**
-   - Hiển thị số phút em đã học tập 📚, số phút giải trí 🎮 còn lại, cùng biểu đồ Top ứng dụng và trang web hôm nay (dùng chung API với phụ huynh nhưng trình bày thân thiện với trẻ em).
-2. **Bảng "Nhật ký thay đổi quy tắc của Bố Mẹ" (Audit Log Viewer - NT5 & F4 BẮT BUỘC):**
-   - Hiển thị rõ ràng mọi thay đổi luật từ bảng `audit_logs`:
-     - **Ai thay đổi** (VD: `Mẹ Mai`) · **Lúc nào** (`18:30 23/10/2026`) · **Từ IP nào** (`192.168.1.15`) · **Nội dung thay đổi** (VD: *Hạn mức cuối tuần: `90 phút` $\rightarrow$ `120 phút`*).
-3. **Trạng thái các lời nhắn của em (NT3):**
-   - Hiển thị các yêu cầu xin thêm giờ / mở web mà em đã gửi và phản hồi của bố mẹ (`Đang chờ` / `Đã đồng ý` / `Từ chối kèm lời nhắn`).
-
----
-
-## 📦 3. Bộ Dữ Liệu Mẫu Chuẩn Quy Tắc (`src/mockData.js`)
-
-Bạn có thể copy trực tiếp file này vào `src/mockData.js` để dựng toàn bộ 6 màn hình ngay lập tức (đã chuẩn hóa 100% theo NT2, F1, F2, F3, F4):
-
-```javascript
-// src/mockData.js - Tuân thủ tuyệt đối NT1-NT6 & Đặc tả F1-F5
-export const mockAppState = {
-  parent: {
-    id: 1,
-    fullName: "Nguyễn Thị Mai",
-    email: "mai.nguyen@example.com",
-    role: "parent"
-  },
-  children: [
-    {
-      id: 1,
-      childName: "Bé An",
-      birthYear: 2016,
-      ageGroup: "6-11",
-      devices: [
-        {
-          deviceId: "dev_pc_phonghoc",
-          deviceName: "PC-PhongHoc",
-          isOnline: true,
-          lastHeartbeatAt: "Vừa xong (15 giây trước)",
-          policyVersionAck: 3
-        }
-      ],
-      quotaToday: {
-        isWeekend: false,
-        dailyLimitMinutes: 60,
-        extraGrantedMinutes: 15,
-        entertainmentUsedMinutes: 45,
-        studyUsedMinutes: 130,
-        gracePeriodSeconds: 60
-      }
-    }
-  ],
-  // Gói chính sách chuẩn F1, F2, F4 (có version + chữ ký HMAC-SHA256)
-  activePolicy: {
-    policyId: "pol_child1_v3",
-    version: 3,
-    hmacSignature: "a8f5f167f44f4964e6c998dee827110c92b8b729992211e5d9a1c320f9e210ab",
-    weekdayLimitMinutes: 60,
-    weekendLimitMinutes: 120,
-    curfewEnabled: true,
-    curfewStart: "22:00",
-    curfewEnd: "06:00",
-    // Ma trận 7 ngày x 48 khung 30 phút (true = Cho phép, false = Khóa)
-    weeklySchedule7x48: Array.from({ length: 7 }, () =>
-      Array.from({ length: 48 }, (_, slot) => slot >= 12 && slot < 44) // Cho phép từ 06:00 (slot 12) đến 22:00 (slot 44)
-    ),
-    safesearchEnabled: true,
-    webCategories: {
-      education: { name: "Giáo dục & Học tập", blocked: false },
-      entertainment: { name: "Giải trí phù hợp lứa tuổi", blocked: false },
-      social: { name: "Mạng xã hội & Video ngắn", blocked: true },
-      games: { name: "Trò chơi trực tuyến", blocked: true },
-      inappropriate: { name: "Nội dung không phù hợp lứa tuổi", blocked: true },
-      doh: { name: "Điểm cuối DNS-over-HTTPS (Chống vượt rào)", blocked: true }
-    },
-    // F2 BẮT BUỘC: Kiểm soát ứng dụng theo tên tiến trình kèm mã băm SHA-256
-    appRules: [
-      {
-        processName: "notepad.exe",
-        sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        category: "STUDY",
-        action: "ALLOW"
-      },
-      {
-        processName: "valorant.exe",
-        sha256: "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
-        category: "GAMES",
-        action: "TIME_LIMIT"
-      },
-      {
-        processName: "restricted-game-sim.exe",
-        sha256: "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
-        category: "INAPPROPRIATE",
-        action: "BLOCK"
-      }
-    ]
-  },
-  // Thống kê chuẩn mục F3 (TUYỆT ĐỐI KHÔNG CÓ WINDOW_TITLE HAY FULL URL THEO NT2)
-  reports: {
-    dailySeries: [
-      { day: "T2", studyMin: 95, entertainmentMin: 50 },
-      { day: "T3", studyMin: 110, entertainmentMin: 45 },
-      { day: "T4", studyMin: 80, entertainmentMin: 60 },
-      { day: "T5", studyMin: 120, entertainmentMin: 40 },
-      { day: "T6", studyMin: 130, entertainmentMin: 45 },
-      { day: "T7", studyMin: 60, entertainmentMin: 95 },
-      { day: "CN", studyMin: 75, entertainmentMin: 100 }
-    ],
-    top10Apps: [
-      { subject: "winword.exe", category: "STUDY", durationMinutes: 75 },
-      { subject: "code.exe", category: "STUDY", durationMinutes: 55 },
-      { subject: "valorant.exe", category: "ENTERTAINMENT", durationMinutes: 45 },
-      { subject: "chrome.exe", category: "STUDY", durationMinutes: 35 },
-      { subject: "geogebra.exe", category: "STUDY", durationMinutes: 25 },
-      { subject: "zoom.exe", category: "STUDY", durationMinutes: 20 },
-      { subject: "spotify.exe", category: "ENTERTAINMENT", durationMinutes: 15 },
-      { subject: "notepad.exe", category: "STUDY", durationMinutes: 12 },
-      { subject: "calc.exe", category: "STUDY", durationMinutes: 8 },
-      { subject: "mspaint.exe", category: "ENTERTAINMENT", durationMinutes: 5 }
-    ],
-    top10Domains: [
-      { subject: "hcmus.edu.vn", category: "education", queries: 42, status: "WHITELIST" },
-      { subject: "khanacademy.org", category: "education", queries: 31, status: "ALLOW" },
-      { subject: "google.com", category: "education", queries: 28, status: "SAFESEARCH" },
-      { subject: "youtube.com", category: "entertainment", queries: 19, status: "SAFESEARCH" },
-      { subject: "wikipedia.org", category: "education", queries: 15, status: "ALLOW" },
-      { subject: "scratch.mit.edu", category: "education", queries: 14, status: "ALLOW" },
-      { subject: "pbskids.org", category: "entertainment", queries: 11, status: "ALLOW" },
-      { subject: "chinhphu.vn", category: "education", queries: 6, status: "WHITELIST" },
-      { subject: "tiktok.com", category: "social", queries: 4, status: "BLOCKED" },
-      { subject: "example.com", category: "inappropriate", queries: 2, status: "BLOCKED" }
-    ],
-    blockedSummary: {
-      blockedDomainsCount: 6,
-      blockedAppsCount: 1
-    },
-    // Lược đồ sự kiện 7 trường chuẩn F3
-    recentEventsF3: [
-      { ts: 1792754380, device_id: "dev_pc_phonghoc", child_id: 1, type: "blocked_domain", subject: "example.com", duration_sec: 0, policy_id: "pol_child1_v3" },
-      { ts: 1792754100, device_id: "dev_pc_phonghoc", child_id: 1, type: "domain_query", subject: "hcmus.edu.vn", duration_sec: 0, policy_id: "pol_child1_v3" },
-      { ts: 1792753800, device_id: "dev_pc_phonghoc", child_id: 1, type: "quota_warning", subject: "remaining_10m", duration_sec: 600, policy_id: "pol_child1_v3" },
-      { ts: 1792753500, device_id: "dev_pc_phonghoc", child_id: 1, type: "unlock_request", subject: "request_15m", duration_sec: 0, policy_id: "pol_child1_v3" },
-      { ts: 1792753560, device_id: "dev_pc_phonghoc", child_id: 1, type: "override_granted", subject: "+15m", duration_sec: 900, policy_id: "pol_child1_v3" }
-    ]
-  },
-  // Yêu cầu của trẻ (NT3)
-  unlockRequests: [
-    {
-      id: 101,
-      deviceId: "dev_pc_phonghoc",
-      requestType: "TIME_EXTENSION",
-      subject: "15 phút",
-      reason: "Con cần thêm 15 phút để nộp xong bài tập trên Google Classroom",
-      status: "PENDING",
-      createdAt: "5 phút trước"
-    },
-    {
-      id: 102,
-      deviceId: "dev_pc_phonghoc",
-      requestType: "UNBLOCK_DOMAIN",
-      subject: "scratch.mit.edu",
-      reason: "Con nghĩ trang học lập trình Scratch này bị chặn nhầm ạ",
-      status: "APPROVED",
-      parentResponseNote: "Mẹ đã mở lại cho con học nhé!",
-      createdAt: "Hôm qua"
-    }
-  ],
-  // Nhật ký kiểm toán mọi thay đổi luật (Mục F4 & NT5 BẮT BUỘC - Trẻ được quyền xem)
-  auditLogs: [
-    {
-      id: 501,
-      actorName: "Mẹ Mai",
-      ipAddress: "192.168.1.15",
-      action: "Cập nhật hạn mức cuối tuần",
-      oldValue: "90 phút/ngày",
-      newValue: "120 phút/ngày",
-      timestamp: "2026-10-23 18:10:00"
-    },
-    {
-      id: 500,
-      actorName: "Mẹ Mai",
-      ipAddress: "192.168.1.15",
-      action: "Duyệt yêu cầu thêm giờ (NT3)",
-      oldValue: "Hạn mức còn 0 phút",
-      newValue: "Cộng thêm +15 phút (Lý do: Làm bài tập)",
-      timestamp: "2026-10-23 17:45:12"
-    }
-  ]
-};
-```
-
----
-
-## 🚀 4. Hướng Dẫn Khởi Tạo Nhanh Cho Frontend Dev
-
-```bash
+```powershell
 cd frontend
-npm create vite@latest . -- --template react
-npm install tailwindcss @tailwindcss/vite lucide-react axios chart.js react-chartjs-2
+npm install --legacy-peer-deps
 npm run dev
 ```
+- Truy cập giao diện tại: **`http://localhost:5173`**

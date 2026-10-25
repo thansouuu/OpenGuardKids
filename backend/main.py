@@ -1,0 +1,135 @@
+"""
+Module: main.py
+Mục đích: Điểm khởi chạy máy chủ FastAPI (OGK-Server), cấu hình CORS,
+          khởi tạo CSDL SQLite (WAL mode), gắn toàn bộ các router REST API & WebSocket,
+          và chạy tác vụ nền tự động xóa dữ liệu sự kiện quá 90 ngày (Mục F3 BẮT BUỘC).
+"""
+
+import asyncio
+from contextlib import asynccontextmanager
+import os
+import sys
+import time
+from typing import Optional
+
+from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+# Đảm bảo import nội bộ hoạt động dù chạy từ thư mục gốc hay thư mục backend/
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from database import SessionLocal, get_db, init_db
+from models import Event
+from routers import auth, enroll, policy, reports, telemetry
+
+RETENTION_DAYS = 90
+RETENTION_SECONDS = RETENTION_DAYS * 86400
+
+
+def purge_expired_events_90d(db: Optional[Session] = None) -> int:
+    """
+    Tự động xóa các bản ghi trong bảng `events` có `ts < now - 90 ngày` (Mục F3 BẮT BUỘC).
+    Trả về số lượng bản ghi đã được dọn dẹp.
+    """
+    own_session = False
+    if db is None:
+        db = SessionLocal()
+        own_session = True
+    try:
+        cutoff_ts = int(time.time()) - RETENTION_SECONDS
+        deleted_count = (
+            db.query(Event)
+            .filter(Event.ts < cutoff_ts)
+            .delete(synchronize_session=False)
+        )
+        db.commit()
+        return deleted_count
+    finally:
+        if own_session:
+            db.close()
+
+
+async def _background_retention_worker() -> None:
+    """Tác vụ nền định kỳ chạy mỗi 6 giờ để xóa dữ liệu sự kiện cũ hơn 90 ngày."""
+    while True:
+        try:
+            purge_expired_events_90d()
+        except Exception:
+            pass
+        await asyncio.sleep(6 * 3600)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Khởi tạo bảng CSDL SQLite (WAL mode) và kích hoạt tiến trình dọn dẹp 90 ngày."""
+    init_db()
+    purge_expired_events_90d()
+    cleanup_task = asyncio.create_task(_background_retention_worker())
+    try:
+        yield
+    finally:
+        cleanup_task.cancel()
+
+
+app = FastAPI(
+    title="OpenGuard Kids Server (OGK-Server)",
+    description=(
+        "Máy chủ trung tâm quản lý chính sách kiểm soát phụ huynh, đồng bộ sự kiện tối thiểu 7 trường (F3/NT2), "
+        "ký toàn vẹn HMAC-SHA256 (F4), xác thực Argon2id/AES-GCM (F5) và kênh lệnh khẩn WebSocket < 5s."
+    ),
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+# Cấu hình CORS cho phép Dashboard Phụ huynh & Màn hình Minh bạch của Trẻ kết nối kèm Cookie
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Gắn 5 cụm Router theo kiến trúc trong road_backend.txt
+app.include_router(auth.router)
+app.include_router(enroll.router)
+app.include_router(policy.router)
+app.include_router(telemetry.router)
+app.include_router(reports.router)
+
+
+@app.get("/demo", tags=["Frontend Demo UI"], include_in_schema=False)
+def serve_demo_frontend():
+    """Trả về giao diện Web Dashboard & Bộ mô phỏng OGK-Agent trực tiếp tại http://localhost:8000/demo."""
+    demo_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "demo.html")
+    return FileResponse(demo_path, media_type="text/html")
+
+
+@app.get("/", tags=["Health & System Info"])
+@app.get("/api/v1/health", tags=["Health & System Info"])
+def health_check(db: Session = Depends(get_db)):
+    """Kiểm tra trạng thái hoạt động của OGK-Server và chế độ SQLite WAL + Foreign Keys."""
+    journal_mode = db.execute(text("PRAGMA journal_mode;")).scalar()
+    foreign_keys = db.execute(text("PRAGMA foreign_keys;")).scalar()
+    return {
+        "status": "ok",
+        "service": "OGK-Server",
+        "version": "1.0.0",
+        "sqlite_journal_mode": str(journal_mode).lower(),
+        "sqlite_foreign_keys": int(foreign_keys or 0),
+        "retention_days": RETENTION_DAYS,
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

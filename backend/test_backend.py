@@ -1,0 +1,482 @@
+"""
+Module: test_backend.py
+Mục đích: Kịch bản kiểm thử tự động toàn bộ các hàm và REST API / WebSocket
+          theo đúng 5 bước trong road_backend.txt và tiêu chí nghiệm thu F1-F5, NT1-NT6.
+          Tuyệt đối chỉ sử dụng các tên miền mô phỏng trung tính chuẩn RFC 2606
+          (adult-sim-01.example.com, unsafe-content-01.test) theo quy định F2.
+"""
+
+import os
+import sys
+import time
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+# Sử dụng file SQLite riêng cho môi trường kiểm thử
+TEST_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_ogk_server.db")
+os.environ["OGK_DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH}"
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from fastapi.testclient import TestClient
+
+from database import Base, SessionLocal, engine, init_db
+from main import app, purge_expired_events_90d
+from models import Event
+from schemas import sanitize_f3_subject, validate_matrix_7x48
+from security import (
+    compute_policy_hmac,
+    decrypt_secret,
+    encrypt_secret,
+    hash_password,
+    verify_password,
+)
+
+
+def reset_test_db() -> None:
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
+
+
+def test_step1_database_and_schemas():
+    """
+    KIỂM THỬ BƯỚC 1:
+    - Chế độ SQLite WAL & Foreign Keys.
+    - Hàm sanitize_f3_subject() cắt gọt URL về tên miền cấp 2 (NT2) hoặc .exe.
+    - Hàm validate_matrix_7x48() kiểm tra ma trận lịch tuần 7 ngày x 48 khung 30 phút (F1).
+    """
+    reset_test_db()
+    with TestClient(app) as client:
+        res = client.get("/api/v1/health")
+        assert res.status_code == 200
+        data = res.json()
+        assert data["sqlite_journal_mode"] == "wal"
+        assert data["sqlite_foreign_keys"] == 1
+
+    # Kiểm tra rút gọn tên miền cấp 2 (NT2 & F3)
+    assert sanitize_f3_subject("https://portal.fit.hcmus.edu.vn/login?id=123", "domain_query") == "hcmus.edu.vn"
+    assert sanitize_f3_subject("http://www.sub.facebook.com/watch?v=999", "blocked_domain") == "facebook.com"
+    assert sanitize_f3_subject("https://adult-sim-01.example.com/path/page.html", "blocked_domain") == "example.com"
+    assert sanitize_f3_subject(r"C:\Program Files\Riot Games\VALORANT\valorant.exe", "app_start") == "valorant.exe"
+
+    # Kiểm tra ma trận lịch tuần 7x48 (F1)
+    valid_matrix = [[True] * 48 for _ in range(7)]
+    assert len(validate_matrix_7x48(valid_matrix)) == 7
+
+    try:
+        validate_matrix_7x48([[True] * 24 for _ in range(7)])
+        assert False, "Phải báo lỗi khi số khung giờ khác 48"
+    except ValueError:
+        pass
+
+
+def test_step2_security_and_cryptography():
+    """
+    KIỂM THỬ BƯỚC 2:
+    - Băm mật khẩu Argon2id (hash_password / verify_password).
+    - Mã hóa đối xứng xác thực AES-GCM (encrypt_secret / decrypt_secret).
+    - Ký chữ ký toàn vẹn HMAC-SHA256 (compute_policy_hmac).
+    """
+    pw_hash = hash_password("MatKhauPhuHuynh@2026")
+    assert pw_hash.startswith("$argon2id$")
+    assert verify_password("MatKhauPhuHuynh@2026", pw_hash) is True
+    assert verify_password("SaiMatKhau12345", pw_hash) is False
+
+    secret_plain = "hmac_shared_secret_device_01"
+    cipher_b64 = encrypt_secret(secret_plain)
+    assert cipher_b64 != secret_plain
+    assert decrypt_secret(cipher_b64) == secret_plain
+
+    sample_policy = {"policy_id": "pol_child1_v1", "version": 1, "safesearch_enabled": True}
+    sig1 = compute_policy_hmac(sample_policy, secret_plain)
+    sig2 = compute_policy_hmac(sample_policy, secret_plain)
+    assert len(sig1) == 64
+    assert sig1 == sig2
+
+
+def test_step3_auth_lockout_idor_and_device_enrollment():
+    """
+    KIỂM THỬ BƯỚC 3:
+    - Đăng ký Phụ huynh (mật khẩu >= 10 ký tự), chặn mật khẩu ngắn.
+    - Đăng nhập sai 5 lần liên tiếp bị khóa tạm 15 phút (HTTP 429 - F5).
+    - Chống lỗ hổng IDOR: Phụ huynh B không được xem/sửa hồ sơ con của Phụ huynh A (HTTP 403 - F5).
+    - Ghép đôi thiết bị bằng mã 8 ký tự (hạn 10 phút) & làm mới Access Token mỗi 15 phút.
+    """
+    reset_test_db()
+    with TestClient(app) as client:
+        # 1. Từ chối mật khẩu < 10 ký tự
+        short_pw_res = client.post(
+            "/api/v1/auth/register",
+            json={"email": "short@example.com", "password": "123456789", "full_name": "Short PW"},
+        )
+        assert short_pw_res.status_code == 422
+
+        # 2. Đăng ký Phụ huynh A & Phụ huynh B
+        reg_a = client.post(
+            "/api/v1/auth/register",
+            json={"email": "me.mai@example.com", "password": "MatKhauAnToan@2026", "full_name": "Mẹ Mai"},
+        )
+        assert reg_a.status_code == 201
+        child_a_id = reg_a.json()["default_child_id"]
+
+        reg_b = client.post(
+            "/api/v1/auth/register",
+            json={"email": "bo.nam@example.com", "password": "MatKhauAnToan@2026", "full_name": "Bố Nam"},
+        )
+        assert reg_b.status_code == 201
+
+        # 3. Kiểm tra khóa 15 phút sau 5 lần nhập sai mật khẩu (F5)
+        for attempt in range(4):
+            wrong_res = client.post(
+                "/api/v1/auth/login",
+                json={"email": "bo.nam@example.com", "password": f"SaiMatKhauLan{attempt}"},
+            )
+            assert wrong_res.status_code == 401
+
+        fifth_wrong = client.post(
+            "/api/v1/auth/login",
+            json={"email": "bo.nam@example.com", "password": "SaiMatKhauLan5"},
+        )
+        assert fifth_wrong.status_code == 429
+
+        # Ngay cả khi nhập đúng mật khẩu trong lúc đang bị khóa 15 phút cũng phải trả về 429
+        locked_res = client.post(
+            "/api/v1/auth/login",
+            json={"email": "bo.nam@example.com", "password": "MatKhauAnToan@2026"},
+        )
+        assert locked_res.status_code == 429
+
+        # 4. Đăng nhập Phụ huynh A thành công
+        login_a = client.post(
+            "/api/v1/auth/login",
+            json={"email": "me.mai@example.com", "password": "MatKhauAnToan@2026"},
+        )
+        assert login_a.status_code == 200
+        token_a = login_a.json()["access_token"]
+        csrf_a = login_a.json()["csrf_token"]
+        headers_a = {"Authorization": f"Bearer {token_a}", "X-CSRF-Token": csrf_a}
+
+        # 5. Kiểm tra chống IDOR: Đăng ký Phụ huynh C và thử truy cập con của Phụ huynh A
+        client.post(
+            "/api/v1/auth/register",
+            json={"email": "phu.huynh.c@example.com", "password": "MatKhauAnToan@2026", "full_name": "Phụ huynh C"},
+        )
+        login_c = client.post(
+            "/api/v1/auth/login",
+            json={"email": "phu.huynh.c@example.com", "password": "MatKhauAnToan@2026"},
+        )
+        token_c = login_c.json()["access_token"]
+        headers_c = {"Authorization": f"Bearer {token_c}"}
+
+        idor_res = client.get(f"/api/v1/policy/{child_a_id}", headers=headers_c)
+        assert idor_res.status_code == 403
+
+        # 6. Phụ huynh A tạo mã ghép đôi 8 ký tự (hạn 10 phút)
+        code_res = client.post(
+            "/api/v1/enroll/generate-code",
+            json={"child_id": child_a_id, "consent_confirmed": True},
+            headers=headers_a,
+        )
+        assert code_res.status_code == 201
+        enroll_code = code_res.json()["code"]
+        assert len(enroll_code) == 8
+
+        # 7. Agent ghép đôi bằng mã 8 ký tự
+        pair_res = client.post(
+            "/api/v1/enroll/pair",
+            json={
+                "code": enroll_code,
+                "device_name": "PC-PHONG-HOC-BE-AN",
+                "device_fingerprint": "hw-sha256-987654321",
+            },
+        )
+        assert pair_res.status_code == 200
+        pair_data = pair_res.json()
+        assert pair_data["child_id"] == child_a_id
+        assert "hmac_secret" in pair_data
+        assert "refresh_token" in pair_data
+        assert pair_data["policy"]["version"] == 1
+
+        # 8. Làm mới Access Token của thiết bị bằng Refresh Token (15p)
+        refresh_res = client.post(
+            "/api/v1/enroll/refresh",
+            json={
+                "device_id": pair_data["device_id"],
+                "refresh_token": pair_data["refresh_token"],
+            },
+        )
+        assert refresh_res.status_code == 200
+        assert refresh_res.json()["expires_in"] == 900
+
+
+def test_step4_and_step5_full_workflow_policy_telemetry_websocket_reports():
+    """
+    KIỂM THỬ BƯỚC 4 & BƯỚC 5:
+    - Lấy/Cập nhật Policy, tăng version += 1, ký HMAC-SHA256 khớp với Agent, ghi Audit Log.
+    - Kết nối WebSocket `/ws/device/{device_id}` nhận lệnh khẩn (< 5 giây).
+    - Gửi nhịp tim Heartbeat 60s & Lô sự kiện 7 trường F3 (chống trùng bằng idempotency_key).
+    - Trẻ gửi yêu cầu xin thêm giờ / mở web bị chặn nhầm (NT3) & Phụ huynh duyệt.
+    - Xem báo cáo tổng hợp Top 10 ứng dụng/tên miền & Audit Log bằng cả quyền Phụ huynh và Child-View (NT5).
+    - Xóa toàn bộ dữ liệu của trẻ (`DELETE /api/v1/children/{child_id}/data`) và dọn dẹp 90 ngày (`purge_expired_events_90d`).
+    """
+    reset_test_db()
+    with TestClient(app) as client:
+        # 1. Đăng ký & Đăng nhập Phụ huynh
+        reg = client.post(
+            "/api/v1/auth/register",
+            json={"email": "parent.flow@example.com", "password": "MatKhauAnToan@2026", "full_name": "Mẹ Mai"},
+        ).json()
+        child_id = reg["default_child_id"]
+        child_view_token = reg["child_view_token"]
+
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "parent.flow@example.com", "password": "MatKhauAnToan@2026"},
+        ).json()
+        headers_parent = {
+            "Authorization": f"Bearer {login['access_token']}",
+            "X-CSRF-Token": login["csrf_token"],
+        }
+
+        # 2. Tạo mã ghép đôi & Ghép đôi Agent
+        code = client.post(
+            "/api/v1/enroll/generate-code",
+            json={"child_id": child_id, "consent_confirmed": True},
+            headers=headers_parent,
+        ).json()["code"]
+
+        paired = client.post(
+            "/api/v1/enroll/pair",
+            json={
+                "code": code,
+                "device_name": "DESKTOP-BE-AN",
+                "device_fingerprint": "fp-desktop-001",
+            },
+        ).json()
+        device_id = paired["device_id"]
+        hmac_secret = paired["hmac_secret"]
+
+        # 3. Mở kết nối WebSocket của Agent và kiểm tra lệnh khẩn cấp < 5s (F4)
+        with client.websocket_connect(f"/ws/device/{device_id}") as ws:
+            urgent_res = client.post(
+                f"/api/v1/commands/{child_id}/urgent",
+                json={"type": "LOCK_NOW", "payload": {"reason": "Đến giờ đi ngủ"}},
+                headers=headers_parent,
+            )
+            assert urgent_res.status_code == 200
+            ws_msg = ws.receive_json()
+            assert ws_msg["type"] == "LOCK_NOW"
+            assert ws_msg["payload"]["reason"] == "Đến giờ đi ngủ"
+
+            # 4. Phụ huynh cập nhật Policy -> version tăng lên 2, ký HMAC mới, bắn qua WebSocket
+            upd_res = client.put(
+                f"/api/v1/policy/{child_id}",
+                json={
+                    "weekday_limit_minutes": 75,
+                    "weekend_limit_minutes": 150,
+                    "custom_blacklist": ["adult-sim-01.example.com", "unsafe-content-01.test"],
+                },
+                headers=headers_parent,
+            )
+            assert upd_res.status_code == 200
+            new_policy = upd_res.json()
+            assert new_policy["version"] == 2
+            assert new_policy["weekday_limit_minutes"] == 75
+
+            # Kiểm tra chữ ký HMAC-SHA256 khớp với thuật toán của Agent
+            signable_copy = {
+                k: v for k, v in new_policy.items() if k not in ("hmac_signature", "updated_at")
+            }
+            assert compute_policy_hmac(signable_copy, hmac_secret) == new_policy["hmac_signature"]
+
+            sync_ws_msg = ws.receive_json()
+            assert sync_ws_msg["type"] == "SYNC_POLICY"
+            assert sync_ws_msg["payload"]["policy_version"] == 2
+
+        # 5. Agent gửi Heartbeat 60s (với policy_version cũ = 1 -> Server báo sync_policy_required = True)
+        hb_res = client.post(
+            "/api/v1/heartbeat",
+            json={
+                "device_id": device_id,
+                "policy_version": 1,
+                "entertainment_used_sec": 1800,
+                "study_used_sec": 3600,
+            },
+        )
+        assert hb_res.status_code == 200
+        assert hb_res.json()["latest_policy_version"] == 2
+        assert hb_res.json()["sync_policy_required"] is True
+
+        # 6. Agent gửi lô sự kiện chuẩn 7 trường F3 (kiểm tra tự động gọt URL và chống trùng idempotency_key)
+        now_ts = int(time.time())
+        batch_payload = [
+            {
+                "idempotency_key": "idem-uuid-001",
+                "ts": now_ts - 120,
+                "device_id": device_id,
+                "child_id": child_id,
+                "type": "app_stop",
+                "subject": r"C:\Users\BeAn\AppData\Local\Programs\Microsoft VS Code\code.exe",
+                "duration_sec": 1800,
+                "policy_id": "pol_child1_v2",
+            },
+            {
+                "idempotency_key": "idem-uuid-002",
+                "ts": now_ts - 60,
+                "device_id": device_id,
+                "child_id": child_id,
+                "type": "domain_query",
+                "subject": "https://portal.fit.hcmus.edu.vn/courses/mmt?tab=1",
+                "duration_sec": 0,
+                "policy_id": "pol_child1_v2",
+            },
+            {
+                "idempotency_key": "idem-uuid-003",
+                "ts": now_ts - 30,
+                "device_id": device_id,
+                "child_id": child_id,
+                "type": "blocked_domain",
+                "subject": "https://sub.adult-sim-01.example.com/restricted/index.html",
+                "duration_sec": 0,
+                "policy_id": "pol_child1_v2",
+            },
+            # Bản ghi có cùng idempotency_key 'idem-uuid-002' trong cùng lô -> phải bị bỏ qua
+            {
+                "idempotency_key": "idem-uuid-002",
+                "ts": now_ts - 60,
+                "device_id": device_id,
+                "child_id": child_id,
+                "type": "domain_query",
+                "subject": "https://portal.fit.hcmus.edu.vn/courses/mmt?tab=1",
+                "duration_sec": 0,
+                "policy_id": "pol_child1_v2",
+            },
+        ]
+        batch_res = client.post("/api/v1/events/batch", json=batch_payload)
+        assert batch_res.status_code == 201
+        batch_data = batch_res.json()
+        assert batch_data["inserted_count"] == 3
+        assert batch_data["skipped_duplicates_count"] == 1
+        assert batch_data["events"][0]["subject"] == "code.exe"
+        assert batch_data["events"][1]["subject"] == "hcmus.edu.vn"
+        assert batch_data["events"][2]["subject"] == "example.com"
+
+        # Gửi lại đúng lô đó lần 2 (mô phỏng Agent retry sau khi mất mạng) -> inserted_count == 0
+        retry_res = client.post("/api/v1/events/batch", json=batch_payload)
+        assert retry_res.status_code == 201
+        assert retry_res.json()["inserted_count"] == 0
+        assert retry_res.json()["skipped_duplicates_count"] == 4
+
+        # 7. Kiểm tra từ chối sự kiện có chứa trường cấm (window_title / full_url) theo NT2 & F3
+        forbidden_field_res = client.post(
+            "/api/v1/events/batch",
+            json=[
+                {
+                    "idempotency_key": "idem-bad-001",
+                    "ts": now_ts,
+                    "device_id": device_id,
+                    "child_id": child_id,
+                    "type": "app_start",
+                    "subject": "chrome.exe",
+                    "duration_sec": 10,
+                    "policy_id": "pol_child1_v2",
+                    "window_title": "Bí mật riêng tư của trẻ",
+                }
+            ],
+        )
+        assert forbidden_field_res.status_code == 422
+
+        # 8. Trẻ gửi yêu cầu xin thêm 15 phút (NT3) & Phụ huynh duyệt
+        req_create = client.post(
+            "/api/v1/requests",
+            json={
+                "device_id": device_id,
+                "child_id": child_id,
+                "request_type": "TIME_EXTENSION",
+                "subject": "15",
+                "reason": "Con xin thêm 15 phút để nộp bài tập Mạng Máy Tính ạ",
+            },
+        )
+        assert req_create.status_code == 201
+        req_id = req_create.json()["id"]
+
+        review_res = client.post(
+            f"/api/v1/requests/{req_id}/review",
+            json={
+                "status": "APPROVED",
+                "parent_response_note": "Mẹ đồng ý, con nộp bài xong nhớ nghỉ ngơi nhé!",
+                "extra_minutes": 15,
+            },
+            headers=headers_parent,
+        )
+        assert review_res.status_code == 200
+        assert review_res.json()["request"]["status"] == "APPROVED"
+
+        # 9. Trẻ tự xem Báo cáo hoạt động & Nhật ký Audit bằng child_view_token (NT5 Minh bạch 2 chiều)
+        child_headers = {"X-Child-View-Token": child_view_token}
+        report_res = client.get(f"/api/v1/reports/{child_id}/summary?period=day", headers=child_headers)
+        assert report_res.status_code == 200
+        summary = report_res.json()
+        assert summary["total_duration_sec"] == 1800
+        assert summary["top_10_apps"][0]["subject"] == "code.exe"
+        assert summary["blocked_summary"]["blocked_domains_count"] == 1
+        # Đảm bảo mọi sự kiện trả về trong báo cáo chỉ có đúng 7 trường chuẩn F3
+        for ev in summary["recent_events_f3"]:
+            assert set(ev.keys()) == {
+                "ts",
+                "device_id",
+                "child_id",
+                "type",
+                "subject",
+                "duration_sec",
+                "policy_id",
+            }
+
+        audit_res = client.get(f"/api/v1/audit/{child_id}", headers=child_headers)
+        assert audit_res.status_code == 200
+        assert audit_res.json()["total"] >= 3  # URGENT_LOCK_NOW, UPDATE_POLICY, APPROVE_REQUEST
+
+        # 10. Kiểm tra tác vụ tự động xóa dữ liệu cũ hơn 90 ngày (purge_expired_events_90d - F3)
+        db = SessionLocal()
+        try:
+            expired_ts = int(time.time()) - (91 * 86400)
+            db.add(
+                Event(
+                    idempotency_key="idem-expired-91d",
+                    ts=expired_ts,
+                    device_id=device_id,
+                    child_id=child_id,
+                    type="domain_query",
+                    subject="hcmus.edu.vn",
+                    duration_sec=0,
+                    policy_id="pol_child1_v1",
+                )
+            )
+            db.commit()
+            purged = purge_expired_events_90d(db)
+            assert purged == 1
+        finally:
+            db.close()
+
+        # 11. Kiểm tra nút 'Xóa toàn bộ dữ liệu của con tôi' (DELETE /api/v1/children/{child_id}/data - F3)
+        wipe_res = client.delete(f"/api/v1/children/{child_id}/data", headers=headers_parent)
+        assert wipe_res.status_code == 200
+        assert wipe_res.json()["deleted_events_count"] >= 3
+        assert wipe_res.json()["deleted_requests_count"] == 1
+
+
+if __name__ == "__main__":
+    print("=" * 72)
+    print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
+    print("=" * 72)
+    test_step1_database_and_schemas()
+    print("[PASS] Bước 1: SQLite WAL Mode, Foreign Keys, Sanitize F3 Subject (NT2), Ma trận 7x48 (F1)")
+    test_step2_security_and_cryptography()
+    print("[PASS] Bước 2: Mật mã học Argon2id, AES-256-GCM, Chữ ký toàn vẹn HMAC-SHA256 (F4, F5)")
+    test_step3_auth_lockout_idor_and_device_enrollment()
+    print("[PASS] Bước 3: Xác thực Phụ huynh, Khóa 15p sau 5 lần sai, Chống IDOR, Ghép đôi 8 ký tự (2.3, F5)")
+    test_step4_and_step5_full_workflow_policy_telemetry_websocket_reports()
+    print("[PASS] Bước 4 & 5: Chính sách HMAC, WebSocket <5s, Lô sự kiện 7 trường chống trùng, NT3, NT5, Xóa 90 ngày (F3)")
+    print("=" * 72)
+    print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
