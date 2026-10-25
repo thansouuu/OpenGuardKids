@@ -1,14 +1,14 @@
 # 🎨 OpenGuard Kids – Frontend Web App (`React + Vite`)
 
 > **Tech Stack:** React 18 · Vite · React Router (`react-router-dom`) · TailwindCSS · WebSocket  
-> **Note:** Temporary multi-page React Frontend and Dual Child-PC WebSocket Simulator built for local end-to-end testing with `OGK-Server`.
+> **Ghi chú:** Đây là giao diện **React Frontend** tạm thời đi kèm bộ **Dual Child-PC WebSocket Simulator** dùng để kiểm thử trực quan toàn bộ luồng hoạt động với `OGK-Server` trên môi trường Local.
 
 ---
 
-## 🚀 How to Run Frontend Server
+## 🚀 Hướng Dẫn Chạy Frontend Server
 
-> **Prerequisite:** Make sure the **Backend Server (`http://127.0.0.1:8000`)** is running in a separate terminal before starting the Frontend.  
-> *(On Windows PowerShell, use `npm.cmd` instead of `npm` if `.ps1` script execution is restricted).*
+> **Yêu cầu trước khi chạy:** Hãy bật sẵn **Backend Server (`http://127.0.0.1:8000`)** ở một cửa sổ Terminal khác.  
+> *(Trên Windows PowerShell, sử dụng `npm.cmd` thay cho `npm` nếu hệ thống chặn thực thi file script `.ps1`).*
 
 Mở **PowerShell / Terminal** và chạy:
 
@@ -18,68 +18,68 @@ npm.cmd install
 npm.cmd run dev
 ```
 
-- **Frontend Dev Server URL:** `http://127.0.0.1:5173` *(hoặc `http://localhost:5173`)*
-- **Production Build:** `npm.cmd run build`
+- **Frontend Dev Server URL (Mở trên trình duyệt):** `http://127.0.0.1:5173` *(hoặc `http://localhost:5173`)*
+- **Lệnh đóng gói Production Build:** `npm.cmd run build`
 
 ---
 
-## 📂 Frontend Directory Structure
+## 📂 Cấu Trúc Thư Mục Frontend
 
 ```text
 frontend/
-├── index.html                        # Root HTML template with TailwindCSS
-├── package.json                      # Dependencies (react, react-dom, react-router-dom, vite)
-├── vite.config.js                    # Vite Dev Server config (port 5173) & API/WebSocket Proxy (/api, /ws)
+├── index.html                        # File HTML gốc tích hợp TailwindCSS
+├── package.json                      # Khai báo các Dependencies (react, react-dom, react-router-dom, vite)
+├── vite.config.js                    # Cấu hình Vite Dev Server (port 5173) & API/WebSocket Proxy (/api, /ws)
 └── src/
-    ├── main.jsx                      # React DOM entry point
-    ├── App.jsx                       # React Router setup, ProtectedRoute wrapper & MainLayout
+    ├── main.jsx                      # Điểm khởi chạy React DOM
+    ├── App.jsx                       # Cấu hình React Router, ProtectedRoute Wrapper & MainLayout
     ├── context/
-    │   └── AppContext.jsx            # Global State Management (Auth Token, CSRF Token, Child Profiles)
+    │   └── AppContext.jsx            # Quản lý Global State (Access Token, CSRF Token, danh sách Child Profiles)
     ├── components/
-    │   ├── Navbar.jsx                # Top Navigation Bar, Child Profile Switcher & Logout
-    │   └── AgentSimulatorWidget.jsx  # Dual Child-PC Live WebSocket Simulator (Machine #1 & Machine #2)
+    │   ├── Navbar.jsx                # Thanh Navigation Bar chuyển trang, bộ chọn Child Profile & nút Logout
+    │   └── AgentSimulatorWidget.jsx  # Bộ mô phỏng 2 máy tính của con (Máy #1 & Máy #2) kết nối Real-Time WebSocket
     └── pages/
-        ├── LoginPage.jsx             # Parent Login & Child-View Read-Only Login
-        ├── RegisterPage.jsx          # Parent Account Registration
-        ├── DashboardPage.jsx         # Family Overview, Per-Device / All-Device Remote Commands & Request Inbox
-        ├── PoliciesPage.jsx          # Screen-Time Quotas, Web Filter Categories & 7×48 Weekly Schedule Matrix
-        ├── ReportsPage.jsx           # Daily/Weekly Activity Summary, Top 10 Apps/Domains & Data Wipe
-        ├── EnrollPage.jsx            # 8-Character One-Time Enrollment Code Generator (10m TTL)
-        └── ChildViewPage.jsx         # Child Transparency Portal & Parent Audit Log Viewer
+        ├── LoginPage.jsx             # Trang Parent Login & khu vực Child-View Login (chế độ Read-Only)
+        ├── RegisterPage.jsx          # Trang đăng ký tài khoản Phụ huynh
+        ├── DashboardPage.jsx         # Trang Tổng quan, gửi Remote Commands tới từng máy / tất cả máy & duyệt Request Inbox
+        ├── PoliciesPage.jsx          # Trang cấu hình Screen-Time Quotas, Web Filter Categories & 7×48 Weekly Schedule Matrix
+        ├── ReportsPage.jsx           # Trang xem Activity Summary theo Ngày/Tuần, Top 10 Apps/Domains & nút Data Wipe
+        ├── EnrollPage.jsx            # Trang sinh mã One-Time Enrollment Code 8 ký tự (10m TTL)
+        └── ChildViewPage.jsx         # Trang Góc của Con (hiển thị thống kê trong ngày & bảng Parent Audit Log)
 ```
 
 ---
 
-## ✨ Implemented Pages & Features
+## ✨ Các Trang & Tính Năng Đã Triển Khai
 
-### 1. Authentication (`/login` & `/register`)
-- **Parent Login & Registration:** Allows parents to register a new account (password $\ge 10$ characters) or log in to receive a session token and `CSRF Token`.
-- **Child-View Login:** Allows a child to enter their `Child ID` and read-only `Child-View Token` (`cv_...`) directly on `/login` to access `/child-view` without a password.
+### 1. Trang Authentication (`/login` & `/register`)
+- **Đăng nhập & Đăng ký Phụ huynh:** Cho phép phụ huynh tạo tài khoản mới (mật khẩu $\ge 10$ ký tự) hoặc đăng nhập để nhận **Session Token** và `CSRF Token`.
+- **Đăng nhập dành cho Con (`Child-View Login`):** Cho phép trẻ nhập `Child ID` và mã `Child-View Token` (`cv_...`) ngay tại trang `/login` để truy cập trực tiếp vào trang `/child-view` ở chế độ **Read-Only** mà không cần mật khẩu.
 
-### 2. Family Overview & Remote Commands (`/dashboard`)
-- **Multi-Child Profile Switcher:** Switch between children in the header or create new child profiles (`+ Thêm con`).
-- **Real-Time WebSocket Remote Control:**
-  - Broadcast urgent commands to **all connected PCs** of the selected child (`LOCK_NOW`, `UNLOCK`, `ADD_TIME`).
-  - Target **individual PCs** (`🔒 Khóa máy này`, `🔓 Mở máy này`, `+15 phút`) in the connected devices list.
-- **Child Request Inbox:** View and **Approve / Reject** pending `TIME_EXTENSION` and `UNBLOCK_DOMAIN` requests from the child.
+### 2. Trang Tổng Quan & Điều Khiển Từ Xa (`/dashboard`)
+- **Chuyển đổi & Thêm Child Profile:** Chuyển nhanh giữa các bé trên thanh **Navbar** hoặc thêm hồ sơ bé mới (`+ Thêm con`).
+- **Điều khiển từ xa qua Real-Time WebSocket:**
+  - Gửi lệnh khẩn (**Broadcast Commands**: `LOCK_NOW`, `UNLOCK`, `ADD_TIME`) tới **tất cả máy tính đang kết nối** của bé.
+  - Hoặc gửi lệnh riêng cho **từng máy tính cụ thể** (`🔒 Khóa máy này`, `🔓 Mở máy này`, `+15 phút`) trong danh sách thiết bị.
+- **Hộp thư duyệt yêu cầu (`Child Request Inbox`):** Xem và bấm **Đồng ý / Từ chối** đối với các yêu cầu `TIME_EXTENSION` hoặc `UNBLOCK_DOMAIN` do con gửi lên.
 
-### 3. Policy Configuration & $7 \times 48$ Schedule Matrix (`/policies`)
-- One-click **Age Group Presets** (`6–11` and `12–15`).
-- Configurable **Weekday / Weekend Quotas** and **Curfew Hours**.
-- Toggles for the 6 **Web Filter Categories** and **SafeSearch Enforcement**.
-- Interactive **$7 \times 48$ Weekly Schedule Grid** (click any 30-minute slot to toggle Allow 🟩 / Block 🟥).
+### 3. Trang Cấu Hình Giới Hạn & Lịch Tuần (`/policies`)
+- Chọn nhanh cấu hình mẫu theo độ tuổi (**Age Group Presets**: `6–11` và `12–15`).
+- Tùy chỉnh hạn mức thời gian Ngày thường / Cuối tuần (**Weekday / Weekend Quotas**) và giờ giới nghiêm (**Curfew Hours**).
+- Bật/tắt 6 nhóm **Web Filter Categories** và chế độ tìm kiếm an toàn (**SafeSearch Enforcement**).
+- Tương tác trực tiếp trên bảng lưới **$7 \times 48$ Weekly Schedule Matrix** (bấm vào từng khung 30 phút để đổi trạng thái Cho phép 🟩 / Khóa 🟥).
 
-### 4. Activity Reports & Right to Erasure (`/reports`)
-- Switch between **Daily (`day`)** and **Weekly (`week`)** aggregation views.
-- Displays total usage duration, blocked attempt counts, **Top 10 Applications (`.exe`)**, and **Top 10 Second-Level Domains**.
-- Includes the **🗑️ Delete All Child Data** button (`DELETE /api/v1/children/{child_id}/data`) to wipe server records and trigger `WIPE_LOCAL_CACHE` on the Agent.
+### 4. Trang Báo Cáo Hoạt Động & Xóa Dữ Liệu (`/reports`)
+- Chuyển đổi chế độ xem báo cáo theo **Hôm nay (`day`)** hoặc **7 ngày qua (`week`)**.
+- Hiển thị tổng số phút sử dụng, số lần bị chặn, danh sách **Top 10 Applications (`.exe`)** và **Top 10 Second-Level Domains**.
+- Tích hợp nút **🗑️ Xóa toàn bộ dữ liệu của con** (`DELETE /api/v1/children/{child_id}/data`) để xóa sạch dữ liệu trên Server và gửi lệnh `WIPE_LOCAL_CACHE` xuống Agent.
 
-### 5. Device Enrollment (`/enroll`) & Dual Child-PC Simulator (`AgentSimulatorWidget`)
-- Generates **8-character One-Time Enrollment Codes** on `/enroll` after parental consent confirmation.
-- Provides **2 independent simulated Child PCs (`Máy của con #1` and `Máy của con #2`)** in the right-hand panel:
-  - Pair each simulated PC with its own 8-character code.
-  - Maintain independent live **WebSocket connections** (`/ws/device/{device_id}`) to test per-device and broadcast commands in real time.
-  - Send sample **Heartbeats**, **Batch Events**, and **Unlock Requests** from either machine.
+### 5. Trang Kết Nối Máy Mới (`/enroll`) & Bộ Mô Phỏng 2 Máy Con (`AgentSimulatorWidget`)
+- Tại trang `/enroll`, phụ huynh tích xác nhận đồng ý và tạo mã **One-Time Enrollment Code** 8 ký tự (hiệu lực 10 phút).
+- Khung bên phải màn hình cung cấp **2 máy tính mô phỏng độc lập (`Máy của con #1` và `Máy của con #2`)**:
+  - Cho phép nhập mã 8 ký tự riêng để thực hiện **Device Pairing** cho từng máy.
+  - Duy trì 2 kết nối **WebSocket** độc lập (`/ws/device/{device_id}`) để kiểm thử việc khóa/mở riêng từng máy hoặc khóa cả 2 máy cùng lúc.
+  - Hỗ trợ gửi dữ liệu mẫu (**Heartbeat**, **Batch Events**) và gửi **Unlock Requests** từ từng máy con lên máy mẹ.
 
-### 6. Child Transparency Portal (`/child-view`)
-- Uses `X-Child-View-Token` (read-only `child-view` role) to display the child's daily usage summary and the **Parent Rule-Change Audit Log (`audit_logs`)**.
+### 6. Trang Góc Của Con (`/child-view`)
+- Sử dụng header `X-Child-View-Token` (vai trò `child-view` chỉ đọc) để hiển thị thời gian dùng máy trong ngày của trẻ và bảng lịch sử thay đổi cài đặt của bố mẹ (**Parent Audit Log**).
