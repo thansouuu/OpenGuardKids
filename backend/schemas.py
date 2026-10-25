@@ -1,0 +1,363 @@
+"""
+Module: schemas.py
+Mục đích: Kiểm tra dữ liệu đầu vào/ra (Pydantic), ép chặt 7 trường sự kiện F3 (NT2),
+          tự động cắt gọt URL về tên miền cấp 2 (Second-Level Domain),
+          và kiểm tra ma trận lịch tuần 7x48 (độ phân giải 30 phút - F1).
+"""
+
+import re
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+# Danh sách đuôi tên miền cấp 2 phổ biến (đồng bộ với agent/dns_proxy/rules.py)
+MULTI_PART_TLDS = {
+    "edu.vn", "gov.vn", "com.vn", "org.vn", "net.vn", "int.vn", "ac.vn", "pro.vn", "info.vn", "health.vn",
+    "co.uk", "org.uk", "ac.uk", "gov.uk", "co.jp", "ne.jp", "or.jp", "com.au", "edu.au", "gov.au",
+    "com.sg", "edu.sg", "com.my", "co.kr", "com.br", "com.cn", "edu.cn",
+}
+
+# 9 loại sự kiện chuẩn theo đặc tả mục F3
+VALID_F3_EVENT_TYPES = {
+    "app_start",
+    "app_stop",
+    "domain_query",
+    "blocked_app",
+    "blocked_domain",
+    "quota_warning",
+    "locked",
+    "unlock_request",
+    "override_granted",
+}
+
+# 6 nhóm phân loại website chuẩn mục F2 (+ doh)
+DEFAULT_WEB_CATEGORIES = {
+    "education": False,
+    "entertainment": False,
+    "social": True,
+    "games": True,
+    "inappropriate": True,
+    "doh": True,
+}
+
+
+def sanitize_f3_subject(subject: str, event_type: Optional[str] = None) -> str:
+    """
+    Chuẩn hóa trường `subject` theo đúng yêu cầu NT2 & F3:
+    - Tuyệt đối không lưu URL đầy đủ hay đường dẫn hệ thống.
+    - Nếu là tiến trình (.exe): cắt bỏ đường dẫn thư mục, chỉ giữ tên file thực thi (VD: 'valorant.exe').
+    - Nếu là URL hoặc tên miền: cắt bỏ giao thức (http/https), port, query string, path
+      và rút gọn về tên miền cấp 2 (VD: 'https://portal.fit.hcmus.edu.vn/login?u=1' -> 'hcmus.edu.vn',
+      'www.sub.facebook.com' -> 'facebook.com').
+    """
+    if not subject or not subject.strip():
+        raise ValueError("Trường subject không được để trống.")
+
+    cleaned = subject.strip()
+
+    # Trường hợp là đường dẫn file thực thi (.exe)
+    if cleaned.lower().endswith(".exe") or event_type in ("app_start", "app_stop", "blocked_app"):
+        # Cắt bỏ đường dẫn Windows/Unix nếu có, chỉ giữ tên file .exe
+        cleaned_exe = cleaned.replace("\\", "/").split("/")[-1].strip().lower()
+        return cleaned_exe
+
+    # Trường hợp là các sự kiện hệ thống (quota_warning, locked, unlock_request, override_granted)
+    if event_type in ("quota_warning", "locked", "unlock_request", "override_granted") and "://" not in cleaned and "/" not in cleaned and "." not in cleaned:
+        return cleaned[:64]
+
+    # Trường hợp là URL hoặc tên miền -> rút gọn về tên miền cấp 2 (Registrable domain)
+    lower_val = cleaned.lower()
+    if "://" in lower_val:
+        lower_val = lower_val.split("://", 1)[1]
+    lower_val = lower_val.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0].split(":", 1)[0].rstrip(".")
+
+    parts = [p for p in lower_val.split(".") if p]
+    if len(parts) <= 1:
+        return lower_val
+    if len(parts) == 2:
+        return ".".join(parts)
+
+    last_two = ".".join(parts[-2:])
+    if last_two in MULTI_PART_TLDS and len(parts) >= 3:
+        return ".".join(parts[-3:])
+    return last_two
+
+
+def validate_matrix_7x48(matrix: List[List[bool]]) -> List[List[bool]]:
+    """
+    Kiểm tra ma trận lịch tuần đúng 7 ngày (Thứ 2 -> Chủ Nhật) x 48 khung 30 phút (F1 BẮT BUỘC).
+    """
+    if not isinstance(matrix, list) or len(matrix) != 7:
+        raise ValueError("Ma trận lịch tuần (weekly_schedule) bắt buộc phải có đúng 7 hàng (7 ngày trong tuần).")
+    normalized: List[List[bool]] = []
+    for day_idx, day_slots in enumerate(matrix):
+        if not isinstance(day_slots, list) or len(day_slots) != 48:
+            raise ValueError(
+                f"Ngày thứ {day_idx + 1} trong weekly_schedule phải có đúng 48 khung 30 phút (nhận được {len(day_slots) if isinstance(day_slots, list) else 'invalid'})."
+            )
+        if not all(isinstance(slot, bool) for slot in day_slots):
+            raise ValueError(f"Mọi phần tử trong weekly_schedule ngày {day_idx + 1} phải là kiểu boolean (true/false).")
+        normalized.append([bool(slot) for slot in day_slots])
+    return normalized
+
+
+def build_default_7x48_schedule() -> List[List[bool]]:
+    """Khởi tạo ma trận mặc định 7x48: Cho phép từ 06:00 (slot 12) đến 22:00 (slot 44)."""
+    return [[12 <= slot < 44 for slot in range(48)] for _ in range(7)]
+
+
+# ==============================================================================
+# 1. SCHEMAS XÁC THỰC & HỒ SƠ GIA ĐÌNH (auth.py)
+# ==============================================================================
+
+class ParentRegisterRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(..., min_length=10, description="Mật khẩu tối thiểu 10 ký tự (F5)")
+    full_name: str = Field(..., min_length=2, max_length=255)
+    enable_totp: bool = Field(default=False, description="Tùy chọn bật xác thực 2 yếu tố TOTP (F5)")
+
+    @field_validator("password")
+    @classmethod
+    def check_password_strength(cls, v: str) -> str:
+        if len(v) < 10:
+            raise ValueError("Mật khẩu phải có ít nhất 10 ký tự theo tiêu chuẩn bảo mật F5.")
+        return v
+
+
+class ParentLoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+    totp_code: Optional[str] = None
+
+
+class ChildCreateRequest(BaseModel):
+    child_name: str = Field(..., min_length=1, max_length=255)
+    birth_year: int = Field(default=2016, ge=2005, le=2026)
+    age_group: str = Field(default="6-11", pattern="^(6-11|12-15)$")
+
+
+class DeviceSummaryOut(BaseModel):
+    device_id: str
+    device_name: str
+    is_online: bool
+    is_revoked: bool
+    last_heartbeat_at: Optional[str] = None
+    policy_version_ack: int
+    entertainment_used_sec: int = 0
+    study_used_sec: int = 0
+
+
+class ChildSummaryOut(BaseModel):
+    id: int
+    child_name: str
+    birth_year: Optional[int] = None
+    age_group: str
+    child_view_token: str
+    devices: List[DeviceSummaryOut] = []
+
+
+class ParentProfileResponse(BaseModel):
+    id: int
+    email: str
+    full_name: str
+    role: str
+    children: List[ChildSummaryOut] = []
+
+
+# ==============================================================================
+# 2. SCHEMAS GHÉP ĐÔI THIẾT BỊ (enroll.py)
+# ==============================================================================
+
+class GenerateEnrollmentCodeRequest(BaseModel):
+    child_id: int
+    consent_confirmed: bool = Field(
+        ...,
+        description="Xác nhận sự đồng ý của cha mẹ/người giám hộ theo Nghị định 13/2023/NĐ-CP",
+    )
+
+    @field_validator("consent_confirmed")
+    @classmethod
+    def must_confirm_consent(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("Phụ huynh bắt buộc phải xác nhận đồng ý (consent_confirmed=true) theo Nghị định 13/2023.")
+        return v
+
+
+class EnrollmentCodeResponse(BaseModel):
+    code: str
+    child_id: int
+    consent_confirmed: bool
+    expires_at: str
+    expires_in_seconds: int = 600
+
+
+class DevicePairRequest(BaseModel):
+    code: str = Field(..., min_length=8, max_length=8, description="Mã ghép đôi 8 ký tự")
+    device_name: str = Field(..., min_length=1, max_length=255)
+    device_fingerprint: str = Field(..., min_length=4, max_length=255)
+
+
+class DeviceRefreshRequest(BaseModel):
+    device_id: str
+    refresh_token: str
+
+
+# ==============================================================================
+# 3. SCHEMAS CHÍNH SÁCH KIỂM SOÁT (policy.py)
+# ==============================================================================
+
+class AppRuleItem(BaseModel):
+    process_name: str = Field(..., min_length=1, max_length=255)
+    sha256: str = Field(..., min_length=64, max_length=64, description="Mã băm SHA-256 chống đổi tên file .exe (F2)")
+    action: str = Field(default="BLOCK", pattern="^(ALLOW|BLOCK|TIME_LIMIT)$")
+    category: str = Field(default="GAMES")
+
+    @field_validator("process_name")
+    @classmethod
+    def clean_process_name(cls, v: str) -> str:
+        return v.strip().lower()
+
+    @field_validator("sha256")
+    @classmethod
+    def validate_sha256_hex(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", cleaned):
+            raise ValueError("Mã băm sha256 phải gồm đúng 64 ký tự thập lục phân (hex).")
+        return cleaned
+
+
+class PolicyUpdateRequest(BaseModel):
+    weekday_limit_minutes: Optional[int] = Field(default=None, ge=0, le=1440)
+    weekend_limit_minutes: Optional[int] = Field(default=None, ge=0, le=1440)
+    curfew_enabled: Optional[bool] = None
+    curfew_start: Optional[str] = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    curfew_end: Optional[str] = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    weekly_schedule: Optional[List[List[bool]]] = None
+    app_budgets: Optional[Dict[str, Optional[int]]] = None
+    app_rules: Optional[List[AppRuleItem]] = None
+    web_categories: Optional[Dict[str, bool]] = None
+    safesearch_enabled: Optional[bool] = None
+    custom_blacklist: Optional[List[str]] = None
+    custom_whitelist: Optional[List[str]] = None
+    apply_age_preset: Optional[str] = Field(default=None, pattern="^(6-11|12-15)$")
+
+    @field_validator("weekly_schedule")
+    @classmethod
+    def check_matrix_7x48(cls, v: Optional[List[List[bool]]]) -> Optional[List[List[bool]]]:
+        if v is not None:
+            return validate_matrix_7x48(v)
+        return v
+
+
+class PolicyResponse(BaseModel):
+    policy_id: str
+    child_id: int
+    version: int
+    weekday_limit_minutes: int
+    weekend_limit_minutes: int
+    curfew_enabled: bool
+    curfew_start: str
+    curfew_end: str
+    weekly_schedule: List[List[bool]]
+    app_budgets: Dict[str, Optional[int]]
+    app_rules: List[Dict[str, Any]]
+    active_categories: Dict[str, bool]
+    safesearch_enabled: bool
+    custom_blacklist: List[str]
+    custom_whitelist: List[str]
+    permanent_whitelist_nt6: List[str]
+    hmac_signature: str
+    updated_at: str
+
+
+# ==============================================================================
+# 4. SCHEMAS NHỊP TIM, LÔ SỰ KIỆN F3 & LỆNH KHẨN CẤP (telemetry.py)
+# ==============================================================================
+
+class HeartbeatRequest(BaseModel):
+    device_id: str
+    policy_version: int = Field(..., ge=0)
+    entertainment_used_sec: int = Field(default=0, ge=0)
+    study_used_sec: int = Field(default=0, ge=0)
+
+
+class HeartbeatResponse(BaseModel):
+    server_time: int
+    latest_policy_version: int
+    sync_policy_required: bool
+    pending_commands: List[Dict[str, Any]] = []
+
+
+class EventF3Item(BaseModel):
+    """
+    Lược đồ sự kiện chuẩn 7 trường mục F3 + idempotency_key chống trùng:
+    Cấm tuyệt đối mọi trường ngoài luồng (window_title, full_url, keystrokes, screenshot) bằng extra='forbid'.
+    Tự động gọt URL về tên miền cấp 2 trong trường `subject` (NT2).
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    idempotency_key: str = Field(..., min_length=4, max_length=128)
+    ts: int = Field(..., gt=0)
+    device_id: str = Field(..., min_length=1, max_length=64)
+    child_id: int = Field(..., gt=0)
+    type: str
+    subject: str = Field(..., min_length=1, max_length=512)
+    duration_sec: int = Field(default=0, ge=0)
+    policy_id: str = Field(..., min_length=1, max_length=64)
+
+    @field_validator("type")
+    @classmethod
+    def check_f3_event_type(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if cleaned not in VALID_F3_EVENT_TYPES:
+            raise ValueError(
+                f"Loại sự kiện '{v}' không hợp lệ. Chỉ chấp nhận 9 giá trị chuẩn F3: {sorted(VALID_F3_EVENT_TYPES)}"
+            )
+        return cleaned
+
+    @model_validator(mode="after")
+    def sanitize_subject_field(self) -> "EventF3Item":
+        self.subject = sanitize_f3_subject(self.subject, self.type)
+        return self
+
+
+class UrgentCommandRequest(BaseModel):
+    type: str = Field(..., pattern="^(LOCK_NOW|UNLOCK|ADD_TIME|WIPE_LOCAL_CACHE|SYNC_POLICY)$")
+    payload: Dict[str, Any] = Field(default_factory=dict)
+    device_id: Optional[str] = None
+
+
+# ==============================================================================
+# 5. SCHEMAS TIẾNG NÓI CỦA TRẺ (NT3) & BÁO CÁO MINH BẠCH (reports.py)
+# ==============================================================================
+
+class UnlockRequestCreate(BaseModel):
+    device_id: str
+    child_id: int
+    request_type: str = Field(..., pattern="^(TIME_EXTENSION|UNBLOCK_DOMAIN)$")
+    subject: str = Field(..., min_length=1, max_length=255)
+    reason: str = Field(..., min_length=2, max_length=1000)
+
+    @model_validator(mode="after")
+    def clean_request_subject(self) -> "UnlockRequestCreate":
+        if self.request_type == "UNBLOCK_DOMAIN":
+            self.subject = sanitize_f3_subject(self.subject, "domain_query")
+        return self
+
+
+class UnlockRequestReview(BaseModel):
+    status: str = Field(..., pattern="^(APPROVED|REJECTED)$")
+    parent_response_note: Optional[str] = Field(default="", max_length=500)
+    extra_minutes: int = Field(default=15, ge=1, le=240)
+
+
+class UnlockRequestOut(BaseModel):
+    id: int
+    device_id: str
+    child_id: int
+    request_type: str
+    subject: str
+    reason: str
+    status: str
+    parent_response_note: Optional[str] = None
+    created_at: str
+    reviewed_at: Optional[str] = None

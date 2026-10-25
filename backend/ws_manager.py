@@ -1,0 +1,84 @@
+"""
+Module: ws_manager.py
+Mục đích: Quản lý kết nối WebSocket thời gian thực tới từng máy con (OGK-Agent)
+          để đẩy lệnh khẩn cấp (LOCK_NOW, UNLOCK, ADD_TIME, WIPE_LOCAL_CACHE, SYNC_POLICY)
+          với độ trễ < 5 giây theo tiêu chí nghiệm thu F4.
+          Đồng thời duy trì hàng đợi lệnh dự phòng (pending_commands) cho nhịp tim Heartbeat 60s.
+"""
+
+import secrets
+import time
+from typing import Any, Dict, List
+from fastapi import WebSocket
+
+
+class DeviceWebSocketManager:
+    """Quản lý ống kết nối WebSocket theo từng `device_id` và hàng đợi lệnh khẩn."""
+
+    def __init__(self) -> None:
+        self.active_connections: Dict[str, WebSocket] = {}
+        self.pending_commands: Dict[str, List[Dict[str, Any]]] = {}
+
+    async def connect(self, device_id: str, websocket: WebSocket) -> None:
+        """Chấp nhận và lưu kết nối WebSocket của thiết bị `device_id`."""
+        await websocket.accept()
+        self.active_connections[device_id] = websocket
+
+        # Nếu có lệnh khẩn đang chờ trong lúc thiết bị offline, đẩy xuống ngay khi kết nối
+        queued = self.pending_commands.pop(device_id, [])
+        for cmd in queued:
+            try:
+                await websocket.send_json(cmd)
+            except Exception:
+                self.pending_commands.setdefault(device_id, []).append(cmd)
+                break
+
+    def disconnect(self, device_id: str) -> None:
+        """Ngắt kết nối WebSocket của thiết bị `device_id`."""
+        self.active_connections.pop(device_id, None)
+
+    def is_connected(self, device_id: str) -> bool:
+        return device_id in self.active_connections
+
+    async def send_urgent_to_device(
+        self,
+        device_id: str,
+        command_type: str,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """
+        Bắn lệnh khẩn cấp (LOCK_NOW, UNLOCK, ADD_TIME, WIPE_LOCAL_CACHE, SYNC_POLICY)
+        xuống máy con qua WebSocket tức thì (< 5 giây).
+        Nếu thiết bị chưa mở WebSocket, lưu vào hàng đợi `pending_commands` để trả về ở Heartbeat kế tiếp.
+        """
+        command_envelope = {
+            "command_id": f"cmd_{secrets.token_hex(4)}",
+            "type": command_type,
+            "payload": payload,
+            "issued_at": int(time.time()),
+        }
+
+        ws = self.active_connections.get(device_id)
+        delivered_via_ws = False
+        if ws is not None:
+            try:
+                await ws.send_json(command_envelope)
+                delivered_via_ws = True
+            except Exception:
+                self.disconnect(device_id)
+
+        if not delivered_via_ws:
+            self.pending_commands.setdefault(device_id, []).append(command_envelope)
+
+        return {
+            **command_envelope,
+            "device_id": device_id,
+            "delivered_via_ws": delivered_via_ws,
+        }
+
+    def pop_pending_commands(self, device_id: str) -> List[Dict[str, Any]]:
+        """Lấy và xóa các lệnh đang chờ của `device_id` khi Agent gọi Heartbeat 60s."""
+        return self.pending_commands.pop(device_id, [])
+
+
+ws_manager = DeviceWebSocketManager()

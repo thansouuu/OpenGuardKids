@@ -1,0 +1,59 @@
+"""
+Module: database.py
+Mục đích: Kết nối SQLite, bật chế độ WAL (Write-Ahead Logging - đọc/ghi đồng thời)
+          và kiểm tra ràng buộc khóa ngoại (Foreign Keys).
+Tuân thủ Mục 2.2 trong Đặc tả Kỹ thuật OGK-Server.
+"""
+
+import os
+from typing import Generator
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import declarative_base, sessionmaker, Session
+
+DATABASE_URL = os.getenv("OGK_DATABASE_URL", "sqlite:///./ogk_server.db")
+
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+
+engine = create_engine(
+    DATABASE_URL,
+    connect_args=connect_args,
+    future=True,
+)
+
+
+@event.listens_for(Engine, "connect")
+def _set_sqlite_pragma(dbapi_connection, connection_record) -> None:
+    """
+    Tự động kích hoạt chế độ WAL (Write-Ahead Logging) và Foreign Keys
+    ngay khi mỗi kết nối SQLite được thiết lập để tránh lỗi 'database is locked'
+    khi Agent gửi nhịp tim/sự kiện đồng thời với Phụ huynh xem báo cáo.
+    """
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA journal_mode=WAL;")
+        cursor.execute("PRAGMA foreign_keys=ON;")
+        cursor.execute("PRAGMA synchronous=NORMAL;")
+        cursor.execute("PRAGMA busy_timeout=5000;")
+    finally:
+        cursor.close()
+
+
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine, future=True)
+
+Base = declarative_base()
+
+
+def get_db() -> Generator[Session, None, None]:
+    """Cấp phiên kết nối CSDL (DB Session) cho mỗi HTTP request / tác vụ."""
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def init_db() -> None:
+    """Khởi tạo toàn bộ các bảng CSDL nếu chưa tồn tại."""
+    import models  # noqa: F401
+    Base.metadata.create_all(bind=engine)
