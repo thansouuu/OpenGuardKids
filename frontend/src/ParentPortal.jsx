@@ -17,8 +17,6 @@ import {
   BarElement,
 } from 'chart.js';
 import { Doughnut, Bar } from 'react-chartjs-2';
-import WeeklyScheduleGrid from './components/WeeklyScheduleGrid';
-import AppRulesTable, { DEFAULT_APP_RULES } from './components/AppRulesTable';
 
 ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement);
 
@@ -31,6 +29,10 @@ const getInitials = (fullName = '') => {
 
 export default function ParentPortal({
   data,
+  isAuthenticated,
+  onLogin,
+  onRegister,
+  onLogout,
   onSwitchToAgent,
   onApproveRequest,
   onRejectRequest,
@@ -40,11 +42,12 @@ export default function ParentPortal({
   onUpdateWebCategory,
   onAddCustomDomain,
   onUpdateDnsRule,
-  onToggleDeviceOnline,
-  onGenerateOtp,
-  onUpdateParentEmail
+  onToggleDeviceLock,
+  onGenerateOtp
 }) {
-  const [activeRoute, setActiveRoute] = useState('/dashboard');
+  const [selectedRoute, setActiveRoute] = useState('/dashboard');
+  // Chưa đăng nhập thì luôn ở trang Đăng nhập
+  const activeRoute = isAuthenticated ? selectedRoute : '/login';
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // State điều khiển Giao diện Điện thoại (Menu ngăn kéo & Khung giả lập Điện thoại)
@@ -53,11 +56,11 @@ export default function ParentPortal({
 
   // State Đăng nhập
   const [authMode, setAuthMode] = useState('login');
+  const [nameInput, setNameInput] = useState('');
   const [emailInput, setEmailInput] = useState(data?.parent?.email || '');
   const [passwordInput, setPasswordInput] = useState('');
-  const [accessToken, setAccessToken] = useState(
-    () => localStorage.getItem('access_token') || ''
-  );
+  const [authError, setAuthError] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
 
   // State nhập tên miền tùy chỉnh & Lý do Chặn / Cho phép (/policies)
   const [customDomain, setCustomDomain] = useState('');
@@ -88,6 +91,14 @@ export default function ParentPortal({
   useEffect(() => {
     setCountdown(data?.pairing?.expiresInSeconds ?? 600);
   }, [data?.pairing?.expiresInSeconds, data?.pairing?.otpCode]);
+
+  // Vào trang Kết nối thiết bị mà chưa có mã -> tự tạo mã 8 ký tự từ máy chủ
+  useEffect(() => {
+    if (activeRoute === '/devices/pair' && !data?.pairing?.otpCode && data?.child?.id) {
+      onGenerateOtp();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRoute, data?.child?.id]);
 
   useEffect(() => {
     if (activeRoute !== '/devices/pair') return;
@@ -158,13 +169,7 @@ export default function ParentPortal({
   const pendingRequestsList = (data?.requestsHistory || []).filter(
     (r) => r.status === 'PENDING'
   );
-  const otpCode = String(data?.pairing?.otpCode || 'OGK8249A').padStart(8, '0');
-  //
-  <div className="py-4 px-4 bg-slate-50 rounded-2xl border border-slate-200 text-2xl md:text-3xl font-extrabold tracking-widest text-blue-600 font-mono">
-  {otpCode.slice(0, 4).split('').join(' ')} -{' '}
-  {otpCode.slice(4, 8).split('').join(' ')}
-</div>
-
+  const otpCode = String(data?.pairing?.otpCode || '').padEnd(8, '•');
   const maxWeeklyMinutes = Math.max(
     120,
     ...(data?.weeklyUsage || []).map((d) => d.minutes)
@@ -216,18 +221,25 @@ export default function ParentPortal({
     ],
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
-    const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.openguard_' + Date.now();
-    localStorage.setItem('access_token', token);
-    setAccessToken(token);
-    onUpdateParentEmail(emailInput);
+    setAuthError('');
+    setAuthLoading(true);
+    const result =
+      authMode === 'login'
+        ? await onLogin(emailInput.trim(), passwordInput)
+        : await onRegister(nameInput.trim(), emailInput.trim(), passwordInput);
+    setAuthLoading(false);
+    if (!result.ok) {
+      setAuthError(result.message);
+      return;
+    }
+    setPasswordInput('');
     setActiveRoute('/dashboard');
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('access_token');
-    setAccessToken('');
+    onLogout();
     setActiveRoute('/login');
     setMobileMenuOpen(false);
   };
@@ -348,50 +360,6 @@ export default function ParentPortal({
     }
     setEditingDomainKey(null);
     setEditingDomainReason('');
-  };
-
-  // Áp dụng nhanh chính sách mặc định cho trẻ 6–11 tuổi (Mục F2)
-  const handleApplyPreset6To11 = (presetConfig) => {
-    // 1. Tự động cập nhật trạng thái các danh mục web hiện có
-    (data?.webCategories || []).forEach((cat) => {
-      const nameLower = (cat.name || '').toLowerCase();
-      if (
-        nameLower.includes('xã hội') ||
-        nameLower.includes('trò chơi') ||
-        nameLower.includes('game') ||
-        nameLower.includes('cờ bạc') ||
-        nameLower.includes('người lớn') ||
-        nameLower.includes('không phù hợp')
-      ) {
-        onUpdateWebCategory(
-          cat.id,
-          'BLOCK',
-          'Chính sách mặc định 6–11 tuổi: Chặn để bảo vệ trẻ'
-        );
-      } else if (
-        nameLower.includes('giáo dục') ||
-        nameLower.includes('học tập') ||
-        nameLower.includes('giải trí')
-      ) {
-        onUpdateWebCategory(
-          cat.id,
-          'ALLOW',
-          'Chính sách mặc định 6–11 tuổi: Mở cho học tập & giải trí lành mạnh'
-        );
-      }
-    });
-
-    // 2. Lưu trạng thái preset và ghi vào Nhật ký thay đổi chính sách
-    onUpdatePolicyField(
-      'agePreset6To11',
-      presetConfig,
-      presetConfig.summaryText
-    );
-
-    setPolicyMessage({
-      type: 'success',
-      text: presetConfig.summaryText,
-    });
   };
 
   const handleSelectRoute = (route) => {
@@ -700,10 +668,14 @@ export default function ParentPortal({
                   </div>
                 </div>
                 <button
-                  onClick={onToggleDeviceOnline}
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  onClick={onToggleDeviceLock}
+                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
+                    data?.child?.device?.isLocked
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                      : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                  }`}
                 >
-                  Đổi trạng thái
+                  {data?.child?.device?.isLocked ? 'Mở khóa máy' : 'Khóa máy ngay'}
                 </button>
               </div>
 
@@ -1111,51 +1083,6 @@ export default function ParentPortal({
       {/* 4. TRANG LỌC WEB & KHUNG GIỜ (/policies) */}
       {activeRoute === '/policies' && (
         <div className="space-y-5">
-          {/* MỤC F1: Thanh trượt Ngày thường / Cuối tuần & Bảng lưới 7 ngày x 48 khung 30 phút */}
-          <WeeklyScheduleGrid
-            weekdayLimit={
-              policies.weeklyScheduleConfig?.weekdayLimit ??
-              screenTime.entertainmentLimitMinutes
-            }
-            weekendLimit={policies.weeklyScheduleConfig?.weekendLimit ?? 180}
-            weeklySchedule={policies.weeklyScheduleConfig?.weeklySchedule}
-            onChange={({
-              weekdayLimit,
-              weekendLimit,
-              weeklySchedule,
-              actionLog,
-            }) => {
-              onUpdateEntertainmentLimit(weekdayLimit);
-              onUpdatePolicyField(
-                'weeklyScheduleConfig',
-                { weekdayLimit, weekendLimit, weeklySchedule },
-                actionLog
-              );
-            }}
-          />
-
-          {/* MỤC F2: Nút Preset 6-11 tuổi & Bảng kiểm soát ứng dụng (.exe) kèm SHA-256 */}
-          <AppRulesTable
-            appRules={policies.appRules || DEFAULT_APP_RULES}
-            onApplyPreset6To11={handleApplyPreset6To11}
-            onAddRule={(newRule) => {
-              const currentRules = policies.appRules || DEFAULT_APP_RULES;
-              onUpdatePolicyField(
-                'appRules',
-                [newRule, ...currentRules],
-                `Thêm quy tắc ứng dụng "${newRule.exeName}" (SHA-256: ${newRule.sha256.slice(0, 8)}...) — Lý do: "${newRule.reason}"`
-              );
-            }}
-            onRemoveRule={(ruleId, ruleObj) => {
-              const currentRules = policies.appRules || DEFAULT_APP_RULES;
-              onUpdatePolicyField(
-                'appRules',
-                currentRules.filter((r) => r.id !== ruleId),
-                `Xóa quy tắc kiểm soát ứng dụng "${ruleObj?.exeName || ruleId}"`
-              );
-            }}
-          />
-
           {/* Khối 1: Lọc web theo danh mục kèm Lý do giải thích cho con */}
           <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs space-y-5">
             <div>
@@ -1203,7 +1130,6 @@ export default function ParentPortal({
                     <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1 w-full sm:w-auto shrink-0">
                       {[
                         { code: 'BLOCK', label: 'Chặn', activeClass: 'bg-rose-600 text-white' },
-                        { code: 'LIMIT', label: 'Hạn chế', activeClass: 'bg-amber-500 text-white' },
                         { code: 'ALLOW', label: 'Cho phép', activeClass: 'bg-emerald-600 text-white' },
                       ].map((btn) => (
                         <button
@@ -1595,17 +1521,23 @@ export default function ParentPortal({
             Kết nối Thiết bị mới
           </h2>
           <p className="text-xs text-slate-500">
-            Hãy nhập mã gồm 6 chữ số bên dưới vào ứng dụng trên máy tính của{' '}
+            Hãy nhập mã gồm 8 ký tự bên dưới vào ứng dụng trên máy tính của{' '}
             <strong>{data?.child?.name}</strong>.
           </p>
 
           <div className="py-4 px-4 bg-slate-50 rounded-2xl border border-slate-200 text-2xl md:text-3xl font-extrabold tracking-widest text-blue-600 font-mono">
-            {otpCode.slice(0, 3).split('').join(' ')} -{' '}
-            {otpCode.slice(3, 6).split('').join(' ')}
+            {otpCode.slice(0, 4).split('').join(' ')} -{' '}
+            {otpCode.slice(4, 8).split('').join(' ')}
           </div>
 
           <p className="text-xs font-semibold text-amber-600">
-            ⏱ Mã có hiệu lực trong: {formatCountdown(countdown)}
+            {countdown > 0
+              ? `⏱ Mã dùng 1 lần, có hiệu lực trong: ${formatCountdown(countdown)}`
+              : '⚠ Mã đã hết hạn, hãy tạo mã mới.'}
+          </p>
+          <p className="text-[11px] text-slate-400">
+            Bằng việc tạo mã, bạn xác nhận đã trao đổi và được con đồng ý cài đặt phần mềm.
+            Đã ghép đôi: {data?.child?.deviceCount || 0} máy.
           </p>
 
           <button
@@ -1640,9 +1572,25 @@ export default function ParentPortal({
           </div>
 
           <form onSubmit={handleLoginSubmit} className="space-y-4">
+            {authMode === 'register' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Họ và tên Phụ huynh
+                </label>
+                <input
+                  type="text"
+                  value={nameInput}
+                  placeholder="Ví dụ: Nguyễn Thị Mai"
+                  onChange={(e) => setNameInput(e.target.value)}
+                  required
+                  minLength={2}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                />
+              </div>
+            )}
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Email Phụ huynh ({data?.parent?.name})
+                Email Phụ huynh
               </label>
               <input
                 type="email"
@@ -1659,28 +1607,39 @@ export default function ParentPortal({
               <input
                 type="password"
                 value={passwordInput}
-                placeholder="Nhập mật khẩu..."
+                placeholder={authMode === 'register' ? 'Tối thiểu 10 ký tự' : 'Nhập mật khẩu...'}
                 onChange={(e) => setPasswordInput(e.target.value)}
                 required
+                minLength={authMode === 'register' ? 10 : undefined}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
               />
             </div>
+            {authError && (
+              <p className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                {authError}
+              </p>
+            )}
             <button
               type="submit"
-              className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm transition cursor-pointer"
+              disabled={authLoading}
+              className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold rounded-xl text-sm transition cursor-pointer"
             >
-              {authMode === 'login' ? 'Đăng nhập & Lưu Token' : 'Tạo tài khoản Phụ huynh'}
+              {authLoading
+                ? 'Đang xử lý...'
+                : authMode === 'login'
+                ? 'Đăng nhập'
+                : 'Tạo tài khoản Phụ huynh'}
             </button>
           </form>
 
-          {accessToken && (
+          {isAuthenticated && (
             <div className="mt-4 p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs space-y-1.5">
               <p className="font-bold text-emerald-800">
-                Đã lưu access_token vào localStorage:
+                Đang đăng nhập: {data?.parent?.name} ({data?.parent?.email})
               </p>
-              <code className="block truncate bg-white p-2 rounded border border-emerald-100 text-slate-600">
-                {accessToken}
-              </code>
+              <p className="text-emerald-700">
+                Phiên làm việc 12 giờ, bảo vệ bằng JWT + CSRF token.
+              </p>
             </div>
           )}
         </div>
