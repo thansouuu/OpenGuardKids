@@ -1,4 +1,4 @@
-// File: src/mockData.js
+// File: frontend/src/data/mockData.js
 export const mockDashboardData = {
   parent: {
     name: "Nguyễn Thị Mai",
@@ -8,7 +8,7 @@ export const mockDashboardData = {
   },
   child: {
     id: 1,
-    name: "Bé An (Lớp 8)",
+    name: "Bé An (Lớp 6)",
     age: 11,
     device: {
       name: "PC-PhongHoc",
@@ -24,6 +24,7 @@ export const mockDashboardData = {
     pendingRequest: {
       id: "req_9921",
       type: "TIME_EXTENSION",
+      title: "Xin thêm 15 phút",
       value: "15 phút",
       reason: "Con cần thêm 15 phút để hoàn thành bài nộp cho thầy",
       createdAt: "5 phút trước"
@@ -85,7 +86,7 @@ export const mockDashboardData = {
     {
       id: "req_9918",
       type: "UNBLOCK_WEB",
-      title: 'Xin mở "Game xếp hình"',
+      title: 'Xin mở "puzzle-kids.com"',
       value: "puzzle-kids.com",
       reason: "Con đã làm xong bài tập rồi ạ.",
       createdAt: "Hôm qua",
@@ -93,26 +94,99 @@ export const mockDashboardData = {
       parentReply: "Mẹ đồng ý mở cho con giải trí 30 phút nhé."
     }
   ],
+  // Tuân thủ nguyên tắc NT2: Chỉ hiển thị tên gợi nhớ của ứng dụng & tên file thực thi (.exe),
+  // TUYỆT ĐỐI KHÔNG thu thập hoặc mô phỏng tiêu đề cửa sổ (Window Title) hay URL đầy đủ.
   appUsageTop: [
-    { name: "WINWORD.EXE", title: "Microsoft Word", category: "STUDY", minutes: 75 },
-    { name: "Code.exe", title: "Visual Studio Code", category: "STUDY", minutes: 55 },
-    { name: "League of Legends.exe", title: "Liên Minh Huyền Thoại", category: "ENTERTAINMENT", minutes: 45 },
-    { name: "chrome.exe", title: "Google Classroom", category: "STUDY", minutes: 30 }
+    {
+      name: "Microsoft Word (WINWORD.EXE)",
+      exeName: "WINWORD.EXE",
+      category: "STUDY",
+      minutes: 75
+    },
+    {
+      name: "Visual Studio Code (Code.exe)",
+      exeName: "Code.exe",
+      category: "STUDY",
+      minutes: 55
+    },
+    {
+      name: "Liên Minh Huyền Thoại (League of Legends.exe)",
+      exeName: "League of Legends.exe",
+      category: "ENTERTAINMENT",
+      minutes: 45
+    },
+    {
+      name: "Trình duyệt Google Chrome (chrome.exe)",
+      exeName: "chrome.exe",
+      category: "STUDY",
+      minutes: 30
+    }
   ],
   dnsRecentEvents: [
-    { domain: "bet88.com", time: "14:20:15", action: "BLOCKED", reason: "Danh mục Cờ bạc độc hại", ruleBy: "Nguyễn Thị Mai" },
-    { domain: "google.com", time: "14:22:05", action: "SAFESEARCH", reason: "Ép IP VIP tìm kiếm an toàn", ruleBy: "Hệ thống mặc định" },
-    { domain: "chinhphu.vn", time: "14:25:30", action: "ALLOWED", reason: "Danh sách miễn trừ cố định", ruleBy: "Hệ thống ưu tiên" },
-    { domain: "hcmus.edu.vn", time: "14:30:10", action: "ALLOWED", reason: "Cổng thông tin trường học", ruleBy: "Hệ thống ưu tiên" }
+    {
+      domain: "bet88.com",
+      time: "14:20:15",
+      action: "BLOCKED",
+      reason: "Danh mục Cờ bạc độc hại",
+      ruleBy: "Nguyễn Thị Mai"
+    },
+    {
+      domain: "google.com",
+      time: "14:22:05",
+      action: "SAFESEARCH",
+      reason: "Ép IP VIP tìm kiếm an toàn",
+      ruleBy: "Hệ thống mặc định"
+    },
+    {
+      domain: "chinhphu.vn",
+      time: "14:25:30",
+      action: "ALLOWED",
+      reason: "Danh sách miễn trừ cố định",
+      ruleBy: "Hệ thống ưu tiên"
+    },
+    {
+      domain: "hcmus.edu.vn",
+      time: "14:30:10",
+      action: "ALLOWED",
+      reason: "Cổng thông tin trường học",
+      ruleBy: "Hệ thống ưu tiên"
+    }
   ],
   webCategories: [
-    { id: "adult", name: "Nội dung người lớn", status: "BLOCK" },
-    { id: "gambling", name: "Cờ bạc", status: "BLOCK" },
-    { id: "violence", name: "Bạo lực", status: "BLOCK" },
-    { id: "social", name: "Mạng xã hội", status: "LIMIT" },
-    { id: "education", name: "Giáo dục & học liệu", status: "ALLOW" }
+    {
+      id: "adult",
+      name: "Nội dung người lớn",
+      status: "BLOCK",
+      reason: "Nội dung không phù hợp lứa tuổi"
+    },
+    {
+      id: "gambling",
+      name: "Cờ bạc",
+      status: "BLOCK",
+      reason: "Chứa trò chơi cá cược độc hại"
+    },
+    {
+      id: "violence",
+      name: "Bạo lực",
+      status: "BLOCK",
+      reason: "Bảo vệ tâm lý và an toàn trên mạng"
+    },
+    {
+      id: "social",
+      name: "Mạng xã hội",
+      status: "LIMIT",
+      reason: "Tránh xao nhãng trong khung giờ học bài"
+    },
+    {
+      id: "education",
+      name: "Giáo dục & học liệu",
+      status: "ALLOW",
+      reason: "Khuyến khích tra cứu học tập"
+    }
   ],
   policies: {
+    weekdayLimit: 60,
+    weekendLimit: 180,
     curfewStart: "22:00",
     curfewEnd: "06:00",
     safeSearch: true,
@@ -134,8 +208,9 @@ export const mockDashboardData = {
       action: "Bật chế độ tìm kiếm an toàn SafeSearch & YouTube Hạn chế"
     }
   ],
+  // Mục 2.3: Mã ghép đôi chuẩn 8 ký tự chữ-số (Alphanumeric)
   pairing: {
-    otpCode: "824913",
+    otpCode: "OGK8249A",
     expiresInSeconds: 600
   }
 };
