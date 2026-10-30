@@ -30,11 +30,16 @@
 OpenGuardKids/
 ├── .gitignore               # Cấu hình bỏ qua file rác khi commit
 ├── README.md                # Tài liệu tổng quan dự án (file này)
-├── agent/                   # Mã nguồn Agent chạy trên máy tính Windows của con
-│   ├── dns_proxy/           # Module Lọc mạng & SafeSearch DNS UDP cổng 53
-│   └── process_monitor/     # Module Giám sát tiến trình & Quản lý thời gian
-├── backend/                 # Mã nguồn Máy chủ FastAPI (Xem chi tiết tại backend/README.md)
-│   └── README.md            # Đặc tả API và hướng dẫn cho Backend Dev
-└── frontend/                # Mã nguồn Web Dashboard Phụ huynh (Xem chi tiết tại frontend/README.md)
-    └── README.md            # Thiết kế màn hình, hướng dẫn và Mock Data cho Frontend Dev
+├── agent/                   # Mã nguồn OGK-Agent chạy trên máy tính Windows của con (5 phân hệ chuẩn Mục 2.2)
+│   ├── dns_proxy/           # 1. Bộ lọc DNS cổng 53, SafeSearch, Chống DoH & Trang giải thích (127.0.0.1:8080)
+│   ├── process_monitor/     # 2. Bộ theo dõi tiến trình, mã băm SHA-256, lịch tuần 7x48 & chống chỉnh giờ
+│   ├── local_cache/         # 3. Kho dữ liệu cục bộ SQLite (WAL), mã hóa DPAPI/AES-GCM, ACL & hàng đợi F3
+│   ├── sync_client/         # 4. Bộ đồng bộ Server: Ghép đôi 8 ký tự, TLS Pinning, HMAC-SHA256 & Heartbeat 60s
+│   ├── tray_ui/             # 5. Giao diện khay hệ thống (Tray UI), chống chạy ẩn (F5) & kênh IPC bảo mật
+│   ├── service.py           # Điểm vào điều phối hợp nhất (OGKAgentOrchestrator) & Windows Service (SCM)
+│   └── test_agent_full.py   # Bộ kiểm thử tích hợp tự động toàn diện cho cả 5 phân hệ Agent
+├── backend/                 # Mã nguồn Máy chủ FastAPI (Xem chi tiết tại backend/readme.md)
+│   └── readme.md            # Đặc tả API và hướng dẫn cho Backend Dev
+└── frontend/                # Mã nguồn Web Dashboard Phụ huynh (Xem chi tiết tại frontend/readme.md)
+    └── readme.md            # Thiết kế màn hình, hướng dẫn và Mock Data cho Frontend Dev
 ```
