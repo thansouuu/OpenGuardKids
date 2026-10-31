@@ -8,13 +8,15 @@ Mục đích: Quản lý Chính sách kiểm soát (F1, F2, F4):
 """
 
 import datetime
+import hashlib
+import hmac
 import json
-import os
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
+import config
 from database import get_db
 from models import AuditLog, Child, Device, Policy, User
 from schemas import (
@@ -35,7 +37,16 @@ from ws_manager import ws_manager
 
 router = APIRouter(prefix="/api/v1/policy", tags=["Policy & HMAC Integrity (F1, F2, F4)"])
 
-DEFAULT_POLICY_HMAC_SECRET = os.getenv("OGK_DEFAULT_POLICY_HMAC_SECRET", "ogk-policy-hmac-shared-secret-2026")
+def _server_policy_secret_for_child(child_id: int) -> str:
+    """
+    BE-09: khóa ký chính sách khi trẻ chưa có thiết bị nào. Trước đây là chuỗi đoán được
+    `"<khóa mặc định>_child_<id>"`; nay suy ra bằng HMAC từ khóa máy chủ (chỉ có trong biến môi trường).
+    """
+    return hmac.new(
+        config.DEFAULT_POLICY_HMAC_SECRET.encode("utf-8"),
+        f"policy-child:{child_id}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
 
 
 def get_child_hmac_secret(db: Session, child_id: int) -> str:
@@ -54,7 +65,7 @@ def get_child_hmac_secret(db: Session, child_id: int) -> str:
             return decrypt_secret(device.shared_hmac_secret_enc)
         except Exception:
             pass
-    return f"{DEFAULT_POLICY_HMAC_SECRET}_child_{child_id}"
+    return _server_policy_secret_for_child(child_id)
 
 
 def build_signable_policy_payload(policy: Policy) -> Dict[str, Any]:

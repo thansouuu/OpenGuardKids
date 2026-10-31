@@ -27,13 +27,14 @@ from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+import config
 from database import get_db
 from models import Child, Device, User
 
 # ------------------------------------------------------------------------------
 # 1. CẤU HÌNH KHÓA BÍ MẬT TỪ BIẾN MÔI TRƯỜNG (KHÔNG HARDCODE TRONG LOGIC)
 # ------------------------------------------------------------------------------
-JWT_SECRET_KEY = os.getenv("OGK_JWT_SECRET", "ogk-dev-jwt-secret-key-2026-hcmus-mmt-secure-32b")
+JWT_SECRET_KEY = config.JWT_SECRET  # BE-09: chỉ đọc từ biến môi trường / backend/.env, không có giá trị mặc định
 JWT_ALGORITHM = "HS256"
 
 SESSION_EXPIRE_HOURS = 12
@@ -41,7 +42,7 @@ DEVICE_ACCESS_TOKEN_EXPIRE_SECONDS = 900  # 15 phút (F5 BẮT BUỘC)
 LOGIN_MAX_FAILED_ATTEMPTS = 5             # Sai 5 lần khóa 15 phút (F5 BẮT BUỘC)
 LOGIN_LOCKOUT_MINUTES = 15
 
-_RAW_MASTER_KEY = os.getenv("OGK_MASTER_AES_KEY", "ogk-master-aes-256-gcm-key-hcmus-2026")
+_RAW_MASTER_KEY = config.MASTER_AES_KEY
 MASTER_AES_KEY_BYTES = hashlib.sha256(_RAW_MASTER_KEY.encode("utf-8")).digest()  # Chuẩn 32 bytes (256-bit)
 
 # Bộ băm Argon2id chuẩn mật mã học hiện đại (F5 BẮT BUỘC)

@@ -9,6 +9,7 @@ Cách chạy:
 
 import json
 import os
+import secrets
 import sys
 import time
 
@@ -17,6 +18,9 @@ if hasattr(sys.stdout, "reconfigure"):
 
 DEMO_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo_ogk.db")
 os.environ["OGK_DATABASE_URL"] = f"sqlite:///{DEMO_DB_PATH}"
+# BE-09: khóa bí mật bắt buộc qua biến môi trường; dùng khóa ngẫu nhiên riêng cho lần chạy này (không ghi backend/.env)
+for _secret_name in ("OGK_JWT_SECRET", "OGK_MASTER_AES_KEY", "OGK_DEFAULT_POLICY_HMAC_SECRET"):
+    os.environ.setdefault(_secret_name, secrets.token_urlsafe(48))
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 

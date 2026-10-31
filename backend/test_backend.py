@@ -7,6 +7,7 @@ Mục đích: Kịch bản kiểm thử tự động toàn bộ các hàm và RE
 """
 
 import os
+import secrets
 import sys
 import time
 
@@ -16,6 +17,9 @@ if hasattr(sys.stdout, "reconfigure"):
 # Sử dụng file SQLite riêng cho môi trường kiểm thử
 TEST_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_ogk_server.db")
 os.environ["OGK_DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH}"
+# BE-09: khóa bí mật bắt buộc qua biến môi trường; dùng khóa ngẫu nhiên riêng cho lần chạy này (không ghi backend/.env)
+for _secret_name in ("OGK_JWT_SECRET", "OGK_MASTER_AES_KEY", "OGK_DEFAULT_POLICY_HMAC_SECRET"):
+    os.environ.setdefault(_secret_name, secrets.token_urlsafe(48))
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -825,6 +829,85 @@ def test_be12_policy_domain_lists_validated():
         assert reject.status_code == 200
 
 
+def test_be09_secrets_not_hardcoded():
+    """
+    HỒI QUY BE-09: khóa JWT / AES / HMAC từng ghi cứng trong mã, nên ai có mã nguồn cũng giả mạo được
+    Access Token thiết bị và vượt qua toàn bộ BE-01..BE-03. Nay khóa chỉ đến từ biến môi trường / backend/.env.
+    """
+    import tempfile
+    from pathlib import Path
+
+    import jwt as pyjwt
+
+    import config
+
+    # 1. Token thiết bị ký bằng khóa mặc định cũ (công khai trong mã) bị từ chối
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "be09.a@example.com")
+        now = int(time.time())
+        forged = pyjwt.encode(
+            {"sub": a["device_id"], "child_id": a["child_id"], "role": "device", "type": "device_access", "iat": now, "exp": now + 600},
+            "ogk-dev-jwt-secret-key-2026-hcmus-mmt-secure-32b",
+            algorithm="HS256",
+        )
+        res = client.post(
+            "/api/v1/heartbeat",
+            json={"device_id": a["device_id"], "policy_version": 1, "entertainment_used_sec": 0},
+            headers={"Authorization": f"Bearer {forged}"},
+        )
+        assert res.status_code == 401
+
+    # 2. Không còn khóa mặc định nào trong mã nguồn backend
+    backend_dir = Path(__file__).resolve().parent
+    old_defaults = (
+        "ogk-dev-jwt-secret-key-2026",
+        "ogk-master-aes-256-gcm-key-hcmus-2026",
+        "ogk-policy-hmac-shared-secret-2026",
+    )
+    for source in [*backend_dir.glob("*.py"), *backend_dir.glob("routers/*.py")]:
+        if source.name == Path(__file__).name:
+            continue
+        text = source.read_text(encoding="utf-8")
+        for old in old_defaults:
+            assert old not in text, f"{source.name} vẫn chứa khóa mặc định {old}"
+
+    # 3. Thiếu khóa -> dừng khởi động; OGK_ENV=lab -> tự sinh khóa và lưu vào .env tạm
+    saved_env = {k: os.environ.get(k) for k in (*config.REQUIRED_SECRETS, "OGK_ENV")}
+    saved_env_file = config.ENV_FILE
+    with tempfile.TemporaryDirectory() as tmp:
+        config.ENV_FILE = Path(tmp) / ".env"
+        try:
+            for key in saved_env:
+                os.environ.pop(key, None)
+            try:
+                config.load_secrets()
+                assert False, "Thiếu khóa bí mật thì phải dừng khởi động"
+            except RuntimeError:
+                pass
+
+            os.environ["OGK_JWT_SECRET"] = "ngan-qua"
+            os.environ["OGK_ENV"] = "lab"
+            try:
+                config.load_secrets()
+                assert False, "Khóa ngắn hơn 32 ký tự phải bị từ chối"
+            except RuntimeError:
+                pass
+            os.environ.pop("OGK_JWT_SECRET")
+
+            generated = config.load_secrets()
+            assert all(len(v) >= config.MIN_SECRET_LENGTH for v in generated.values())
+            saved_text = config.ENV_FILE.read_text(encoding="utf-8")
+            assert all(f"{k}={v}" in saved_text for k, v in generated.items())
+        finally:
+            config.ENV_FILE = saved_env_file
+            for key, value in saved_env.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -849,5 +932,7 @@ if __name__ == "__main__":
     print("[PASS] BE-05: Yêu cầu của trẻ chỉ được duyệt / từ chối 1 lần (409 nếu xử lý lại)")
     test_be12_policy_domain_lists_validated()
     print("[PASS] BE-12: Danh sách tên miền hợp lệ, cấm '*', không chặn miễn trừ NT6, tối đa 500")
+    test_be09_secrets_not_hardcoded()
+    print("[PASS] BE-09: Khóa bí mật chỉ từ biến môi trường, thiếu thì dừng, token giả bằng khóa cũ bị từ chối")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
