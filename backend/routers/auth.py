@@ -10,6 +10,7 @@ Mục đích: Xác thực Phụ huynh & Quản lý hồ sơ Gia đình (Mục F4
 """
 
 import datetime
+import os
 import secrets
 from typing import Dict, Optional, Tuple
 
@@ -47,6 +48,15 @@ router = APIRouter(prefix="/api/v1/auth", tags=["Authentication & Parent Session
 
 def _utcnow() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
+def _cookie_secure(request: Request) -> bool:
+    """
+    BE-06: cờ `Secure` khiến trình duyệt chỉ gửi Cookie qua HTTPS. Trước đây luôn bật trong khi server chạy HTTP
+    nên đăng nhập bằng Cookie luôn hỏng (401) và web phải giữ JWT trong localStorage.
+    Nay bật khi kết nối là HTTPS (BE-10), hoặc ép bật bằng OGK_COOKIE_SECURE=1 khi chạy sau proxy giải mã TLS.
+    """
+    return request.url.scheme == "https" or os.getenv("OGK_COOKIE_SECURE", "").strip() == "1"
 
 
 # BE-11: chống dò email khi đăng nhập
@@ -137,6 +147,7 @@ def register_parent(payload: ParentRegisterRequest, db: Session = Depends(get_db
 @router.post("/login", dependencies=[Depends(rate_limit("login", LOGIN_LIMIT))])  # BE-08
 def login_parent(
     payload: ParentLoginRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ):
@@ -184,13 +195,13 @@ def login_parent(
 
     session_token, csrf_token = create_session_token(user.id, user.role)
 
-    # Cấp Session Cookie chuẩn F5: HttpOnly, Secure, SameSite=Lax, Max-Age=12h
+    # Cấp Session Cookie chuẩn F5: HttpOnly, Secure (khi chạy HTTPS - BE-06), SameSite=Lax, Max-Age=12h
     response.set_cookie(
         key="ogk_session",
         value=session_token,
         max_age=SESSION_EXPIRE_HOURS * 3600,
         httponly=True,
-        secure=True,
+        secure=_cookie_secure(request),
         samesite="lax",
         path="/",
     )

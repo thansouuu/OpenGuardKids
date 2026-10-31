@@ -1161,6 +1161,37 @@ def test_be10_server_runs_over_tls12_with_pinnable_cert():
             server.wait(timeout=10)
 
 
+def test_be06_session_cookie_secure_matches_transport():
+    """
+    HỒI QUY BE-06: Cookie phiên luôn có `Secure` trong khi server chạy HTTP -> trình duyệt không bao giờ gửi lại
+    Cookie, đăng nhập bằng Cookie trả 401. Nay `Secure` bật theo HTTPS (hoặc OGK_COOKIE_SECURE=1).
+    """
+    reset_test_db()
+    creds = {"email": "be06@example.com", "password": "MatKhauAnToan@2026"}
+
+    # HTTP (phát triển): Cookie không có Secure nên client tự gửi lại -> /auth/me thành công chỉ bằng Cookie
+    with TestClient(app) as client:
+        client.post("/api/v1/auth/register", json={**creds, "full_name": "Phụ huynh BE06"})
+        login = client.post("/api/v1/auth/login", json=creds)
+        assert "secure" not in login.headers["set-cookie"].lower()
+        assert client.get("/api/v1/auth/me").status_code == 200
+
+    # HTTPS: Cookie bắt buộc có Secure
+    with TestClient(app, base_url="https://testserver") as client:
+        login = client.post("/api/v1/auth/login", json=creds)
+        assert "secure" in login.headers["set-cookie"].lower()
+        assert client.get("/api/v1/auth/me").status_code == 200
+
+    # Sau proxy giải mã TLS (server thấy http): ép Secure bằng biến môi trường
+    os.environ["OGK_COOKIE_SECURE"] = "1"
+    try:
+        with TestClient(app) as client:
+            login = client.post("/api/v1/auth/login", json=creds)
+            assert "secure" in login.headers["set-cookie"].lower()
+    finally:
+        os.environ.pop("OGK_COOKIE_SECURE", None)
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -1197,5 +1228,7 @@ if __name__ == "__main__":
     print("[PASS] BE-08: Giới hạn tần suất theo IP (pair, login, toàn API) và mã ghép đôi 8 ký tự ngẫu nhiên")
     test_be10_server_runs_over_tls12_with_pinnable_cert()
     print("[PASS] BE-10: Server chạy HTTPS TLS 1.2+, fingerprint ghim được, từ chối TLS 1.1")
+    test_be06_session_cookie_secure_matches_transport()
+    print("[PASS] BE-06: Cookie phiên có Secure khi HTTPS, đăng nhập bằng Cookie hoạt động")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
