@@ -13,9 +13,9 @@ import datetime
 import json
 import secrets
 import time
-from typing import List
+from typing import Annotated, List
 
-from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect, status
 from sqlalchemy.orm import Session
 
 from database import get_db, SessionLocal
@@ -37,6 +37,9 @@ from security import (
 from ws_manager import ws_manager
 
 router = APIRouter(tags=["Telemetry, Heartbeat 60s & Urgent WebSocket (2.3, F3, F4)"])
+
+# BE-03: giới hạn kích thước 1 lô sự kiện (hợp đồng giao thức); agent đẩy lặp đến khi hết hàng đợi
+MAX_EVENTS_PER_BATCH = 500
 
 
 def _utcnow() -> datetime.datetime:
@@ -79,7 +82,7 @@ def device_heartbeat(
 
 @router.post("/api/v1/events/batch", status_code=status.HTTP_201_CREATED)
 def ingest_events_batch(
-    events_batch: List[EventF3Item],
+    events_batch: Annotated[List[EventF3Item], Body(max_length=MAX_EVENTS_PER_BATCH)],
     db: Session = Depends(get_db),
     device: Device = Depends(get_current_device),
 ):
@@ -92,6 +95,10 @@ def ingest_events_batch(
     """
     if not events_batch:
         return {"inserted_count": 0, "skipped_duplicates_count": 0, "events": []}
+
+    # BE-03: mọi sự kiện phải thuộc đúng thiết bị & hồ sơ trẻ trong token, không cho ghi vào hồ sơ trẻ khác
+    for item in events_batch:
+        ensure_device_matches(device, device_id=item.device_id, child_id=item.child_id)
 
     incoming_keys = list({item.idempotency_key for item in events_batch})
     existing_rows = (
@@ -114,8 +121,8 @@ def ingest_events_batch(
         ev = Event(
             idempotency_key=item.idempotency_key,
             ts=item.ts,
-            device_id=item.device_id,
-            child_id=item.child_id,
+            device_id=device.id,
+            child_id=device.child_id,
             type=item.type,
             subject=item.subject,
             duration_sec=item.duration_sec,

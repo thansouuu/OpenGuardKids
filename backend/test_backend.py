@@ -602,6 +602,60 @@ def test_be02_websocket_requires_device_token():
         assert_rejected(f"{ws_url}?token={a['access_token']}")
 
 
+def test_be03_events_batch_bound_to_token_device_and_size():
+    """
+    HỒI QUY BE-03: `/events/batch` chỉ ghi được sự kiện của chính thiết bị trong token.
+    Trước khi sửa: (a) ghi được vào hồ sơ trẻ của phụ huynh khác, (b) device_id lạ -> HTTP 500,
+    (c) thiết bị đã thu hồi vẫn ghi được, (d) nhận lô 5000 sự kiện không giới hạn.
+    """
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "be03.a@example.com")
+        b = _register_and_pair_device(client, "be03.b@example.com")
+        now_ts = int(time.time())
+
+        def make_event(key: str, device_id: str, child_id: int) -> dict:
+            return {
+                "idempotency_key": key,
+                "ts": now_ts,
+                "device_id": device_id,
+                "child_id": child_id,
+                "type": "app_stop",
+                "subject": "valorant.exe",
+                "duration_sec": 3600,
+                "policy_id": "pol_test",
+            }
+
+        post_batch = lambda events, headers: client.post("/api/v1/events/batch", json=events, headers=headers)
+
+        # (a) Thiết bị A cố ghi sự kiện vào hồ sơ trẻ của phụ huynh B -> 403, không ghi gì
+        res = post_batch([make_event("be03-a1", a["device_id"], b["child_id"])], a["headers_device"])
+        assert res.status_code == 403
+        # Một sự kiện sai lẫn trong lô hợp lệ cũng làm hỏng cả lô (không ghi một phần)
+        mixed = [
+            make_event("be03-a2", a["device_id"], a["child_id"]),
+            make_event("be03-a3", b["device_id"], b["child_id"]),
+        ]
+        assert post_batch(mixed, a["headers_device"]).status_code == 403
+        report_b = client.get(f"/api/v1/reports/{b['child_id']}/summary", headers=b["headers_parent"]).json()
+        assert report_b["total_duration_sec"] == 0
+
+        # (b) device_id không tồn tại -> 403 rõ ràng thay vì HTTP 500
+        assert post_batch([make_event("be03-a4", "dev_khong_ton_tai", a["child_id"])], a["headers_device"]).status_code == 403
+
+        # (d) Lô quá 500 sự kiện -> 422; đúng 500 vẫn nhận
+        too_big = [make_event(f"be03-big-{i}", a["device_id"], a["child_id"]) for i in range(501)]
+        assert post_batch(too_big, a["headers_device"]).status_code == 422
+        max_ok = too_big[:500]
+        ok = post_batch(max_ok, a["headers_device"])
+        assert ok.status_code == 201
+        assert ok.json()["inserted_count"] == 500
+
+        # (c) Thiết bị đã bị thu hồi -> 403
+        client.post(f"/api/v1/enroll/revoke/{a['device_id']}", headers=a["headers_parent"])
+        assert post_batch([make_event("be03-a5", a["device_id"], a["child_id"])], a["headers_device"]).status_code == 403
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -618,5 +672,7 @@ if __name__ == "__main__":
     print("[PASS] BE-01: heartbeat / lô sự kiện / yêu cầu của trẻ bắt buộc Access Token thiết bị")
     test_be02_websocket_requires_device_token()
     print("[PASS] BE-02: WebSocket /ws/device/{id} bắt buộc ?token= của đúng thiết bị")
+    test_be03_events_batch_bound_to_token_device_and_size()
+    print("[PASS] BE-03: Lô sự kiện gắn với thiết bị trong token, từ chối thiết bị thu hồi, tối đa 500 sự kiện")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
