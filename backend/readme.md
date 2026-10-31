@@ -57,9 +57,9 @@ Hỗ trợ TV1 phần **WebSocket client của agent (AG-01)**, vì bạn nắm 
 | Hạng mục | Đề xuất | Trạng thái |
 |---|---|---|
 | Xác thực HTTP của thiết bị | `Authorization: Bearer <access_token thiết bị>` cho `/heartbeat`, `/events/batch`, `/requests`, `/policy/{id}` | ☐ chốt |
-| Xác thực WebSocket | `ws://…/ws/device/{id}?token=<access_token>`; sai token → đóng mã 4401 **trước** khi `accept()` | ☐ chốt |
-| Nguồn `device_id`/`child_id` | Lấy từ token, **không tin** giá trị trong body | ☐ chốt |
-| Giới hạn lô sự kiện | Tối đa 500 sự kiện/lô; agent đẩy lặp đến khi hết hàng đợi | ☐ chốt |
+| Xác thực WebSocket | `ws://…/ws/device/{id}?token=<access_token>`; kiểm tra token **trước** `accept()`; sai/thiếu token, token của thiết bị khác hoặc thiết bị đã thu hồi → **từ chối bắt tay** (client nhận HTTP 403). *Không thể gửi mã đóng 4401 trước `accept()`.* Token chỉ kiểm tra lúc kết nối: agent kết nối lại phải dùng access token mới | ☐ chốt |
+| Nguồn `device_id`/`child_id` | Lấy từ token, **không tin** giá trị trong body; body vẫn giữ trường cũ nhưng lệch token → 403 | ☐ chốt |
+| Giới hạn lô sự kiện | Tối đa 500 sự kiện/lô (vượt → 422); agent đẩy lặp đến khi hết hàng đợi | ☐ chốt |
 | Lệnh khẩn | `LOCK_NOW`, `UNLOCK`, `ADD_TIME` (`minutes` 1–240), `SYNC_POLICY`, `WIPE_LOCAL_CACHE`, `REQUEST_REJECTED` | ☐ chốt |
 
 ---
@@ -75,7 +75,7 @@ python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 - API: `http://127.0.0.1:8000` · Swagger: `/docs` · Demo tích hợp sẵn: `/demo` · Sức khỏe: `/api/v1/health`
-- Kiểm thử: `python test_backend.py` hoặc `pytest test_backend.py` (hiện 4/4 đạt nhưng chỉ dùng `TestClient`, xem BE-18).
+- Kiểm thử: `python test_backend.py` hoặc `pytest test_backend.py` (hiện 7/7 đạt, gồm test hồi quy BE-01…BE-03; vẫn chỉ dùng `TestClient`, xem BE-18).
 - Biến môi trường: `OGK_DATABASE_URL`, `OGK_JWT_SECRET`, `OGK_MASTER_AES_KEY`, `OGK_DEFAULT_POLICY_HMAC_SECRET`. Giá trị mặc định chỉ dành cho lab — **BE-09 yêu cầu bỏ khỏi mã**.
 - Đừng commit `*.db`, `*.db-wal`, `*.db-shm`, `__pycache__/`.
 
@@ -87,9 +87,9 @@ Kết quả chạy thử 30/10: test sẵn có 4/4 đạt, nhưng khi chạy **s
 
 | ID | Mức | Vị trí | Mô tả và cách tái hiện | Hướng sửa |
 |---|---|---|---|---|
-| BE-01 | 🔴 | `routers/telemetry.py` (`/heartbeat`, `/events/batch`), `routers/reports.py` (`POST /requests`) | **Không xác thực thiết bị.** Đã xác nhận: không gửi token vẫn nhận 200/201. Chỉ cần biết `device_id` là ghi đè được quota đã dùng (`entertainment_used_sec=999999`), bơm sự kiện giả, tạo yêu cầu xin giờ giả danh trẻ. | `Depends(get_current_device)`; lấy `device_id`/`child_id` từ token. |
-| BE-02 | 🔴 | `routers/telemetry.py` `@router.websocket("/ws/device/{id}")` | **WebSocket không xác thực.** Đã xác nhận: kết nối không token và nhận ngay lệnh `SYNC_POLICY` chứa **toàn bộ chính sách + `hmac_signature`**. Ai biết `device_id` cũng nghe được lệnh khẩn và chiếm kết nối của agent thật. | Bắt buộc token, kiểm tra **trước** `websocket.accept()`; đóng mã 4401 nếu sai. |
-| BE-03 | 🔴 | `routers/telemetry.py` `ingest_events_batch` | Đã xác nhận: (a) `child_id`/`device_id` do client tự khai nên ghi được vào hồ sơ trẻ của phụ huynh khác; (b) `device_id` không tồn tại trả **HTTP 500**; (c) thiết bị **đã thu hồi** vẫn ghi được sự kiện; (d) nhận lô 5000 sự kiện, không giới hạn. | Gắn token (BE-01), kiểm tra `device.child_id == item.child_id`, từ chối thiết bị bị thu hồi, `max_length` cho lô. |
+| BE-01 ✅ 3c60ccf | 🔴 | `routers/telemetry.py` (`/heartbeat`, `/events/batch`), `routers/reports.py` (`POST /requests`) | **Không xác thực thiết bị.** Đã xác nhận: không gửi token vẫn nhận 200/201. Chỉ cần biết `device_id` là ghi đè được quota đã dùng (`entertainment_used_sec=999999`), bơm sự kiện giả, tạo yêu cầu xin giờ giả danh trẻ. | `Depends(get_current_device)`; lấy `device_id`/`child_id` từ token. |
+| BE-02 ✅ dc58840 | 🔴 | `routers/telemetry.py` `@router.websocket("/ws/device/{id}")` | **WebSocket không xác thực.** Đã xác nhận: kết nối không token và nhận ngay lệnh `SYNC_POLICY` chứa **toàn bộ chính sách + `hmac_signature`**. Ai biết `device_id` cũng nghe được lệnh khẩn và chiếm kết nối của agent thật. | Bắt buộc token, kiểm tra **trước** `websocket.accept()`; đóng mã 4401 nếu sai. |
+| BE-03 ✅ cfb567c | 🔴 | `routers/telemetry.py` `ingest_events_batch` | Đã xác nhận: (a) `child_id`/`device_id` do client tự khai nên ghi được vào hồ sơ trẻ của phụ huynh khác; (b) `device_id` không tồn tại trả **HTTP 500**; (c) thiết bị **đã thu hồi** vẫn ghi được sự kiện; (d) nhận lô 5000 sự kiện, không giới hạn. | Gắn token (BE-01), kiểm tra `device.child_id == item.child_id`, từ chối thiết bị bị thu hồi, `max_length` cho lô. |
 | BE-04 | 🟠 | `routers/telemetry.py:181` | Đã xác nhận: `ADD_TIME` với `minutes="abc"` trả **500**; `minutes` âm hoặc rất lớn vẫn được chấp nhận. | Pydantic: `int`, khoảng `1..240`, trong `UrgentCommandRequest`. |
 | BE-05 | 🟠 | `routers/reports.py` `review_unlock_request` | Đã xác nhận: duyệt **lại cùng một yêu cầu** lần 2 vẫn trả 200 và **cộng giờ lần nữa**. | Chỉ duyệt khi `status == "PENDING"`, ngược lại trả 409. |
 | BE-06 | 🟠 | `routers/auth.py:164` | Cookie `Secure=True` nhưng server chạy **HTTP**. Đã xác nhận: đăng nhập bằng cookie qua `http://` trả 401. Vì vậy frontend phải lưu JWT vào `localStorage` (`frontend/src/services/api.js`). | Chạy HTTPS (BE-10) rồi dùng cookie là chính; hoặc bật `Secure` theo biến môi trường khi dev. |
@@ -108,7 +108,7 @@ Kết quả chạy thử 30/10: test sẵn có 4/4 đạt, nhưng khi chạy **s
 
 **Phần đã hoạt động tốt (đã xác nhận khi chạy):** Argon2id và khóa 15 phút sau 5 lần sai; logout hủy phiên; chặn IDOR giữa hai phụ huynh (403); từ chối trường lạ và kiểu sự kiện lạ trong lô sự kiện (422); từ chối `curfew_start="abc"`, hạn mức âm hoặc quá lớn (422); xoay vòng refresh token; idempotency key; WAL và foreign keys bật.
 
-**Đã sửa:** chưa có mục nào. *Khi sửa xong, ghi `✅ <commit>` vào cột ID tương ứng.*
+**Đã sửa:** BE-01, BE-02, BE-03 (31/10) — kèm test hồi quy `test_be01_*`, `test_be02_*`, `test_be03_*` trong `test_backend.py`. *Khi sửa xong, ghi `✅ <commit>` vào cột ID tương ứng.*
 
 ---
 
