@@ -131,8 +131,8 @@ def serve_demo_frontend():
 
 @app.get("/", tags=["Health & System Info"])
 @app.get("/api/v1/health", tags=["Health & System Info"])
-def health_check(db: Session = Depends(get_db)):
-    """Kiểm tra trạng thái hoạt động của OGK-Server và chế độ SQLite WAL + Foreign Keys."""
+def health_check(request: Request, db: Session = Depends(get_db)):
+    """Kiểm tra trạng thái hoạt động của OGK-Server, chế độ SQLite WAL + Foreign Keys và kênh TLS (BE-10)."""
     journal_mode = db.execute(text("PRAGMA journal_mode;")).scalar()
     foreign_keys = db.execute(text("PRAGMA foreign_keys;")).scalar()
     return {
@@ -142,10 +142,28 @@ def health_check(db: Session = Depends(get_db)):
         "sqlite_journal_mode": str(journal_mode).lower(),
         "sqlite_foreign_keys": int(foreign_keys or 0),
         "retention_days": RETENTION_DAYS,
+        "tls": request.url.scheme == "https",
     }
+
+
+TLS_CERT_FILE = os.getenv("OGK_TLS_CERTFILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "certs", "cert.pem"))
+TLS_KEY_FILE = os.getenv("OGK_TLS_KEYFILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "certs", "key.pem"))
 
 
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    # BE-10 (F5: TLS 1.2+): có chứng chỉ (python gen_cert.py) thì chạy HTTPS cổng 8443, ngược lại HTTP cổng 8000.
+    # ssl của Python 3.10+ mặc định chặn TLS < 1.2 cho PROTOCOL_TLS_SERVER mà uvicorn sử dụng.
+    if os.path.exists(TLS_CERT_FILE) and os.path.exists(TLS_KEY_FILE):
+        uvicorn.run(
+            "main:app",
+            host="0.0.0.0",
+            port=8443,
+            reload=True,
+            ssl_certfile=TLS_CERT_FILE,
+            ssl_keyfile=TLS_KEY_FILE,
+        )
+    else:
+        print("[OGK-Server] Chưa có chứng chỉ TLS -> chạy HTTP (chỉ dùng khi phát triển). Tạo bằng: python gen_cert.py")
+        uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

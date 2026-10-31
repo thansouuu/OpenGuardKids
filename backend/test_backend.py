@@ -1081,6 +1081,86 @@ def test_be08_rate_limits_and_strong_pairing_codes():
         assert health == [200, 200, 200, 429]
 
 
+def test_be10_server_runs_over_tls12_with_pinnable_cert():
+    """
+    HỒI QUY BE-10: server chỉ chạy HTTP (F5 yêu cầu TLS 1.2+), agent không ghim chứng chỉ được.
+    Kiểm tra trên server uvicorn THẬT (không phải TestClient): HTTPS hoạt động, fingerprint khớp với
+    `gen_cert.py` (định dạng agent ghim), và client chỉ hỗ trợ TLS 1.1 bị từ chối.
+    """
+    import hashlib
+    import json
+    import socket
+    import ssl
+    import subprocess
+    import tempfile
+    import urllib.request
+    from pathlib import Path
+
+    import gen_cert
+
+    backend_dir = Path(__file__).resolve().parent
+    with tempfile.TemporaryDirectory() as tmp:
+        fingerprint = gen_cert.generate_self_signed_cert(Path(tmp), ["localhost", "127.0.0.1"])
+        cert_file, key_file = Path(tmp) / "cert.pem", Path(tmp) / "key.pem"
+
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+
+        env = {**os.environ, "OGK_DATABASE_URL": f"sqlite:///{Path(tmp) / 'tls.db'}"}
+        server = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "main:app", "--app-dir", str(backend_dir),
+             "--host", "127.0.0.1", "--port", str(port),
+             "--ssl-certfile", str(cert_file), "--ssl-keyfile", str(key_file)],
+            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        try:
+            trusted = ssl.create_default_context(cafile=str(cert_file))
+            url = f"https://127.0.0.1:{port}/api/v1/health"
+            health = None
+            for _ in range(100):
+                try:
+                    with urllib.request.urlopen(url, context=trusted, timeout=2) as res:
+                        health = json.loads(res.read())
+                    break
+                except (urllib.error.URLError, ConnectionError, OSError):
+                    time.sleep(0.1)
+            assert health is not None, "Server HTTPS không khởi động được"
+            assert health["tls"] is True
+
+            # Chứng chỉ server trình ra khớp fingerprint mà agent sẽ ghim (OGK_PINNED_CERT_SHA256)
+            with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
+                with trusted.wrap_socket(raw, server_hostname="127.0.0.1") as tls:
+                    assert tls.version() in ("TLSv1.2", "TLSv1.3")
+                    presented = hashlib.sha256(tls.getpeercert(binary_form=True)).hexdigest()
+            assert presented == fingerprint
+
+            # Client chỉ hỗ trợ tối đa TLS 1.1 phải bị từ chối bắt tay
+            legacy = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            legacy.check_hostname = False
+            legacy.verify_mode = ssl.CERT_NONE
+            import warnings
+
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", DeprecationWarning)  # cố ý dùng TLS cũ để kiểm tra bị từ chối
+                    legacy.minimum_version = ssl.TLSVersion.TLSv1
+                    legacy.maximum_version = ssl.TLSVersion.TLSv1_1
+            except ValueError:
+                legacy = None  # OpenSSL của máy đã bỏ hẳn TLS < 1.2 phía client
+            if legacy is not None:
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
+                        with legacy.wrap_socket(raw, server_hostname="127.0.0.1"):
+                            pass
+                    assert False, "TLS 1.1 phải bị từ chối"
+                except (ssl.SSLError, ConnectionError, OSError):
+                    pass
+        finally:
+            server.terminate()
+            server.wait(timeout=10)
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -1115,5 +1195,7 @@ if __name__ == "__main__":
     print("[PASS] BE-14: device_id 96 bit, tự sinh lại khi trùng")
     test_be08_rate_limits_and_strong_pairing_codes()
     print("[PASS] BE-08: Giới hạn tần suất theo IP (pair, login, toàn API) và mã ghép đôi 8 ký tự ngẫu nhiên")
+    test_be10_server_runs_over_tls12_with_pinnable_cert()
+    print("[PASS] BE-10: Server chạy HTTPS TLS 1.2+, fingerprint ghim được, từ chối TLS 1.1")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
