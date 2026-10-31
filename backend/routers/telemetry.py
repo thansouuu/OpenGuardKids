@@ -27,7 +27,7 @@ from schemas import (
     HeartbeatResponse,
     UrgentCommandRequest,
 )
-from security import get_current_parent, verify_child_ownership
+from security import ensure_device_matches, get_current_device, get_current_parent, verify_child_ownership
 from ws_manager import ws_manager
 
 router = APIRouter(tags=["Telemetry, Heartbeat 60s & Urgent WebSocket (2.3, F3, F4)"])
@@ -38,25 +38,19 @@ def _utcnow() -> datetime.datetime:
 
 
 @router.post("/api/v1/heartbeat", response_model=HeartbeatResponse)
-def device_heartbeat(payload: HeartbeatRequest, db: Session = Depends(get_db)):
+def device_heartbeat(
+    payload: HeartbeatRequest,
+    db: Session = Depends(get_db),
+    device: Device = Depends(get_current_device),
+):
     """
-    OGK-Agent gọi định kỳ mỗi 60 giây (Mục 2.3):
+    OGK-Agent gọi định kỳ mỗi 60 giây (Mục 2.3), bắt buộc kèm `Authorization: Bearer <access_token>`:
     - Cập nhật trạng thái `is_online = True`, `last_heartbeat_at`, `policy_version_ack`,
       và số giây đã dùng Học tập / Giải trí trong ngày.
     - Đối chiếu `policy_version` của Agent với phiên bản mới nhất trên Server để báo `sync_policy_required`.
     - Trả kèm danh sách `pending_commands` nếu có lệnh khẩn được gửi khi WebSocket tạm ngắt.
     """
-    device = db.query(Device).filter(Device.id == payload.device_id).first()
-    if not device:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Không tìm thấy thiết bị '{payload.device_id}'.",
-        )
-    if device.is_revoked:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Thiết bị đã bị thu hồi quyền truy cập.",
-        )
+    ensure_device_matches(device, device_id=payload.device_id)
 
     device.is_online = True
     device.last_heartbeat_at = _utcnow()
@@ -81,9 +75,11 @@ def device_heartbeat(payload: HeartbeatRequest, db: Session = Depends(get_db)):
 def ingest_events_batch(
     events_batch: List[EventF3Item],
     db: Session = Depends(get_db),
+    device: Device = Depends(get_current_device),
 ):
     """
-    Nhận lô sự kiện chuẩn 7 trường mục F3 từ OGK-Agent (hỗ trợ đồng bộ lại sau khi mất mạng - Mục 2.3 & F3):
+    Nhận lô sự kiện chuẩn 7 trường mục F3 từ OGK-Agent (hỗ trợ đồng bộ lại sau khi mất mạng - Mục 2.3 & F3),
+    bắt buộc kèm `Authorization: Bearer <access_token>` của thiết bị:
     - Mỗi sự kiện đã được `EventF3Item` kiểm tra nghiêm ngặt: chỉ gồm 7 trường chuẩn F3 + `idempotency_key`,
       cấm mọi trường ngoài luồng (`window_title`, `full_url`, ...), và tự động gọt `subject` về tên miền cấp 2.
     - Chống ghi trùng tuyệt đối bằng `idempotency_key` (bỏ qua nếu khóa đã tồn tại trong CSDL hoặc trùng trong lô).

@@ -247,15 +247,16 @@ def get_current_parent(
     return user
 
 
-def get_current_device(
-    db: Session = Depends(get_db),
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
-) -> Device:
-    """Xác thực OGK-Agent thông qua Access Token (15 phút) và kiểm tra chưa bị thu hồi (is_revoked == False)."""
-    if not credentials or not credentials.credentials:
+def authenticate_device_token(db: Session, token: Optional[str]) -> Device:
+    """
+    Kiểm tra Access Token (15 phút) của OGK-Agent và trả về thiết bị chưa bị thu hồi (BE-01, BE-02).
+    Dùng chung cho HTTP (`get_current_device`) và WebSocket (`?token=`), vì WebSocket không đi qua `HTTPBearer`.
+    `device_id` / `child_id` luôn lấy từ token này, không tin giá trị client tự khai trong body.
+    """
+    if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Thiếu Access Token của thiết bị.")
     try:
-        payload = jwt.decode(credentials.credentials, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
+        payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Access Token của thiết bị đã hết hạn (15 phút).")
     except jwt.PyJWTError:
@@ -269,6 +270,32 @@ def get_current_device(
     if not device or device.is_revoked:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Thiết bị không tồn tại hoặc đã bị thu hồi quyền truy cập.")
     return device
+
+
+def get_current_device(
+    db: Session = Depends(get_db),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+) -> Device:
+    """Xác thực OGK-Agent qua header `Authorization: Bearer <access_token>` và kiểm tra chưa bị thu hồi."""
+    token = credentials.credentials if credentials else None
+    return authenticate_device_token(db, token)
+
+
+def ensure_device_matches(device: Device, device_id: Optional[str] = None, child_id: Optional[int] = None) -> None:
+    """
+    Đối chiếu `device_id` / `child_id` client gửi trong body với thiết bị lấy từ token (BE-01, BE-03).
+    Giữ nguyên hình dạng JSON của API nhưng không lặng lẽ sửa: lệch là lỗi agent hoặc giả mạo -> 403.
+    """
+    if device_id is not None and str(device_id) != device.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="device_id trong yêu cầu không khớp với Access Token của thiết bị.",
+        )
+    if child_id is not None and int(child_id) != device.child_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="child_id trong yêu cầu không khớp với hồ sơ trẻ của thiết bị.",
+        )
 
 
 def verify_child_ownership(db: Session, child_id: int, current_user: User) -> Child:

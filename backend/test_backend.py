@@ -256,6 +256,8 @@ def test_step4_and_step5_full_workflow_policy_telemetry_websocket_reports():
         ).json()
         device_id = paired["device_id"]
         hmac_secret = paired["hmac_secret"]
+        # Access Token của thiết bị: bắt buộc cho heartbeat, lô sự kiện, yêu cầu của trẻ (BE-01)
+        headers_device = {"Authorization": f"Bearer {paired['access_token']}"}
 
         # 3. Mở kết nối WebSocket của Agent và kiểm tra lệnh khẩn cấp < 5s (F4)
         with client.websocket_connect(f"/ws/device/{device_id}") as ws:
@@ -303,6 +305,7 @@ def test_step4_and_step5_full_workflow_policy_telemetry_websocket_reports():
                 "entertainment_used_sec": 1800,
                 "study_used_sec": 3600,
             },
+            headers=headers_device,
         )
         assert hb_res.status_code == 200
         assert hb_res.json()["latest_policy_version"] == 2
@@ -353,7 +356,7 @@ def test_step4_and_step5_full_workflow_policy_telemetry_websocket_reports():
                 "policy_id": "pol_child1_v2",
             },
         ]
-        batch_res = client.post("/api/v1/events/batch", json=batch_payload)
+        batch_res = client.post("/api/v1/events/batch", json=batch_payload, headers=headers_device)
         assert batch_res.status_code == 201
         batch_data = batch_res.json()
         assert batch_data["inserted_count"] == 3
@@ -363,7 +366,7 @@ def test_step4_and_step5_full_workflow_policy_telemetry_websocket_reports():
         assert batch_data["events"][2]["subject"] == "example.com"
 
         # Gửi lại đúng lô đó lần 2 (mô phỏng Agent retry sau khi mất mạng) -> inserted_count == 0
-        retry_res = client.post("/api/v1/events/batch", json=batch_payload)
+        retry_res = client.post("/api/v1/events/batch", json=batch_payload, headers=headers_device)
         assert retry_res.status_code == 201
         assert retry_res.json()["inserted_count"] == 0
         assert retry_res.json()["skipped_duplicates_count"] == 4
@@ -384,6 +387,7 @@ def test_step4_and_step5_full_workflow_policy_telemetry_websocket_reports():
                     "window_title": "Bí mật riêng tư của trẻ",
                 }
             ],
+            headers=headers_device,
         )
         assert forbidden_field_res.status_code == 422
 
@@ -397,6 +401,7 @@ def test_step4_and_step5_full_workflow_policy_telemetry_websocket_reports():
                 "subject": "15",
                 "reason": "Con xin thêm 15 phút để nộp bài tập Mạng Máy Tính ạ",
             },
+            headers=headers_device,
         )
         assert req_create.status_code == 201
         req_id = req_create.json()["id"]
@@ -466,6 +471,94 @@ def test_step4_and_step5_full_workflow_policy_telemetry_websocket_reports():
         assert wipe_res.json()["deleted_requests_count"] == 1
 
 
+def _register_and_pair_device(client: TestClient, email: str) -> dict:
+    """Tạo 1 Phụ huynh + ghép đôi 1 thiết bị, trả về token & id để dùng trong các test hồi quy bảo mật."""
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": "MatKhauAnToan@2026", "full_name": "Phụ huynh Test"},
+    ).json()
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": "MatKhauAnToan@2026"},
+    ).json()
+    headers_parent = {
+        "Authorization": f"Bearer {login['access_token']}",
+        "X-CSRF-Token": login["csrf_token"],
+    }
+    code = client.post(
+        "/api/v1/enroll/generate-code",
+        json={"child_id": reg["default_child_id"], "consent_confirmed": True},
+        headers=headers_parent,
+    ).json()["code"]
+    paired = client.post(
+        "/api/v1/enroll/pair",
+        json={"code": code, "device_name": "PC-TEST", "device_fingerprint": f"fp-{email}"},
+    ).json()
+    return {
+        "child_id": reg["default_child_id"],
+        "device_id": paired["device_id"],
+        "headers_parent": headers_parent,
+        "headers_device": {"Authorization": f"Bearer {paired['access_token']}"},
+        "access_token": paired["access_token"],
+    }
+
+
+def test_be01_device_endpoints_require_device_token():
+    """
+    HỒI QUY BE-01: `/heartbeat`, `/events/batch`, `POST /requests` bắt buộc Access Token của thiết bị.
+    Trước khi sửa, chỉ cần biết `device_id` là ghi đè được quota, bơm sự kiện giả, giả danh trẻ xin giờ.
+    """
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "be01.a@example.com")
+        b = _register_and_pair_device(client, "be01.b@example.com")
+        now_ts = int(time.time())
+
+        heartbeat = {"device_id": a["device_id"], "policy_version": 1, "entertainment_used_sec": 0}
+        event = {
+            "idempotency_key": "be01-evt-001",
+            "ts": now_ts,
+            "device_id": a["device_id"],
+            "child_id": a["child_id"],
+            "type": "app_stop",
+            "subject": "code.exe",
+            "duration_sec": 60,
+            "policy_id": "pol_test",
+        }
+        unlock_req = {
+            "device_id": a["device_id"],
+            "child_id": a["child_id"],
+            "request_type": "TIME_EXTENSION",
+            "subject": "15",
+            "reason": "Yêu cầu giả danh trẻ",
+        }
+
+        # 1. Không có token -> 401 (trước đây là 200/201)
+        assert client.post("/api/v1/heartbeat", json=heartbeat).status_code == 401
+        assert client.post("/api/v1/events/batch", json=[event]).status_code == 401
+        assert client.post("/api/v1/requests", json=unlock_req).status_code == 401
+
+        # 2. Token rác hoặc token Phụ huynh không dùng thay token thiết bị được
+        bad = {"Authorization": "Bearer not-a-real-token"}
+        assert client.post("/api/v1/heartbeat", json=heartbeat, headers=bad).status_code == 401
+        parent_as_device = {"Authorization": a["headers_parent"]["Authorization"]}
+        assert client.post("/api/v1/heartbeat", json=heartbeat, headers=parent_as_device).status_code == 403
+
+        # 3. Thiết bị B không được gửi heartbeat / yêu cầu thay cho thiết bị A
+        assert client.post("/api/v1/heartbeat", json=heartbeat, headers=b["headers_device"]).status_code == 403
+        assert client.post("/api/v1/requests", json=unlock_req, headers=b["headers_device"]).status_code == 403
+
+        # 4. Đúng token của A -> thành công như cũ
+        assert client.post("/api/v1/heartbeat", json=heartbeat, headers=a["headers_device"]).status_code == 200
+        assert client.post("/api/v1/requests", json=unlock_req, headers=a["headers_device"]).status_code == 201
+
+        # 5. Thiết bị đã bị Phụ huynh thu hồi -> 403 dù token còn hạn
+        revoke = client.post(f"/api/v1/enroll/revoke/{a['device_id']}", headers=a["headers_parent"])
+        assert revoke.status_code == 200
+        assert client.post("/api/v1/heartbeat", json=heartbeat, headers=a["headers_device"]).status_code == 403
+        assert client.post("/api/v1/requests", json=unlock_req, headers=a["headers_device"]).status_code == 403
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -478,5 +571,7 @@ if __name__ == "__main__":
     print("[PASS] Bước 3: Xác thực Phụ huynh, Khóa 15p sau 5 lần sai, Chống IDOR, Ghép đôi 8 ký tự (2.3, F5)")
     test_step4_and_step5_full_workflow_policy_telemetry_websocket_reports()
     print("[PASS] Bước 4 & 5: Chính sách HMAC, WebSocket <5s, Lô sự kiện 7 trường chống trùng, NT3, NT5, Xóa 90 ngày (F3)")
+    test_be01_device_endpoints_require_device_token()
+    print("[PASS] BE-01: heartbeat / lô sự kiện / yêu cầu của trẻ bắt buộc Access Token thiết bị")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")

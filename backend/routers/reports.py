@@ -36,6 +36,8 @@ from schemas import (
 )
 from security import (
     compute_policy_hmac,
+    ensure_device_matches,
+    get_current_device,
     get_current_parent,
     verify_child_ownership,
     verify_child_view_or_parent_access,
@@ -53,25 +55,22 @@ def _utcnow() -> datetime.datetime:
 def create_unlock_request(
     payload: UnlockRequestCreate,
     db: Session = Depends(get_db),
+    device: Device = Depends(get_current_device),
 ):
     """
     Trẻ gửi yêu cầu xin thêm giờ (`TIME_EXTENSION`) hoặc báo trang học tập bị chặn nhầm (`UNBLOCK_DOMAIN`)
-    từ giao diện OGK-Agent (Nguyên tắc NT3 - Quyền lên tiếng của trẻ):
+    từ giao diện OGK-Agent (Nguyên tắc NT3 - Quyền lên tiếng của trẻ), bắt buộc kèm Access Token thiết bị
+    để không ai giả danh trẻ tạo yêu cầu:
     - Lưu vào bảng `unlock_requests` với trạng thái `PENDING`.
     - Đồng thời ghi 1 bản ghi sự kiện chuẩn F3 (`type="unlock_request"`) vào bảng `events`.
     """
-    device = db.query(Device).filter(Device.id == payload.device_id).first()
-    if not device or device.child_id != payload.child_id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Thiết bị hoặc hồ sơ trẻ không khớp.",
-        )
+    ensure_device_matches(device, device_id=payload.device_id, child_id=payload.child_id)
 
     policy = ensure_default_policy_for_child(db, device.child)
 
     req_row = UnlockRequest(
-        device_id=payload.device_id,
-        child_id=payload.child_id,
+        device_id=device.id,
+        child_id=device.child_id,
         request_type=payload.request_type,
         subject=payload.subject,
         reason=payload.reason.strip(),
@@ -83,8 +82,8 @@ def create_unlock_request(
     f3_event = Event(
         idempotency_key=f"req_{secrets.token_hex(8)}",
         ts=int(time.time()),
-        device_id=payload.device_id,
-        child_id=payload.child_id,
+        device_id=device.id,
+        child_id=device.child_id,
         type="unlock_request",
         subject=payload.subject,
         duration_sec=0,

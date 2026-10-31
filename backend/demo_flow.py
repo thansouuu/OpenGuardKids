@@ -78,6 +78,8 @@ def run_demo() -> None:
             },
         ).json()
         device_id = pair_res["device_id"]
+        # Mọi lời gọi của máy con phải kèm Access Token nhận được khi ghép đôi (BE-01)
+        headers_device = {"Authorization": f"Bearer {pair_res['access_token']}"}
         print(
             f"✔ Máy con ghép đôi thành công! device_id={device_id}, "
             f"nhận khóa HMAC={pair_res['hmac_secret'][:16]}... và Policy v{pair_res['policy']['version']}"
@@ -147,6 +149,7 @@ def run_demo() -> None:
                     "policy_id": upd_policy["policy_id"],
                 },
             ],
+            headers=headers_device,
         ).json()
         print("✔ Kết quả lưu sự kiện đã chuẩn hóa 7 trường F3:")
         print(json.dumps(batch_res, ensure_ascii=False, indent=2))
@@ -162,6 +165,7 @@ def run_demo() -> None:
                 "subject": "15",
                 "reason": "Mẹ ơi cho con xin thêm 15 phút để nộp bài tập nhóm môn Mạng Máy Tính ạ!",
             },
+            headers=headers_device,
         ).json()
         print(f"🙋 Trẻ gửi yêu cầu #{req_created['id']}: \"{req_created['reason']}\"")
 
