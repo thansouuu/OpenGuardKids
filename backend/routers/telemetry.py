@@ -27,7 +27,13 @@ from schemas import (
     HeartbeatResponse,
     UrgentCommandRequest,
 )
-from security import ensure_device_matches, get_current_device, get_current_parent, verify_child_ownership
+from security import (
+    authenticate_device_token,
+    ensure_device_matches,
+    get_current_device,
+    get_current_parent,
+    verify_child_ownership,
+)
 from ws_manager import ws_manager
 
 router = APIRouter(tags=["Telemetry, Heartbeat 60s & Urgent WebSocket (2.3, F3, F4)"])
@@ -223,22 +229,32 @@ async def send_urgent_command(
 @router.websocket("/ws/device/{device_id}")
 async def websocket_device_endpoint(websocket: WebSocket, device_id: str):
     """
-    Kênh WebSocket thời gian thực dành cho OGK-Agent (`/ws/device/{device_id}`).
+    Kênh WebSocket thời gian thực dành cho OGK-Agent (`/ws/device/{device_id}?token=<access_token>`).
     Đảm bảo mọi lệnh khẩn cấp (LOCK_NOW, UNLOCK, ADD_TIME, SYNC_POLICY, WIPE_LOCAL_CACHE)
     được đẩy tới máy con trong vòng chưa đầy 5 giây (Mục F4).
-    """
-    await ws_manager.connect(device_id, websocket)
 
-    # Đánh dấu thiết bị online khi mở kết nối WebSocket
+    BE-02: token được kiểm tra TRƯỚC `accept()`. Thiếu/sai token, thiết bị bị thu hồi, hoặc token của
+    thiết bị khác -> từ chối bắt tay (client nhận HTTP 403), nên kẻ lạ không nghe được `SYNC_POLICY`
+    và không chiếm được kết nối của agent thật. Token chỉ kiểm tra lúc kết nối; agent kết nối lại phải dùng
+    Access Token mới (hạn 15 phút).
+    """
     db = SessionLocal()
     try:
-        dev = db.query(Device).filter(Device.id == device_id).first()
-        if dev:
-            dev.is_online = True
-            dev.last_heartbeat_at = _utcnow()
-            db.commit()
+        try:
+            dev = authenticate_device_token(db, websocket.query_params.get("token"))
+            ensure_device_matches(dev, device_id=device_id)
+        except HTTPException:
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+
+        # Đánh dấu thiết bị online khi mở kết nối WebSocket
+        dev.is_online = True
+        dev.last_heartbeat_at = _utcnow()
+        db.commit()
     finally:
         db.close()
+
+    await ws_manager.connect(device_id, websocket)
 
     try:
         while True:

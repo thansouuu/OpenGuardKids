@@ -260,7 +260,7 @@ def test_step4_and_step5_full_workflow_policy_telemetry_websocket_reports():
         headers_device = {"Authorization": f"Bearer {paired['access_token']}"}
 
         # 3. Mở kết nối WebSocket của Agent và kiểm tra lệnh khẩn cấp < 5s (F4)
-        with client.websocket_connect(f"/ws/device/{device_id}") as ws:
+        with client.websocket_connect(f"/ws/device/{device_id}?token={paired['access_token']}") as ws:
             urgent_res = client.post(
                 f"/api/v1/commands/{child_id}/urgent",
                 json={"type": "LOCK_NOW", "payload": {"reason": "Đến giờ đi ngủ"}},
@@ -559,6 +559,49 @@ def test_be01_device_endpoints_require_device_token():
         assert client.post("/api/v1/requests", json=unlock_req, headers=a["headers_device"]).status_code == 403
 
 
+def test_be02_websocket_requires_device_token():
+    """
+    HỒI QUY BE-02: WebSocket `/ws/device/{id}` bắt buộc `?token=<access_token>` của đúng thiết bị đó.
+    Trước khi sửa, ai biết `device_id` cũng nghe được `SYNC_POLICY` (kèm hmac_signature) và chiếm
+    kết nối của agent thật khiến lệnh "Khóa máy ngay" không tới máy con.
+    """
+    from starlette.websockets import WebSocketDisconnect
+
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "be02.a@example.com")
+        b = _register_and_pair_device(client, "be02.b@example.com")
+        ws_url = f"/ws/device/{a['device_id']}"
+
+        def assert_rejected(url: str) -> None:
+            # Bị từ chối trước accept() thì websocket_connect() ném WebSocketDisconnect ngay khi bắt tay
+            try:
+                with client.websocket_connect(url):
+                    pass
+            except WebSocketDisconnect:
+                return
+            assert False, f"WebSocket phải bị từ chối: {url}"
+
+        # 1. Không token, token rác, token của thiết bị khác -> bị từ chối trước khi accept()
+        assert_rejected(ws_url)
+        assert_rejected(f"{ws_url}?token=not-a-real-token")
+        assert_rejected(f"{ws_url}?token={b['access_token']}")
+
+        # 2. Đúng token -> nhận lệnh khẩn như cũ
+        with client.websocket_connect(f"{ws_url}?token={a['access_token']}") as ws:
+            res = client.post(
+                f"/api/v1/commands/{a['child_id']}/urgent",
+                json={"type": "LOCK_NOW", "payload": {"reason": "Đến giờ ngủ"}},
+                headers=a["headers_parent"],
+            )
+            assert res.status_code == 200
+            assert ws.receive_json()["type"] == "LOCK_NOW"
+
+        # 3. Thiết bị đã bị thu hồi -> không kết nối lại được dù token còn hạn
+        client.post(f"/api/v1/enroll/revoke/{a['device_id']}", headers=a["headers_parent"])
+        assert_rejected(f"{ws_url}?token={a['access_token']}")
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -573,5 +616,7 @@ if __name__ == "__main__":
     print("[PASS] Bước 4 & 5: Chính sách HMAC, WebSocket <5s, Lô sự kiện 7 trường chống trùng, NT3, NT5, Xóa 90 ngày (F3)")
     test_be01_device_endpoints_require_device_token()
     print("[PASS] BE-01: heartbeat / lô sự kiện / yêu cầu của trẻ bắt buộc Access Token thiết bị")
+    test_be02_websocket_requires_device_token()
+    print("[PASS] BE-02: WebSocket /ws/device/{id} bắt buộc ?token= của đúng thiết bị")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
