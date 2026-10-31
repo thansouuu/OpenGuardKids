@@ -1192,6 +1192,52 @@ def test_be06_session_cookie_secure_matches_transport():
         os.environ.pop("OGK_COOKIE_SECURE", None)
 
 
+def test_be13_totp_is_enforced():
+    """
+    HỒI QUY BE-13: TOTP từng không có tác dụng: `totp_code` không được kiểm tra và khóa sinh bằng `token_hex`
+    nên app Authenticator không dùng được.
+    """
+    import base64
+
+    from security import totp_now
+
+    reset_test_db()
+    with TestClient(app) as client:
+        creds = {"email": "be13@example.com", "password": "MatKhauAnToan@2026"}
+        reg = client.post(
+            "/api/v1/auth/register", json={**creds, "full_name": "Phụ huynh BE13", "enable_totp": True}
+        ).json()
+        secret = reg["totp_secret"]
+        base64.b32decode(secret + "=" * (-len(secret) % 8))  # Base32 hợp lệ
+        assert reg["totp_uri"].startswith("otpauth://totp/OpenGuardKids%3Abe13%40example.com?secret=")
+
+        login = lambda extra=None: client.post("/api/v1/auth/login", json={**creds, **(extra or {})})
+
+        # Đúng mật khẩu nhưng thiếu / sai mã TOTP -> 401
+        assert login().status_code == 401
+        assert login({"totp_code": "000000" if totp_now(secret) != "000000" else "111111"}).status_code == 401
+
+        # Đúng mã -> 200; dùng lại đúng mã đó lần nữa -> 401 (chống phát lại)
+        code = totp_now(secret)
+        assert login({"totp_code": code}).status_code == 200
+        assert login({"totp_code": code}).status_code == 401
+
+        # Dò mã 6 số cũng bị khóa 15 phút sau 5 lần sai
+        reset_test_db()
+        client.post("/api/v1/auth/register", json={**creds, "full_name": "Phụ huynh BE13", "enable_totp": True})
+        statuses = [login({"totp_code": f"{i:06d}"}).status_code for i in range(5)]
+        assert statuses[-1] == 429
+
+        # Tài khoản không bật TOTP vẫn đăng nhập bình thường
+        client.post(
+            "/api/v1/auth/register",
+            json={"email": "no2fa@example.com", "password": "MatKhauAnToan@2026", "full_name": "Không 2FA"},
+        )
+        assert client.post(
+            "/api/v1/auth/login", json={"email": "no2fa@example.com", "password": "MatKhauAnToan@2026"}
+        ).status_code == 200
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -1230,5 +1276,7 @@ if __name__ == "__main__":
     print("[PASS] BE-10: Server chạy HTTPS TLS 1.2+, fingerprint ghim được, từ chối TLS 1.1")
     test_be06_session_cookie_secure_matches_transport()
     print("[PASS] BE-06: Cookie phiên có Secure khi HTTPS, đăng nhập bằng Cookie hoạt động")
+    test_be13_totp_is_enforced()
+    print("[PASS] BE-13: TOTP 2 lớp bắt buộc, khóa Base32 cho Authenticator, chống phát lại & dò mã")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")

@@ -36,11 +36,15 @@ from security import (
     SESSION_EXPIRE_HOURS,
     bearer_scheme,
     create_session_token,
+    decrypt_secret,
     encrypt_secret,
+    generate_totp_secret,
     get_current_parent,
     hash_password,
     revoke_session_token,
+    totp_provisioning_uri,
     verify_password,
+    verify_totp,
 )
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication & Parent Session (F5)"])
@@ -57,6 +61,13 @@ def _cookie_secure(request: Request) -> bool:
     Nay bật khi kết nối là HTTPS (BE-10), hoặc ép bật bằng OGK_COOKIE_SECURE=1 khi chạy sau proxy giải mã TLS.
     """
     return request.url.scheme == "https" or os.getenv("OGK_COOKIE_SECURE", "").strip() == "1"
+
+
+# BE-13: TOTP 2 lớp. Chỉ trả các thông báo này SAU KHI mật khẩu đã đúng, nên không lộ email (BE-11)
+TOTP_REQUIRED_MESSAGE = "Tài khoản đã bật xác thực 2 lớp: vui lòng nhập mã TOTP 6 số (totp_code)."
+TOTP_INVALID_MESSAGE = "Mã xác thực 2 lớp (TOTP) không đúng hoặc đã được dùng."
+# Time-step TOTP đã dùng gần nhất của mỗi tài khoản -> không dùng lại cùng 1 mã (lưu RAM, xem BE-16)
+_LAST_TOTP_STEP: Dict[int, int] = {}
 
 
 # BE-11: chống dò email khi đăng nhập
@@ -102,7 +113,8 @@ def register_parent(payload: ParentRegisterRequest, db: Session = Depends(get_db
     totp_secret_plain: Optional[str] = None
     totp_secret_enc: Optional[str] = None
     if payload.enable_totp:
-        totp_secret_plain = secrets.token_hex(10).upper()
+        # BE-13: khóa Base32 160 bit (trước đây token_hex nên app Authenticator không đọc được)
+        totp_secret_plain = generate_totp_secret()
         totp_secret_enc = encrypt_secret(totp_secret_plain)
 
     user = User(
@@ -141,6 +153,7 @@ def register_parent(payload: ParentRegisterRequest, db: Session = Depends(get_db
     }
     if totp_secret_plain:
         result["totp_secret"] = totp_secret_plain
+        result["totp_uri"] = totp_provisioning_uri(totp_secret_plain, user.email)
     return result
 
 
@@ -187,6 +200,26 @@ def login_parent(
             raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=LOGIN_LOCKED_MESSAGE)
         db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=LOGIN_FAILED_MESSAGE)
+
+    # BE-13: tài khoản đã bật TOTP phải nhập đúng mã 6 số (trước đây `totp_code` bị bỏ qua hoàn toàn)
+    if user.totp_secret:
+        if not payload.totp_code:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=TOTP_REQUIRED_MESSAGE)
+        try:
+            totp_secret_plain = decrypt_secret(user.totp_secret)
+        except Exception:
+            totp_secret_plain = ""
+        matched_step = verify_totp(totp_secret_plain, payload.totp_code.strip())
+        if matched_step is None or matched_step <= _LAST_TOTP_STEP.get(user.id, -1):
+            # Sai mã (hoặc dùng lại mã vừa dùng) cũng tính 1 lần sai -> chống dò 6 chữ số
+            user.failed_login_attempts += 1
+            if user.failed_login_attempts >= LOGIN_MAX_FAILED_ATTEMPTS:
+                user.locked_until = now + datetime.timedelta(minutes=LOGIN_LOCKOUT_MINUTES)
+                db.commit()
+                raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=LOGIN_LOCKED_MESSAGE)
+            db.commit()
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=TOTP_INVALID_MESSAGE)
+        _LAST_TOTP_STEP[user.id] = matched_step
 
     # Đăng nhập thành công -> Reset bộ đếm sai mật khẩu
     user.failed_login_attempts = 0

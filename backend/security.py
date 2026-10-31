@@ -166,6 +166,61 @@ def revoke_session_token(token: str) -> None:
         pass
 
 
+# ------------------------------------------------------------------------------
+# TOTP 2 LỚP (RFC 6238) CHO PHỤ HUYNH (BE-13, F5) — cài trực tiếp bằng thư viện chuẩn, không cần pyotp
+# ------------------------------------------------------------------------------
+TOTP_DIGITS = 6
+TOTP_PERIOD_SECONDS = 30
+TOTP_ALLOWED_DRIFT_STEPS = 1  # chấp nhận lệch đồng hồ ±30 giây
+TOTP_ISSUER = "OpenGuardKids"
+
+
+def generate_totp_secret() -> str:
+    """Khóa TOTP 160 bit mã hóa Base32 (định dạng Google Authenticator / Microsoft Authenticator đọc được)."""
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
+
+
+def totp_provisioning_uri(secret: str, account_email: str) -> str:
+    """URI `otpauth://` để tạo mã QR cho app Authenticator."""
+    from urllib.parse import quote
+
+    label = quote(f"{TOTP_ISSUER}:{account_email}")
+    return (
+        f"otpauth://totp/{label}?secret={secret}&issuer={quote(TOTP_ISSUER)}"
+        f"&algorithm=SHA1&digits={TOTP_DIGITS}&period={TOTP_PERIOD_SECONDS}"
+    )
+
+
+def _totp_code_at(secret: str, time_step: int) -> str:
+    padded = secret.upper() + "=" * (-len(secret) % 8)
+    key = base64.b32decode(padded)
+    digest = hmac.new(key, time_step.to_bytes(8, "big"), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    value = int.from_bytes(digest[offset:offset + 4], "big") & 0x7FFFFFFF
+    return str(value % (10 ** TOTP_DIGITS)).zfill(TOTP_DIGITS)
+
+
+def totp_now(secret: str, at: Optional[float] = None) -> str:
+    return _totp_code_at(secret, int((time.time() if at is None else at) // TOTP_PERIOD_SECONDS))
+
+
+def verify_totp(secret: str, code: Optional[str], at: Optional[float] = None) -> Optional[int]:
+    """
+    Kiểm tra mã TOTP 6 số trong khoảng lệch cho phép. Trả về time-step khớp (để chống dùng lại mã),
+    hoặc None nếu sai. Khóa hỏng (VD: khóa hex kiểu cũ trước BE-13) được coi là sai.
+    """
+    if not code or not code.isdigit() or len(code) != TOTP_DIGITS:
+        return None
+    current = int((time.time() if at is None else at) // TOTP_PERIOD_SECONDS)
+    try:
+        for step in range(current - TOTP_ALLOWED_DRIFT_STEPS, current + TOTP_ALLOWED_DRIFT_STEPS + 1):
+            if hmac.compare_digest(_totp_code_at(secret, step), code):
+                return step
+    except (ValueError, base64.binascii.Error):
+        return None
+    return None
+
+
 def hash_refresh_token(refresh_token: str) -> str:
     """Băm Refresh Token bằng SHA-256 trước khi lưu vào bảng devices (F5: không lưu plaintext)."""
     return hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
