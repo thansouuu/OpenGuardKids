@@ -1288,6 +1288,33 @@ def test_be15_policy_primary_key_is_stable():
         assert ev.policy_id == f"pol_child{a['child_id']}_v3"
 
 
+def test_be16_in_memory_state_is_bounded():
+    """
+    HỒI QUY BE-16: `pending_commands` không giới hạn (máy con offline lâu -> phình RAM) và phiên hết hạn trong
+    `ACTIVE_SESSIONS` không bao giờ bị xóa.
+    """
+    import asyncio
+
+    import security
+    from ws_manager import MAX_PENDING_COMMANDS_PER_DEVICE, DeviceWebSocketManager
+
+    manager = DeviceWebSocketManager()
+
+    async def queue_many() -> None:
+        for i in range(MAX_PENDING_COMMANDS_PER_DEVICE + 25):
+            await manager.send_urgent_to_device("dev_offline", "ADD_TIME", {"minutes": 1, "n": i})
+
+    asyncio.run(queue_many())
+    queued = manager.pop_pending_commands("dev_offline")
+    assert len(queued) == MAX_PENDING_COMMANDS_PER_DEVICE
+    assert queued[-1]["payload"]["n"] == MAX_PENDING_COMMANDS_PER_DEVICE + 24  # giữ lệnh mới nhất
+
+    # Phiên đã hết hạn bị dọn khi tạo phiên mới
+    security.ACTIVE_SESSIONS["jti-het-han"] = {"user_id": 1, "role": "parent", "csrf": "x", "exp": int(time.time()) - 1}
+    security.create_session_token(1)
+    assert "jti-het-han" not in security.ACTIVE_SESSIONS
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -1330,5 +1357,7 @@ if __name__ == "__main__":
     print("[PASS] BE-13: TOTP 2 lớp bắt buộc, khóa Base32 cho Authenticator, chống phát lại & dò mã")
     test_be15_policy_primary_key_is_stable()
     print("[PASS] BE-15: Khóa chính chính sách cố định, policy_id là nhãn theo phiên bản")
+    test_be16_in_memory_state_is_bounded()
+    print("[PASS] BE-16: Hàng đợi lệnh chờ có giới hạn, phiên hết hạn được dọn khỏi RAM")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")

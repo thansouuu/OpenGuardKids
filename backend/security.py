@@ -126,6 +126,15 @@ def verify_policy_hmac(policy_payload: Dict[str, Any], signature: str, secret_ke
 # ------------------------------------------------------------------------------
 # 5. QUẢN LÝ PHIÊN LÀM VIỆC PHỤ HUYNH (12 GIỜ + CSRF) & TOKEN AGENT (15 PHÚT)
 # ------------------------------------------------------------------------------
+def _purge_expired_sessions(now: int) -> None:
+    """
+    BE-16: ACTIVE_SESSIONS nằm trong RAM; phiên hết hạn trước đây không bao giờ bị xóa nên bộ nhớ tăng mãi.
+    Dọn mỗi lần tạo phiên mới. (Restart server sẽ đăng xuất mọi phụ huynh — chấp nhận được, đã ghi chú.)
+    """
+    for jti in [jti for jti, info in ACTIVE_SESSIONS.items() if info["exp"] <= now]:
+        ACTIVE_SESSIONS.pop(jti, None)
+
+
 def create_session_token(user_id: int, role: str = "parent") -> Tuple[str, str]:
     """
     Tạo Session Token (JWT có hạn 12 giờ) cho Phụ huynh kèm CSRF Token.
@@ -146,6 +155,7 @@ def create_session_token(user_id: int, role: str = "parent") -> Tuple[str, str]:
         "exp": exp,
     }
     token = jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+    _purge_expired_sessions(now)
     ACTIVE_SESSIONS[jti] = {
         "user_id": user_id,
         "role": role,

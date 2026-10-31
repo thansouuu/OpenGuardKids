@@ -11,6 +11,10 @@ import time
 from typing import Any, Dict, List
 from fastapi import WebSocket
 
+# BE-16: hàng đợi lệnh chờ nằm trong RAM (mất khi restart server; agent vẫn tự đồng bộ chính sách qua heartbeat
+# nhờ `sync_policy_required`). Giới hạn mỗi thiết bị để không phình bộ nhớ khi máy con offline lâu.
+MAX_PENDING_COMMANDS_PER_DEVICE = 50
+
 
 class DeviceWebSocketManager:
     """Quản lý ống kết nối WebSocket theo từng `device_id` và hàng đợi lệnh khẩn."""
@@ -26,11 +30,13 @@ class DeviceWebSocketManager:
 
         # Nếu có lệnh khẩn đang chờ trong lúc thiết bị offline, đẩy xuống ngay khi kết nối
         queued = self.pending_commands.pop(device_id, [])
-        for cmd in queued:
+        for index, cmd in enumerate(queued):
             try:
                 await websocket.send_json(cmd)
             except Exception:
-                self.pending_commands.setdefault(device_id, []).append(cmd)
+                # Gửi lỗi giữa chừng: đưa lại lệnh này và các lệnh chưa gửi vào hàng đợi (trước đây mất các lệnh sau)
+                for unsent in queued[index:]:
+                    self._queue_pending(device_id, unsent)
                 break
 
     def disconnect(self, device_id: str) -> None:
@@ -83,13 +89,20 @@ class DeviceWebSocketManager:
                 self.disconnect(device_id)
 
         if not delivered_via_ws:
-            self.pending_commands.setdefault(device_id, []).append(command_envelope)
+            self._queue_pending(device_id, command_envelope)
 
         return {
             **command_envelope,
             "device_id": device_id,
             "delivered_via_ws": delivered_via_ws,
         }
+
+    def _queue_pending(self, device_id: str, command: Dict[str, Any]) -> None:
+        """Thêm lệnh vào hàng đợi; vượt giới hạn thì bỏ lệnh CŨ nhất (lệnh mới phản ánh trạng thái mới nhất)."""
+        queue = self.pending_commands.setdefault(device_id, [])
+        queue.append(command)
+        if len(queue) > MAX_PENDING_COMMANDS_PER_DEVICE:
+            del queue[: len(queue) - MAX_PENDING_COMMANDS_PER_DEVICE]
 
     def pop_pending_commands(self, device_id: str) -> List[Dict[str, Any]]:
         """Lấy và xóa các lệnh đang chờ của `device_id` khi Agent gọi Heartbeat 60s."""
