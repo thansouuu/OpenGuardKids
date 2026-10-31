@@ -29,6 +29,88 @@ VALID_F3_EVENT_TYPES = {
     "override_granted",
 }
 
+# Danh sách miễn chặn vĩnh viễn theo nguyên tắc NT6 (dùng cho chính sách gửi xuống Agent và kiểm tra BE-12)
+PERMANENT_WHITELIST_NT6 = [
+    "111.vn",
+    "tongdai111.vn",
+    "treem.gov.vn",
+    "chinhphu.vn",
+    "bocongan.gov.vn",
+    "moh.gov.vn",
+    "dichvucong.gov.vn",
+    "*.edu.vn",
+    "*.moet.gov.vn",
+    "*.hcmus.edu.vn",
+    "*.vnuhcm.edu.vn",
+    "*.vnu.edu.vn",
+    "k12online.vn",
+    "shub.edu.vn",
+    "olm.vn",
+]
+
+# BE-12: giới hạn danh sách tên miền tùy chỉnh của Phụ huynh
+MAX_CUSTOM_DOMAINS = 500
+_DOMAIN_LABEL_RE = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
+
+
+def normalize_policy_domain(value: Any, allow_wildcard: bool = True) -> str:
+    """
+    BE-12: kiểm tra 1 tên miền trong custom_blacklist / custom_whitelist / yêu cầu UNBLOCK_DOMAIN.
+    Agent khớp mẫu bằng `fnmatch` (agent/dns_proxy/rules.py), nên `*` trong whitelist sẽ mở TOÀN BỘ web.
+    Chỉ chấp nhận:
+      - tên miền hợp lệ (nhãn a-z 0-9 '-', tối đa 253 ký tự), có ít nhất 2 nhãn: `example.com`, không phải `com`;
+      - nếu `allow_wildcard`: thêm tiền tố `*.` duy nhất ở đầu và vẫn còn >= 2 nhãn: `*.edu.vn`, không phải `*.com`.
+    Mọi ký tự đại diện khác (`*`, `?`, `[`...) ở bất kỳ vị trí nào đều bị từ chối.
+    """
+    if not isinstance(value, str):
+        raise ValueError("Tên miền phải là chuỗi.")
+    domain = value.strip().lower().rstrip(".")
+    if not domain or len(domain) > 253:
+        raise ValueError("Tên miền trống hoặc dài quá 253 ký tự.")
+
+    base = domain[2:] if allow_wildcard and domain.startswith("*.") else domain
+    labels = base.split(".")
+    if len(labels) < 2 or not all(_DOMAIN_LABEL_RE.match(label) for label in labels):
+        raise ValueError(
+            f"Tên miền '{value}' không hợp lệ: cần dạng 'example.com'"
+            + (" hoặc '*.example.com'" if allow_wildcard else "")
+            + ", không dùng ký tự đại diện khác."
+        )
+    return domain
+
+
+def _domain_scope(pattern: str) -> str:
+    """Phạm vi một mẫu tên miền áp lên: `*.edu.vn` và `edu.vn` đều phủ `edu.vn` cùng mọi tên miền con."""
+    return pattern[2:] if pattern.startswith("*.") else pattern
+
+
+def overlaps_permanent_whitelist(domain: str) -> bool:
+    """
+    True nếu chặn `domain` sẽ chặn trúng 1 tên miền miễn trừ NT6: `hcmus.edu.vn` nằm trong `*.edu.vn`,
+    và ngược lại chặn `gov.vn` sẽ phủ cả `bocongan.gov.vn`.
+    """
+    scope = _domain_scope(domain)
+    for rule in PERMANENT_WHITELIST_NT6:
+        protected = _domain_scope(rule)
+        if scope == protected or scope.endswith("." + protected) or protected.endswith("." + scope):
+            return True
+    return False
+
+
+def validate_domain_list(values: List[Any], block_list: bool) -> List[str]:
+    """Chuẩn hóa, bỏ trùng và giới hạn số lượng; danh sách chặn không được chạm vào miễn trừ NT6 (BE-12)."""
+    if len(values) > MAX_CUSTOM_DOMAINS:
+        raise ValueError(f"Mỗi danh sách tối đa {MAX_CUSTOM_DOMAINS} tên miền.")
+    cleaned: List[str] = []
+    for raw in values:
+        domain = normalize_policy_domain(raw)
+        if block_list and overlaps_permanent_whitelist(domain):
+            raise ValueError(f"Không thể chặn '{domain}': thuộc danh sách miễn trừ vĩnh viễn NT6.")
+        if domain not in cleaned:
+            cleaned.append(domain)
+    return cleaned
+
+
 # 6 nhóm phân loại website chuẩn mục F2 (+ doh)
 DEFAULT_WEB_CATEGORIES = {
     "education": False,
@@ -247,6 +329,16 @@ class PolicyUpdateRequest(BaseModel):
             return validate_matrix_7x48(v)
         return v
 
+    @field_validator("custom_blacklist")
+    @classmethod
+    def check_custom_blacklist(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        return validate_domain_list(v, block_list=True) if v is not None else v
+
+    @field_validator("custom_whitelist")
+    @classmethod
+    def check_custom_whitelist(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        return validate_domain_list(v, block_list=False) if v is not None else v
+
 
 class PolicyResponse(BaseModel):
     policy_id: str
@@ -368,7 +460,11 @@ class UnlockRequestCreate(BaseModel):
     @model_validator(mode="after")
     def clean_request_subject(self) -> "UnlockRequestCreate":
         if self.request_type == "UNBLOCK_DOMAIN":
-            self.subject = sanitize_f3_subject(self.subject, "domain_query")
+            # BE-12: tên miền trẻ xin mở sẽ đi thẳng vào whitelist khi được duyệt -> phải là tên miền thật,
+            # không có ký tự đại diện (`*` sẽ mở toàn bộ web)
+            self.subject = normalize_policy_domain(
+                sanitize_f3_subject(self.subject, "domain_query"), allow_wildcard=False
+            )
         return self
 
 

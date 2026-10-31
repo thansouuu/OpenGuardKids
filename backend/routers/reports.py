@@ -30,6 +30,7 @@ from routers.policy import (
     serialize_policy_response,
 )
 from schemas import (
+    normalize_policy_domain,
     UnlockRequestCreate,
     UnlockRequestOut,
     UnlockRequestReview,
@@ -132,6 +133,13 @@ async def review_unlock_request(
 
     child = verify_child_ownership(db, req_row.child_id, current_user)
     policy = ensure_default_policy_for_child(db, child)
+
+    # BE-12: kiểm tra lại tên miền trước khi đưa vào whitelist (yêu cầu tạo trước bản sửa có thể chứa `*`)
+    if payload.status == "APPROVED" and req_row.request_type == "UNBLOCK_DOMAIN":
+        try:
+            normalize_policy_domain(req_row.subject, allow_wildcard=False)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
 
     # BE-05: chỉ xét duyệt yêu cầu đang PENDING, nếu không duyệt lại lần 2 sẽ cộng giờ / mở web thêm lần nữa.
     # Dùng 1 câu UPDATE có điều kiện thay vì `if req_row.status == "PENDING"`: khi Phụ huynh bấm "Duyệt" 2 lần

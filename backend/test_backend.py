@@ -753,6 +753,78 @@ def test_be05_unlock_request_reviewed_only_once():
         assert reviewed["parent_response_note"] == "Đồng ý"
 
 
+def test_be12_policy_domain_lists_validated():
+    """
+    HỒI QUY BE-12: `custom_whitelist=["*"]` từng được nhận (agent khớp mọi tên miền -> mở toàn bộ web),
+    `custom_blacklist=["111.vn"]` chặn được tên miền miễn trừ NT6, và tên miền trẻ xin mở đi thẳng vào whitelist.
+    """
+    from models import UnlockRequest
+
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "be12.a@example.com")
+        policy_url = f"/api/v1/policy/{a['child_id']}"
+        put = lambda body: client.put(policy_url, json=body, headers=a["headers_parent"])
+
+        # Whitelist: ký tự đại diện mở rộng / tên miền sai định dạng -> 422
+        for bad in (["*"], ["*.com"], ["com"], ["a*b.example.com"], ["?.example.com"], ["http://x.com/path"]):
+            assert put({"custom_whitelist": bad}).status_code == 422, bad
+        # Blacklist: không được chạm vào miễn trừ NT6 (kể cả tên miền con hoặc tên miền cha)
+        for bad in (["111.vn"], ["hcmus.edu.vn"], ["*.edu.vn"], ["gov.vn"]):
+            assert put({"custom_blacklist": bad}).status_code == 422, bad
+        # Tối đa 500 tên miền mỗi danh sách
+        too_many = [f"site{i}.example.com" for i in range(501)]
+        assert put({"custom_blacklist": too_many}).status_code == 422
+
+        # Hợp lệ -> 200, được chuẩn hóa chữ thường và bỏ trùng
+        ok = put({"custom_blacklist": ["Adult-Sim-01.Example.com", "adult-sim-01.example.com"], "custom_whitelist": ["*.mit.edu"]})
+        assert ok.status_code == 200
+        assert ok.json()["custom_blacklist"] == ["adult-sim-01.example.com"]
+        assert ok.json()["custom_whitelist"] == ["*.mit.edu"]
+
+        # Trẻ xin mở tên miền có ký tự đại diện -> 422 ngay khi tạo yêu cầu
+        unblock = {
+            "device_id": a["device_id"],
+            "child_id": a["child_id"],
+            "request_type": "UNBLOCK_DOMAIN",
+            "subject": "*",
+            "reason": "Xin mở hết",
+        }
+        assert client.post("/api/v1/requests", json=unblock, headers=a["headers_device"]).status_code == 422
+
+        # Yêu cầu cũ (tạo trước bản sửa) chứa "*" -> duyệt bị chặn 422, whitelist không đổi, vẫn PENDING
+        db = SessionLocal()
+        try:
+            legacy = UnlockRequest(
+                device_id=a["device_id"],
+                child_id=a["child_id"],
+                request_type="UNBLOCK_DOMAIN",
+                subject="*",
+                reason="Yêu cầu cũ",
+                status="PENDING",
+            )
+            db.add(legacy)
+            db.commit()
+            legacy_id = legacy.id
+        finally:
+            db.close()
+        approve = client.post(
+            f"/api/v1/requests/{legacy_id}/review",
+            json={"status": "APPROVED", "parent_response_note": "ok"},
+            headers=a["headers_parent"],
+        )
+        assert approve.status_code == 422
+        policy_now = client.get(policy_url, headers=a["headers_parent"]).json()
+        assert "*" not in policy_now["custom_whitelist"]
+        # Từ chối yêu cầu xấu vẫn được phép
+        reject = client.post(
+            f"/api/v1/requests/{legacy_id}/review",
+            json={"status": "REJECTED", "parent_response_note": "Không hợp lệ"},
+            headers=a["headers_parent"],
+        )
+        assert reject.status_code == 200
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -775,5 +847,7 @@ if __name__ == "__main__":
     print("[PASS] BE-04: ADD_TIME chỉ nhận minutes là số nguyên 1..240")
     test_be05_unlock_request_reviewed_only_once()
     print("[PASS] BE-05: Yêu cầu của trẻ chỉ được duyệt / từ chối 1 lần (409 nếu xử lý lại)")
+    test_be12_policy_domain_lists_validated()
+    print("[PASS] BE-12: Danh sách tên miền hợp lệ, cấm '*', không chặn miễn trừ NT6, tối đa 500")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")

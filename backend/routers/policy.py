@@ -19,6 +19,7 @@ from database import get_db
 from models import AuditLog, Child, Device, Policy, User
 from schemas import (
     DEFAULT_WEB_CATEGORIES,
+    PERMANENT_WHITELIST_NT6,
     PolicyResponse,
     PolicyUpdateRequest,
     build_default_7x48_schedule,
@@ -33,25 +34,6 @@ from security import (
 from ws_manager import ws_manager
 
 router = APIRouter(prefix="/api/v1/policy", tags=["Policy & HMAC Integrity (F1, F2, F4)"])
-
-# Danh sách miễn chặn vĩnh viễn theo nguyên tắc NT6
-PERMANENT_WHITELIST_NT6 = [
-    "111.vn",
-    "tongdai111.vn",
-    "treem.gov.vn",
-    "chinhphu.vn",
-    "bocongan.gov.vn",
-    "moh.gov.vn",
-    "dichvucong.gov.vn",
-    "*.edu.vn",
-    "*.moet.gov.vn",
-    "*.hcmus.edu.vn",
-    "*.vnuhcm.edu.vn",
-    "*.vnu.edu.vn",
-    "k12online.vn",
-    "shub.edu.vn",
-    "olm.vn",
-]
 
 DEFAULT_POLICY_HMAC_SECRET = os.getenv("OGK_DEFAULT_POLICY_HMAC_SECRET", "ogk-policy-hmac-shared-secret-2026")
 
