@@ -133,10 +133,29 @@ async def review_unlock_request(
     child = verify_child_ownership(db, req_row.child_id, current_user)
     policy = ensure_default_policy_for_child(db, child)
 
-    old_status = req_row.status
-    req_row.status = payload.status
-    req_row.parent_response_note = payload.parent_response_note
-    req_row.reviewed_at = _utcnow()
+    # BE-05: chỉ xét duyệt yêu cầu đang PENDING, nếu không duyệt lại lần 2 sẽ cộng giờ / mở web thêm lần nữa.
+    # Dùng 1 câu UPDATE có điều kiện thay vì `if req_row.status == "PENDING"`: khi Phụ huynh bấm "Duyệt" 2 lần
+    # gần như cùng lúc, cả 2 request đều đọc thấy PENDING; còn UPDATE ... WHERE status='PENDING' thì SQLite
+    # chỉ cho 1 request đổi được hàng, request kia nhận 0 hàng -> 409.
+    old_status = "PENDING"
+    claimed_rows = (
+        db.query(UnlockRequest)
+        .filter(UnlockRequest.id == req_row.id, UnlockRequest.status == "PENDING")
+        .update(
+            {
+                UnlockRequest.status: payload.status,
+                UnlockRequest.parent_response_note: payload.parent_response_note,
+                UnlockRequest.reviewed_at: _utcnow(),
+            },
+            synchronize_session=False,
+        )
+    )
+    if claimed_rows != 1:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Yêu cầu này đã được xử lý trước đó, không thể duyệt hoặc từ chối lại.",
+        )
 
     client_ip = request.client.host if request.client else "127.0.0.1"
     audit_log = AuditLog(

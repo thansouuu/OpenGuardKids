@@ -707,6 +707,52 @@ def test_be04_urgent_add_time_minutes_validated():
         assert add_time({}) == 200  # mặc định 15 phút
 
 
+def test_be05_unlock_request_reviewed_only_once():
+    """
+    HỒI QUY BE-05: yêu cầu của trẻ chỉ được duyệt / từ chối 1 lần. Trước khi sửa, duyệt lại lần 2 vẫn trả 200
+    và cộng giờ thêm lần nữa.
+    """
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "be05.a@example.com")
+        created = client.post(
+            "/api/v1/requests",
+            json={
+                "device_id": a["device_id"],
+                "child_id": a["child_id"],
+                "request_type": "TIME_EXTENSION",
+                "subject": "30",
+                "reason": "Con xin thêm 30 phút làm bài",
+            },
+            headers=a["headers_device"],
+        )
+        req_id = created.json()["id"]
+        review_url = f"/api/v1/requests/{req_id}/review"
+        approve = {"status": "APPROVED", "parent_response_note": "Đồng ý", "extra_minutes": 30}
+
+        first = client.post(review_url, json=approve, headers=a["headers_parent"])
+        assert first.status_code == 200
+        assert first.json()["request"]["status"] == "APPROVED"
+
+        # Duyệt lại hoặc đổi ý từ chối sau khi đã xử lý -> 409, không đổi trạng thái
+        assert client.post(review_url, json=approve, headers=a["headers_parent"]).status_code == 409
+        reject = {"status": "REJECTED", "parent_response_note": "Thôi"}
+        assert client.post(review_url, json=reject, headers=a["headers_parent"]).status_code == 409
+
+        # Chỉ có đúng 1 lần cộng giờ (sự kiện override_granted) được ghi nhận
+        db = SessionLocal()
+        try:
+            granted = db.query(Event).filter(Event.type == "override_granted").count()
+        finally:
+            db.close()
+        assert granted == 1
+
+        summary = client.get(f"/api/v1/reports/{a['child_id']}/summary", headers=a["headers_parent"]).json()
+        reviewed = next(r for r in summary["unlock_requests"] if r["id"] == req_id)
+        assert reviewed["status"] == "APPROVED"
+        assert reviewed["parent_response_note"] == "Đồng ý"
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -727,5 +773,7 @@ if __name__ == "__main__":
     print("[PASS] BE-03: Lô sự kiện gắn với thiết bị trong token, từ chối thiết bị thu hồi, tối đa 500 sự kiện")
     test_be04_urgent_add_time_minutes_validated()
     print("[PASS] BE-04: ADD_TIME chỉ nhận minutes là số nguyên 1..240")
+    test_be05_unlock_request_reviewed_only_once()
+    print("[PASS] BE-05: Yêu cầu của trẻ chỉ được duyệt / từ chối 1 lần (409 nếu xử lý lại)")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
