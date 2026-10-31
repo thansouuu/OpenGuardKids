@@ -282,6 +282,6 @@ async def websocket_device_endpoint(websocket: WebSocket, device_id: str):
             if isinstance(msg, dict) and msg.get("type") == "PING":
                 await websocket.send_json({"type": "PONG", "server_time": int(time.time())})
     except WebSocketDisconnect:
-        ws_manager.disconnect(device_id)
+        ws_manager.disconnect(device_id, websocket)
     except Exception:
-        ws_manager.disconnect(device_id)
+        ws_manager.disconnect(device_id, websocket)

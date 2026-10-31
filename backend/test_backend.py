@@ -1361,6 +1361,30 @@ def test_be17_paths_run_defaults_and_retention_logging():
     assert records and records[0].exc_info is not None
 
 
+def test_ws_reconnect_keeps_new_connection():
+    """
+    HỒI QUY (ngoài danh sách README): agent kết nối lại WebSocket thì kết nối cũ đóng sau và gỡ luôn kết nối mới,
+    khiến lệnh khẩn không tới ngay mà phải chờ heartbeat.
+    """
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "ws-reconnect@example.com")
+        ws_url = f"/ws/device/{a['device_id']}"
+        old_ctx = client.websocket_connect(ws_url, headers=a["headers_device"])
+        old_ctx.__enter__()  # A: kết nối cũ
+        with client.websocket_connect(ws_url, headers=a["headers_device"]) as new_ws:  # B: agent kết nối lại
+            old_ctx.__exit__(None, None, None)  # A đóng SAU khi B đã thay thế
+            time.sleep(0.3)  # chờ server xử lý xong việc đóng A
+            res = client.post(
+                f"/api/v1/commands/{a['child_id']}/urgent",
+                json={"type": "LOCK_NOW", "payload": {"reason": "test"}},
+                headers=a["headers_parent"],
+            )
+            # B vẫn là kết nối đang dùng: lệnh tới ngay qua WebSocket, không rơi vào hàng đợi heartbeat
+            assert res.json()["deliveries"][0]["delivered_via_ws"] is True
+            assert new_ws.receive_json()["type"] == "LOCK_NOW"
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -1407,5 +1431,7 @@ if __name__ == "__main__":
     print("[PASS] BE-16: Hàng đợi lệnh chờ có giới hạn, phiên hết hạn được dọn khỏi RAM")
     test_be17_paths_run_defaults_and_retention_logging()
     print("[PASS] BE-17: CSDL đường dẫn tuyệt đối, mặc định 127.0.0.1 không reload, lỗi dọn dữ liệu có log")
+    test_ws_reconnect_keeps_new_connection()
+    print("[PASS] WebSocket: agent kết nối lại không bị kết nối cũ gỡ mất")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")

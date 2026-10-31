@@ -8,7 +8,7 @@ Mục đích: Quản lý kết nối WebSocket thời gian thực tới từng m
 
 import secrets
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from fastapi import WebSocket
 
 # BE-16: hàng đợi lệnh chờ nằm trong RAM (mất khi restart server; agent vẫn tự đồng bộ chính sách qua heartbeat
@@ -39,8 +39,14 @@ class DeviceWebSocketManager:
                     self._queue_pending(device_id, unsent)
                 break
 
-    def disconnect(self, device_id: str) -> None:
-        """Ngắt kết nối WebSocket của thiết bị `device_id`."""
+    def disconnect(self, device_id: str, websocket: Optional[WebSocket] = None) -> None:
+        """
+        Gỡ kết nối WebSocket của thiết bị `device_id`.
+        Truyền `websocket` khi kết nối cũ tự đóng: chỉ gỡ nếu nó VẪN là kết nối đang dùng. Trước đây agent kết nối
+        lại thì vòng lặp của kết nối cũ kết thúc và gỡ luôn kết nối MỚI, lệnh khẩn phải chờ heartbeat (tới 60s).
+        """
+        if websocket is not None and self.active_connections.get(device_id) is not websocket:
+            return
         self.active_connections.pop(device_id, None)
 
     async def close_device(self, device_id: str, code: int = 1008, reason: str = "") -> bool:
@@ -86,7 +92,7 @@ class DeviceWebSocketManager:
                 await ws.send_json(command_envelope)
                 delivered_via_ws = True
             except Exception:
-                self.disconnect(device_id)
+                self.disconnect(device_id, ws)
 
         if not delivered_via_ws:
             self._queue_pending(device_id, command_envelope)
