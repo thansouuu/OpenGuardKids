@@ -13,7 +13,7 @@ import datetime
 import json
 import secrets
 import time
-from typing import Annotated, List
+from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect, status
 from sqlalchemy.orm import Session
@@ -233,22 +233,35 @@ async def send_urgent_command(
     }
 
 
+def _websocket_token(websocket: WebSocket) -> Optional[str]:
+    """Lấy Access Token khi bắt tay WebSocket: ưu tiên header `Authorization: Bearer`, dự phòng `?token=`."""
+    auth_header = websocket.headers.get("authorization", "")
+    scheme, _, credentials = auth_header.partition(" ")
+    if scheme.lower() == "bearer" and credentials.strip():
+        return credentials.strip()
+    return websocket.query_params.get("token")
+
+
 @router.websocket("/ws/device/{device_id}")
 async def websocket_device_endpoint(websocket: WebSocket, device_id: str):
     """
-    Kênh WebSocket thời gian thực dành cho OGK-Agent (`/ws/device/{device_id}?token=<access_token>`).
+    Kênh WebSocket thời gian thực dành cho OGK-Agent (`/ws/device/{device_id}`).
     Đảm bảo mọi lệnh khẩn cấp (LOCK_NOW, UNLOCK, ADD_TIME, SYNC_POLICY, WIPE_LOCAL_CACHE)
     được đẩy tới máy con trong vòng chưa đầy 5 giây (Mục F4).
 
     BE-02: token được kiểm tra TRƯỚC `accept()`. Thiếu/sai token, thiết bị bị thu hồi, hoặc token của
     thiết bị khác -> từ chối bắt tay (client nhận HTTP 403), nên kẻ lạ không nghe được `SYNC_POLICY`
     và không chiếm được kết nối của agent thật. Token chỉ kiểm tra lúc kết nối; agent kết nối lại phải dùng
-    Access Token mới (hạn 15 phút).
+    Access Token mới (hạn 15 phút); thu hồi thiết bị sẽ chủ động đóng kết nối đang mở.
+
+    Agent gửi token qua header `Authorization: Bearer <access_token>` khi bắt tay. `?token=` chỉ là
+    phương án dự phòng cho trình duyệt (không đặt được header): uvicorn/proxy ghi cả query string vào log,
+    nên token dạng này có thể lộ qua file log.
     """
     db = SessionLocal()
     try:
         try:
-            dev = authenticate_device_token(db, websocket.query_params.get("token"))
+            dev = authenticate_device_token(db, _websocket_token(websocket))
             ensure_device_matches(dev, device_id=device_id)
         except HTTPException:
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)

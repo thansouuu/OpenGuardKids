@@ -87,7 +87,7 @@ def run_demo() -> None:
 
         # Bước 3: Kết nối WebSocket thời gian thực, Đổi chính sách & Bắn lệnh khẩn < 5s
         print_step(3, "PHỤ HUYNH ĐỔI CHÍNH SÁCH (KÝ HMAC-SHA256) & BẤM LỆNH KHẨN QUA WEBSOCKET")
-        with client.websocket_connect(f"/ws/device/{device_id}?token={pair_res['access_token']}") as ws:
+        with client.websocket_connect(f"/ws/device/{device_id}", headers=headers_device) as ws:
             upd_policy = client.put(
                 f"/api/v1/policy/{child_id}",
                 json={

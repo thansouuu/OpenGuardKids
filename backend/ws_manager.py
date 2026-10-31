@@ -37,6 +37,21 @@ class DeviceWebSocketManager:
         """Ngắt kết nối WebSocket của thiết bị `device_id`."""
         self.active_connections.pop(device_id, None)
 
+    async def close_device(self, device_id: str, code: int = 1008, reason: str = "") -> bool:
+        """
+        Chủ động đóng kết nối đang mở của `device_id` và bỏ các lệnh đang chờ (dùng khi Phụ huynh thu hồi thiết bị).
+        Token chỉ được kiểm tra lúc kết nối (BE-02), nên thu hồi phải tự cắt kết nối cũ. Trả về True nếu có kết nối bị đóng.
+        """
+        ws = self.active_connections.pop(device_id, None)
+        self.pending_commands.pop(device_id, None)
+        if ws is None:
+            return False
+        try:
+            await ws.close(code=code, reason=reason)
+        except Exception:
+            pass
+        return True
+
     def is_connected(self, device_id: str) -> bool:
         return device_id in self.active_connections
 

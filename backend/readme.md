@@ -57,7 +57,7 @@ Hỗ trợ TV1 phần **WebSocket client của agent (AG-01)**, vì bạn nắm 
 | Hạng mục | Đề xuất | Trạng thái |
 |---|---|---|
 | Xác thực HTTP của thiết bị | `Authorization: Bearer <access_token thiết bị>` cho `/heartbeat`, `/events/batch`, `/requests`, `/policy/{id}` | ☐ chốt |
-| Xác thực WebSocket | `ws://…/ws/device/{id}?token=<access_token>`; kiểm tra token **trước** `accept()`; sai/thiếu token, token của thiết bị khác hoặc thiết bị đã thu hồi → **từ chối bắt tay** (client nhận HTTP 403). *Không thể gửi mã đóng 4401 trước `accept()`.* Token chỉ kiểm tra lúc kết nối: agent kết nối lại phải dùng access token mới | ☐ chốt |
+| Xác thực WebSocket | `ws://…/ws/device/{id}` kèm header **`Authorization: Bearer <access_token>`** khi bắt tay (agent Python đặt được header). `?token=<access_token>` chỉ là dự phòng cho trình duyệt — **tránh dùng**, vì uvicorn/proxy ghi cả query string vào log nên token bị lộ. Kiểm tra token **trước** `accept()`; sai/thiếu token, token của thiết bị khác hoặc thiết bị đã thu hồi → **từ chối bắt tay** (client nhận HTTP 403). *Không thể gửi mã đóng 4401 trước `accept()`.* Token chỉ kiểm tra lúc kết nối: agent kết nối lại phải dùng access token mới; Phụ huynh thu hồi thiết bị thì server chủ động đóng kết nối đang mở (mã 1008) | ☐ chốt |
 | Nguồn `device_id`/`child_id` | Lấy từ token, **không tin** giá trị trong body; body vẫn giữ trường cũ nhưng lệch token → 403 | ☐ chốt |
 | Giới hạn lô sự kiện | Tối đa 500 sự kiện/lô (vượt → 422); agent đẩy lặp đến khi hết hàng đợi | ☐ chốt |
 | Lệnh khẩn | `LOCK_NOW`, `UNLOCK`, `ADD_TIME` (`minutes` 1–240), `SYNC_POLICY`, `WIPE_LOCAL_CACHE`, `REQUEST_REJECTED` | ☐ chốt |

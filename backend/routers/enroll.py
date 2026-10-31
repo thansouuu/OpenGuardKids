@@ -37,6 +37,7 @@ from security import (
     hash_refresh_token,
     verify_child_ownership,
 )
+from ws_manager import ws_manager
 
 router = APIRouter(prefix="/api/v1/enroll", tags=["Device Enrollment & Pairing (2.3, F5)"])
 
@@ -216,12 +217,16 @@ def refresh_device_token(payload: DeviceRefreshRequest, db: Session = Depends(ge
 
 
 @router.post("/revoke/{device_id}")
-def revoke_device(
+async def revoke_device(
     device_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_parent),
 ):
-    """Phụ huynh thu hồi (gỡ bỏ) một thiết bị của con (Mục F5)."""
+    """
+    Phụ huynh thu hồi (gỡ bỏ) một thiết bị của con (Mục F5).
+    WebSocket chỉ kiểm tra token lúc kết nối (BE-02), nên phải chủ động đóng kết nối đang mở của thiết bị này,
+    nếu không máy đã bị thu hồi vẫn tiếp tục nhận lệnh trên kết nối cũ.
+    """
     device = db.query(Device).filter(Device.id == device_id).first()
     if not device:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy thiết bị.")
@@ -230,4 +235,10 @@ def revoke_device(
     device.is_revoked = True
     device.is_online = False
     db.commit()
-    return {"message": f"Đã thu hồi thiết bị {device_id} thành công.", "device_id": device_id, "is_revoked": True}
+    ws_closed = await ws_manager.close_device(device_id, reason="DEVICE_REVOKED")
+    return {
+        "message": f"Đã thu hồi thiết bị {device_id} thành công.",
+        "device_id": device_id,
+        "is_revoked": True,
+        "ws_closed": ws_closed,
+    }

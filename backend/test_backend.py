@@ -260,7 +260,7 @@ def test_step4_and_step5_full_workflow_policy_telemetry_websocket_reports():
         headers_device = {"Authorization": f"Bearer {paired['access_token']}"}
 
         # 3. Mở kết nối WebSocket của Agent và kiểm tra lệnh khẩn cấp < 5s (F4)
-        with client.websocket_connect(f"/ws/device/{device_id}?token={paired['access_token']}") as ws:
+        with client.websocket_connect(f"/ws/device/{device_id}", headers=headers_device) as ws:
             urgent_res = client.post(
                 f"/api/v1/commands/{child_id}/urgent",
                 json={"type": "LOCK_NOW", "payload": {"reason": "Đến giờ đi ngủ"}},
@@ -587,18 +587,44 @@ def test_be02_websocket_requires_device_token():
         assert_rejected(f"{ws_url}?token=not-a-real-token")
         assert_rejected(f"{ws_url}?token={b['access_token']}")
 
-        # 2. Đúng token -> nhận lệnh khẩn như cũ
-        with client.websocket_connect(f"{ws_url}?token={a['access_token']}") as ws:
+        # Header sai (token thiết bị khác) cũng bị từ chối
+        try:
+            with client.websocket_connect(ws_url, headers=b["headers_device"]):
+                pass
+            assert False, "WebSocket với token của thiết bị khác phải bị từ chối"
+        except WebSocketDisconnect:
+            pass
+
+        def lock_now() -> None:
             res = client.post(
                 f"/api/v1/commands/{a['child_id']}/urgent",
                 json={"type": "LOCK_NOW", "payload": {"reason": "Đến giờ ngủ"}},
                 headers=a["headers_parent"],
             )
             assert res.status_code == 200
+
+        # 2a. Đúng token qua header Authorization (cách agent dùng, không lộ token vào log URL)
+        with client.websocket_connect(ws_url, headers=a["headers_device"]) as ws:
+            lock_now()
             assert ws.receive_json()["type"] == "LOCK_NOW"
 
-        # 3. Thiết bị đã bị thu hồi -> không kết nối lại được dù token còn hạn
-        client.post(f"/api/v1/enroll/revoke/{a['device_id']}", headers=a["headers_parent"])
+        # 2b. Dự phòng ?token= cho trình duyệt vẫn hoạt động
+        with client.websocket_connect(f"{ws_url}?token={a['access_token']}") as ws:
+            lock_now()
+            assert ws.receive_json()["type"] == "LOCK_NOW"
+
+        # 3. Thu hồi thiết bị khi đang kết nối -> server chủ động đóng kết nối cũ
+        with client.websocket_connect(ws_url, headers=a["headers_device"]) as ws:
+            revoke = client.post(f"/api/v1/enroll/revoke/{a['device_id']}", headers=a["headers_parent"])
+            assert revoke.status_code == 200
+            assert revoke.json()["ws_closed"] is True
+            try:
+                ws.receive_json()
+                assert False, "Kết nối của thiết bị bị thu hồi phải bị đóng"
+            except WebSocketDisconnect as exc:
+                assert exc.code == 1008
+
+        # 4. Thiết bị đã bị thu hồi -> không kết nối lại được dù token còn hạn
         assert_rejected(f"{ws_url}?token={a['access_token']}")
 
 
