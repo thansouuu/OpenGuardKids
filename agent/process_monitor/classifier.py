@@ -73,17 +73,6 @@ class AppClassifier:
             "csrss.exe", "winlogon.exe", "services.exe", "lsass.exe", "svchost.exe"
         ]
 
-        # Từ khóa phân loại ngữ cảnh trong RAM (nếu được truyền vào, tuyệt đối không lưu trữ theo NT2)
-        self.study_title_keywords: List[str] = [
-            "classroom", "coursera", "udemy", "khan academy", "lms",
-            "bài tập", "hcmus", "moodle", "stack overflow", "github", "wikipedia"
-        ]
-
-        self.entertainment_title_keywords: List[str] = [
-            "youtube", "netflix", "tiktok", "anime", "roblox", "game",
-            "twitch", "bilibili", "phim"
-        ]
-
     def compute_file_sha256(self, exe_path: str) -> str:
         """
         Tính mã băm SHA-256 của tệp thực thi (.exe) có kèm bộ nhớ đệm (Cache) theo mtime & size.
@@ -255,7 +244,7 @@ class AppClassifier:
         1. Quy tắc tùy biến của phụ huynh (Custom Rules).
         2. Tiến trình hệ thống (SYSTEM).
         3. Tên file thực thi rõ ràng (.exe: Games hoặc Study tools).
-        4. Phân tích ngữ cảnh trong RAM (nếu có truyền window_title, tuyệt đối không lưu trữ).
+        (window_title được giữ trong chữ ký hàm để tương thích nhưng BỊ BỎ QUA - NT2: không dùng tiêu đề cửa sổ.)
         """
         # 0. Kiểm tra theo mã băm SHA-256 trước tiên (F2 BẮT BUỘC)
         digest = (sha256_hash or "").lower().strip()
@@ -268,7 +257,6 @@ class AppClassifier:
             return registered_cat
 
         pname = process_name.lower().strip()
-        title = window_title.lower().strip()
 
         # 1. Kiểm tra quy tắc phụ huynh cấu hình
         if pname in self.custom_rules:
@@ -286,15 +274,6 @@ class AppClassifier:
         if pname in self.default_study_apps:
             return AppCategory.STUDY
 
-        # 5. Trường hợp trình duyệt web (chỉ phân loại trong RAM nếu được cung cấp ngữ cảnh)
-        browser_exes = ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "browser.exe"]
-        if pname in browser_exes and title:
-            for kw in self.study_title_keywords:
-                if kw in title:
-                    return AppCategory.STUDY
-            for kw in self.entertainment_title_keywords:
-                if kw in title:
-                    return AppCategory.ENTERTAINMENT
-            return AppCategory.UNCLASSIFIED
-
+        # Trình duyệt và ứng dụng chưa gán nhãn -> UNCLASSIFIED. Không phân loại theo tiêu đề cửa sổ (NT2);
+        # thời gian dùng vẫn được tính vào hạn mức ngày (xem QUOTA_CATEGORIES trong manager.py).
         return AppCategory.UNCLASSIFIED

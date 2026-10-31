@@ -77,7 +77,9 @@ def main():
         policy=policy,
         tracker=tracker,
         on_warning=on_warning_notification,
-        on_action=on_enforce_action
+        on_action=on_enforce_action,
+        # Script demo chạy thật trong phiên người dùng: cho phép thu nhỏ/khóa/kết thúc tiến trình như trước.
+        enable_real_actions="--no-lock" not in sys.argv,
     )
 
     print("👉 Hãy thử chuyển qua lại giữa các cửa sổ (VS Code, Chrome, Game, Notepad)...")

@@ -12,11 +12,14 @@ from .cache_manager import (
     enforce_directory_acl_windows,
 )
 
+from .event_writer import AsyncEventWriter
+
 enforce_directory_acl = enforce_directory_acl_windows
 
 __all__ = [
     "LocalAgentCache",
     "LocalSecretProtector",
+    "AsyncEventWriter",
     "enforce_directory_acl_windows",
     "enforce_directory_acl",
     "VALID_F3_EVENT_TYPES",

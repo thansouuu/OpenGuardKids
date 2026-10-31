@@ -70,9 +70,9 @@ def run_tests():
 
     try:
         # TEST 1: Domain cấm mô phỏng trung tính (Blacklist - Tuân thủ quy định dữ liệu kiểm thử F2)
-        print("\n[TEST 1] Kiểm tra tên miền cấm mô phỏng an toàn (adult-sim-01.example.com & sub.bet88.com)...")
+        print("\n[TEST 1] Kiểm tra tên miền cấm mô phỏng an toàn (adult-sim-01.example.com & sub.betting-sim-01.example.com)...")
         ips_sim = get_a_records("adult-sim-01.example.com")
-        ips_sub = get_a_records("sub.bet88.com")
+        ips_sub = get_a_records("sub.betting-sim-01.example.com")
         print(f"  -> Kết quả IP: {ips_sim}, subdomain: {ips_sub}")
         assert "127.0.0.1" in ips_sim, "Lỗi: Không trả về 127.0.0.1 cho tên miền mô phỏng cấm!"
         assert "127.0.0.1" in ips_sub, "Lỗi: Không chặn tên miền con (subdomain)!"

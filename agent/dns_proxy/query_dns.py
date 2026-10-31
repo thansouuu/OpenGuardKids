@@ -88,7 +88,7 @@ def main():
                 query_domain(dom)
         else:
             # Chạy thử các tên miền mẫu an toàn để xem quy trình
-            sample_domains = ["adult-sim-01.example.com", "bet88.com", "google.com", "youtube.com", "chinhphu.vn"]
+            sample_domains = ["adult-sim-01.example.com", "betting-sim-01.example.com", "google.com", "youtube.com", "chinhphu.vn"]
             for dom in sample_domains:
                 query_domain(dom)
                 time.sleep(0.5)

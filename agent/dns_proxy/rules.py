@@ -52,16 +52,20 @@ PERMANENT_WHITELIST = [
 # Sử dụng VIP (Virtual IP) chính thức của Google, Microsoft, DuckDuckGo
 SAFESEARCH_MAP = {
     # Google SafeSearch VIP IP: 216.239.38.120 (forcesafesearch.google.com)
+    # Chỉ liệt kê đúng các tên miền TÌM KIẾM (khớp chính xác, không khớp tên miền con như mail./docs./classroom.)
     "google_domains": [
         "google.com", "www.google.com", "google.com.vn", "www.google.com.vn",
-        "google.co.uk", "google.fr", "google.de", "google.co.jp", "google.jp"
+        "google.co.uk", "www.google.co.uk", "google.fr", "www.google.fr",
+        "google.de", "www.google.de", "google.co.jp", "www.google.co.jp",
+        "google.jp", "www.google.jp",
     ],
     "google_vip": "216.239.38.120",
 
     # YouTube Restricted Mode VIP IP: 216.239.38.119 (restrict.youtube.com)
     "youtube_domains": [
         "youtube.com", "www.youtube.com", "m.youtube.com",
-        "youtubei.googleapis.com", "youtube-nocookie.com", "youtu.be"
+        "youtubei.googleapis.com", "youtube.googleapis.com",
+        "youtube-nocookie.com", "www.youtube-nocookie.com", "youtu.be"
     ],
     "youtube_vip": "216.239.38.119",
 
@@ -153,10 +157,11 @@ INAPPROPRIATE_SIM_DOMAINS = [
 
 # Tên miền cờ bạc / cá cược (dùng cho kiểm thử danh mục không phù hợp / cờ bạc)
 GAMBLING_SIM_DOMAINS = [
-    "bet88.com", "*.bet88.com",
-    "fun88.com", "*.fun88.com",
-    "w88.com", "*.w88.com",
-    "kubet.com", "*.kubet.com",
+    # Chỉ dùng tên miền mô phỏng trung tính (RFC 2606), KHÔNG dùng tên miền cờ bạc thật.
+    "betting-sim-01.example.com", "*.betting-sim-01.example.com",
+    "betting-sim-02.example.com", "*.betting-sim-02.example.com",
+    "betting-sim-03.example.com", "*.betting-sim-03.example.com",
+    "betting-sim-04.example.com", "*.betting-sim-04.example.com",
     "casino-sim-01.example.com", "casino-sim-02.example.com",
     "lottery-scam-sim.test", "poker-bet-sim.example.org",
     "slot-machine-sim.test", "sportsbet-sim.example.net",
@@ -434,23 +439,21 @@ class PolicyRuleEngine:
             if self._match_domain_pattern(domain_clean, pattern):
                 return ("WHITELIST", None, "Trang được Phụ huynh cho phép truy cập")
 
-        # Ưu tiên 2: SafeSearch & YouTube Restricted Mode
+        # Ưu tiên 2: SafeSearch & YouTube Restricted Mode.
+        # CHỈ khớp CHÍNH XÁC tên miền của công cụ tìm kiếm / trình phát (không khớp tên miền con), vì ép VIP cho
+        # mọi *.google.com sẽ làm hỏng Gmail, Classroom, Docs, Drive... (vi phạm NT6 / 0 dương tính giả).
         if self.safesearch_enabled:
-            for g_dom in SAFESEARCH_MAP["google_domains"]:
-                if domain_clean == g_dom or domain_clean.endswith("." + g_dom):
-                    return ("SAFESEARCH", SAFESEARCH_MAP["google_vip"], "Google SafeSearch Enforced")
+            if domain_clean in SAFESEARCH_MAP["google_domains"]:
+                return ("SAFESEARCH", SAFESEARCH_MAP["google_vip"], "Google SafeSearch Enforced")
 
-            for y_dom in SAFESEARCH_MAP["youtube_domains"]:
-                if domain_clean == y_dom or domain_clean.endswith("." + y_dom):
-                    return ("SAFESEARCH", SAFESEARCH_MAP["youtube_vip"], "YouTube Restricted Mode Enforced")
+            if domain_clean in SAFESEARCH_MAP["youtube_domains"]:
+                return ("SAFESEARCH", SAFESEARCH_MAP["youtube_vip"], "YouTube Restricted Mode Enforced")
 
-            for b_dom in SAFESEARCH_MAP["bing_domains"]:
-                if domain_clean == b_dom or domain_clean.endswith("." + b_dom):
-                    return ("SAFESEARCH", SAFESEARCH_MAP["bing_vip"], "Bing Strict Mode Enforced")
+            if domain_clean in SAFESEARCH_MAP["bing_domains"]:
+                return ("SAFESEARCH", SAFESEARCH_MAP["bing_vip"], "Bing Strict Mode Enforced")
 
-            for d_dom in SAFESEARCH_MAP["duckduckgo_domains"]:
-                if domain_clean == d_dom or domain_clean.endswith("." + d_dom):
-                    return ("SAFESEARCH", SAFESEARCH_MAP["duckduckgo_vip"], "DuckDuckGo SafeSearch Enforced")
+            if domain_clean in SAFESEARCH_MAP["duckduckgo_domains"]:
+                return ("SAFESEARCH", SAFESEARCH_MAP["duckduckgo_vip"], "DuckDuckGo SafeSearch Enforced")
 
         # Ưu tiên 3: Chặn Canary Domain của DoH để trình duyệt tự tắt DoH
         if self.active_categories.get("doh", True):

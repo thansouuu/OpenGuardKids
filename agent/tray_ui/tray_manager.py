@@ -13,9 +13,12 @@ Tuân thủ nghiêm ngặt đặc tả đồ án (Mục 1 NT1-NT5, Mục 2.2, F1
 6. Mục 2.2: Giao tiếp giữa Service (LocalSystem) và Tray UI (User Session) qua HTTP 127.0.0.1 có token cục bộ.
 """
 
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hmac
 import json
+import logging
+import mimetypes
+import os
 import secrets
 import socket
 import threading
@@ -23,6 +26,9 @@ import time
 import urllib.error
 import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import parse_qs, urlparse
+
+logger = logging.getLogger("ogk.agent.ipc")
 
 
 class AntiAbuseVisibilityError(RuntimeError):
@@ -38,9 +44,26 @@ class AntiAbuseVisibilityError(RuntimeError):
 
 class LocalIPCServer:
     """
-    Máy chủ IPC cục bộ chạy tại `127.0.0.1` trong tiến trình OGK-Agent Service.
-    Xác thực mọi yêu cầu từ Tray UI bằng Header `X-Local-IPC-Token` (Mục 2.2).
+    Máy chủ IPC cục bộ chạy tại `127.0.0.1` trong tiến trình OGK-Agent.
+    - Mọi endpoint `/ipc/*` yêu cầu Header `X-Local-IPC-Token` (Mục 2.2).
+    - Đa luồng (`ThreadingHTTPServer`) và có timeout socket: một kết nối treo không làm nghẽn các yêu cầu khác (AG-08).
+    - Từ chối yêu cầu có `Host` lạ (chống DNS rebinding từ trang web bên ngoài).
+    - Phục vụ bản build giao diện trẻ (React của TV3) từ `static_dir` tại `/` và `/assets/*` (không cần token,
+      chỉ chứa file tĩnh; dữ liệu nhạy cảm luôn nằm sau `/ipc/*`).
+
+    Endpoint:
+      GET  /ipc/status                       trạng thái agent (đồng hồ, khóa, phiên bản chính sách...)
+      GET  /ipc/my-day                       "Hôm nay con đã dùng gì" + nhật ký đổi luật (NT5, F3)
+      POST /ipc/request                      trẻ gửi yêu cầu xin thêm giờ / báo chặn nhầm (NT3)
+      POST /ipc/pair                         nhập mã ghép đôi 8 ký tự lúc cài đặt (chỉ khi chưa ghép đôi)
+      GET  /ipc/notifications?since=<ts>     thông báo cho trẻ (cảnh báo 10/5/1 phút, lý do bị chặn, lệnh từ phụ huynh)
+      GET  /ipc/audit                        nhật ký thay đổi luật của phụ huynh (NT5)
+      GET  /ipc/blocked                      các mục vừa bị chặn kèm lý do và người đặt luật (NT4)
+      POST /ipc/tray-status                  tray báo biểu tượng đã hiển thị hay không (F5 chống chạy ẩn)
     """
+
+    MAX_BODY_BYTES = 64 * 1024
+    REQUEST_TIMEOUT_SECONDS = 5.0
 
     def __init__(
         self,
@@ -50,6 +73,12 @@ class LocalIPCServer:
         get_status_cb: Optional[Callable[[], Dict[str, Any]]] = None,
         get_my_day_cb: Optional[Callable[[], Dict[str, Any]]] = None,
         submit_request_cb: Optional[Callable[[str, str, str], Dict[str, Any]]] = None,
+        pair_cb: Optional[Callable[[str, str], Dict[str, Any]]] = None,
+        get_notifications_cb: Optional[Callable[[int], List[Dict[str, Any]]]] = None,
+        get_audit_cb: Optional[Callable[[], List[Dict[str, Any]]]] = None,
+        get_blocked_cb: Optional[Callable[[], List[Dict[str, Any]]]] = None,
+        tray_status_cb: Optional[Callable[[bool], Dict[str, Any]]] = None,
+        static_dir: Optional[str] = None,
     ):
         self.host = host
         self.port = port
@@ -57,8 +86,14 @@ class LocalIPCServer:
         self.get_status_cb = get_status_cb
         self.get_my_day_cb = get_my_day_cb
         self.submit_request_cb = submit_request_cb
+        self.pair_cb = pair_cb
+        self.get_notifications_cb = get_notifications_cb
+        self.get_audit_cb = get_audit_cb
+        self.get_blocked_cb = get_blocked_cb
+        self.tray_status_cb = tray_status_cb
+        self.static_dir = static_dir
 
-        self._httpd: Optional[HTTPServer] = None
+        self._httpd: Optional[ThreadingHTTPServer] = None
         self._thread: Optional[threading.Thread] = None
         self.is_running = False
 
@@ -66,6 +101,30 @@ class LocalIPCServer:
         parent_server = self
 
         class _IPCHandler(BaseHTTPRequestHandler):
+            # Socket timeout cho mỗi kết nối: kết nối treo/chậm bị cắt, không giữ luồng mãi
+            timeout = LocalIPCServer.REQUEST_TIMEOUT_SECONDS
+
+            # ---------------- tiện ích ----------------
+            def _send_json(self, status_code: int, data: Any) -> None:
+                raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
+                self.send_response(status_code)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def _host_ok(self) -> bool:
+                host_header = (self.headers.get("Host") or "").strip().lower()
+                allowed = {
+                    f"127.0.0.1:{parent_server.port}",
+                    f"localhost:{parent_server.port}",
+                    "127.0.0.1",
+                    "localhost",
+                }
+                return host_header in allowed
+
             def _check_auth(self) -> bool:
                 client_token = self.headers.get("X-Local-IPC-Token", "")
                 if not client_token or not hmac.compare_digest(client_token, parent_server.ipc_token):
@@ -73,54 +132,166 @@ class LocalIPCServer:
                     return False
                 return True
 
-            def _send_json(self, status_code: int, data: Any) -> None:
-                raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
-                self.send_response(status_code)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
+            def _read_json_body(self) -> Optional[Dict[str, Any]]:
+                """Đọc body JSON an toàn. Trả None (đã gửi lỗi 400/413) nếu không hợp lệ."""
+                raw_len = self.headers.get("Content-Length", "0") or "0"
+                try:
+                    length = int(raw_len)
+                except (TypeError, ValueError):
+                    self._send_json(400, {"error": "Content-Length không hợp lệ"})
+                    return None
+                if length < 0:
+                    self._send_json(400, {"error": "Content-Length không hợp lệ"})
+                    return None
+                if length > LocalIPCServer.MAX_BODY_BYTES:
+                    self._send_json(413, {"error": "Nội dung yêu cầu quá lớn"})
+                    return None
+                try:
+                    body = self.rfile.read(length).decode("utf-8") if length else "{}"
+                    payload = json.loads(body or "{}")
+                except (UnicodeDecodeError, ValueError):
+                    self._send_json(400, {"error": "Body không phải JSON hợp lệ"})
+                    return None
+                if not isinstance(payload, dict):
+                    self._send_json(400, {"error": "Body phải là một đối tượng JSON"})
+                    return None
+                return payload
+
+            def _serve_static(self, url_path: str) -> None:
+                root = parent_server.static_dir
+                if not root or not os.path.isdir(root):
+                    self._send_json(404, {"error": "Chưa có bản build giao diện trẻ (agent/tray_ui/web/)."})
+                    return
+                rel = url_path.lstrip("/") or "index.html"
+                root_real = os.path.realpath(root)
+                target = os.path.realpath(os.path.join(root_real, rel))
+                # Chống path traversal: file phải nằm trong thư mục static
+                if target != root_real and not target.startswith(root_real + os.sep):
+                    self._send_json(404, {"error": "Not Found"})
+                    return
+                if os.path.isdir(target):
+                    target = os.path.join(target, "index.html")
+                if not os.path.isfile(target):
+                    self._send_json(404, {"error": "Not Found"})
+                    return
+                ctype = mimetypes.guess_type(target)[0] or "application/octet-stream"
+                with open(target, "rb") as fh:
+                    raw = fh.read()
+                self.send_response(200)
+                self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith("text/") or ctype.endswith("javascript") else ""))
                 self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
                 self.end_headers()
                 self.wfile.write(raw)
 
+            def _run(self, fn: Callable[[], None]) -> None:
+                try:
+                    fn()
+                except (BrokenPipeError, ConnectionError, TimeoutError):
+                    pass  # client đã đóng kết nối
+                except Exception:
+                    logger.exception("IPC xử lý %s %s thất bại", self.command, self.path)
+                    try:
+                        self._send_json(500, {"error": "Lỗi nội bộ của OGK-Agent"})
+                    except Exception:
+                        pass
+
+            # ---------------- GET ----------------
             def do_GET(self):
+                self._run(self._handle_get)
+
+            def _handle_get(self):
+                if not self._host_ok():
+                    self._send_json(403, {"error": "Host không được phép"})
+                    return
+                parsed = urlparse(self.path)
+                path = parsed.path
+                if not path.startswith("/ipc/"):
+                    self._serve_static(path)
+                    return
                 if not self._check_auth():
                     return
-                if self.path == "/ipc/status":
-                    status_data = parent_server.get_status_cb() if parent_server.get_status_cb else {}
-                    self._send_json(200, status_data)
-                elif self.path == "/ipc/my-day":
-                    report_data = parent_server.get_my_day_cb() if parent_server.get_my_day_cb else {}
-                    self._send_json(200, report_data)
+                query = parse_qs(parsed.query)
+
+                if path == "/ipc/status":
+                    self._send_json(200, parent_server.get_status_cb() if parent_server.get_status_cb else {})
+                elif path == "/ipc/my-day":
+                    self._send_json(200, parent_server.get_my_day_cb() if parent_server.get_my_day_cb else {})
+                elif path == "/ipc/notifications":
+                    try:
+                        since = int((query.get("since") or ["0"])[0])
+                    except ValueError:
+                        since = 0
+                    items = parent_server.get_notifications_cb(since) if parent_server.get_notifications_cb else []
+                    self._send_json(200, {"items": items})
+                elif path == "/ipc/audit":
+                    items = parent_server.get_audit_cb() if parent_server.get_audit_cb else []
+                    self._send_json(200, {"items": items})
+                elif path == "/ipc/blocked":
+                    items = parent_server.get_blocked_cb() if parent_server.get_blocked_cb else []
+                    self._send_json(200, {"items": items})
                 else:
                     self._send_json(404, {"error": "IPC Endpoint Not Found"})
 
+            # ---------------- POST ----------------
             def do_POST(self):
+                self._run(self._handle_post)
+
+            def _handle_post(self):
+                if not self._host_ok():
+                    self._send_json(403, {"error": "Host không được phép"})
+                    return
+                path = urlparse(self.path).path
+                if not path.startswith("/ipc/"):
+                    self._send_json(404, {"error": "IPC Endpoint Not Found"})
+                    return
                 if not self._check_auth():
                     return
-                if self.path == "/ipc/request":
-                    length = int(self.headers.get("Content-Length", 0))
-                    raw_body = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
+                payload = self._read_json_body()
+                if payload is None:
+                    return
+
+                if path == "/ipc/request":
+                    req_type = str(payload.get("request_type", "TIME_EXTENSION"))
+                    subject = str(payload.get("subject", "15"))
+                    reason = str(payload.get("reason", "Con xin thêm giờ học bài"))
+                    if parent_server.submit_request_cb:
+                        res = parent_server.submit_request_cb(req_type, subject, reason)
+                    else:
+                        res = {"status": "queued", "request_type": req_type, "subject": subject}
+                    self._send_json(201, res)
+                elif path == "/ipc/pair":
+                    if not parent_server.pair_cb:
+                        self._send_json(404, {"error": "Ghép đôi chưa được hỗ trợ"})
+                        return
                     try:
-                        payload = json.loads(raw_body)
-                        req_type = str(payload.get("request_type", "TIME_EXTENSION"))
-                        subject = str(payload.get("subject", "15"))
-                        reason = str(payload.get("reason", "Con xin thêm giờ học bài"))
-                        if parent_server.submit_request_cb:
-                            res = parent_server.submit_request_cb(req_type, subject, reason)
-                        else:
-                            res = {"status": "queued", "request_type": req_type, "subject": subject}
-                        self._send_json(201, res)
-                    except Exception as e:
-                        self._send_json(400, {"error": str(e)})
+                        res = parent_server.pair_cb(
+                            str(payload.get("code", "")),
+                            str(payload.get("device_name", "")),
+                        )
+                    except (ValueError, RuntimeError) as exc:
+                        self._send_json(400, {"error": str(exc)})
+                        return
+                    self._send_json(201, res)
+                elif path == "/ipc/tray-status":
+                    visible = bool(payload.get("visible", False))
+                    res = parent_server.tray_status_cb(visible) if parent_server.tray_status_cb else {"ok": True}
+                    self._send_json(200, res)
                 else:
                     self._send_json(404, {"error": "IPC Endpoint Not Found"})
 
             def log_message(self, format, *args):
                 pass
 
-        self._httpd = HTTPServer((self.host, self.port), _IPCHandler)
+        class _Server(ThreadingHTTPServer):
+            daemon_threads = True
+
+        self._httpd = _Server((self.host, self.port), _IPCHandler)
         self.port = self._httpd.server_port
         self.is_running = True
-        self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
+        self._thread = threading.Thread(target=self._httpd.serve_forever, name="ogk-ipc-server", daemon=True)
         self._thread.start()
         return self.port
 
@@ -169,6 +340,25 @@ class LocalIPCClient:
             "/ipc/request",
             payload={"request_type": request_type, "subject": subject, "reason": reason},
         )
+
+    def get_notifications(self, since: int = 0) -> List[Dict[str, Any]]:
+        code, data = self._call("GET", f"/ipc/notifications?since={int(since)}")
+        return data.get("items", []) if code == 200 and isinstance(data, dict) else []
+
+    def get_audit(self) -> List[Dict[str, Any]]:
+        code, data = self._call("GET", "/ipc/audit")
+        return data.get("items", []) if code == 200 and isinstance(data, dict) else []
+
+    def get_blocked(self) -> List[Dict[str, Any]]:
+        code, data = self._call("GET", "/ipc/blocked")
+        return data.get("items", []) if code == 200 and isinstance(data, dict) else []
+
+    def pair(self, code: str, device_name: str = "") -> Tuple[int, Any]:
+        return self._call("POST", "/ipc/pair", payload={"code": code, "device_name": device_name})
+
+    def report_tray_status(self, visible: bool) -> Tuple[int, Any]:
+        """Tray báo cho service biết biểu tượng khay đã hiển thị hay chưa (F5)."""
+        return self._call("POST", "/ipc/tray-status", payload={"visible": bool(visible)})
 
 
 # ==============================================================================
@@ -233,7 +423,14 @@ class TrayUIManager:
             "category": category,
         }
         self.notifications_history.append(item)
+        # Giữ tối đa 200 thông báo gần nhất để không phình RAM khi agent chạy nhiều ngày
+        if len(self.notifications_history) > 200:
+            del self.notifications_history[: len(self.notifications_history) - 200]
         return item
+
+    def get_notifications_since(self, since_ts: int = 0) -> List[Dict[str, Any]]:
+        """Thông báo có ts > since_ts (cho GET /ipc/notifications)."""
+        return [dict(n) for n in self.notifications_history if int(n.get("ts", 0)) > int(since_ts)]
 
     def notify_quota_warning(self, remaining_minutes: int, warning_type: str = "BUDGET_LOW") -> Dict[str, Any]:
         """Cảnh báo trước 10, 5 và 1 phút hoặc thông báo ân hạn 60 giây lưu bài (NT1 & F1)."""

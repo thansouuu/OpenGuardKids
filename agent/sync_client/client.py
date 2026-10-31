@@ -13,19 +13,22 @@ Tuân thủ nghiêm ngặt đặc tả đồ án (Mục 2.3, F1, F2, F3, F4, F5,
 
 import hashlib
 import hmac
+import http.client
 import json
+import logging
 import os
 import platform
 import socket
-import os
 import ssl
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 import uuid
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from collections import deque
+from urllib.parse import urlparse
+from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple
+
+logger = logging.getLogger("ogk.agent.sync")
 
 _AGENT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _AGENT_ROOT not in sys.path:
@@ -41,6 +44,11 @@ except ImportError:
     from dns_proxy.rules import PolicyRuleEngine
     from process_monitor.models import AppCategory, ScreenTimePolicy
     from process_monitor.manager import ScreenTimeManager
+
+try:
+    from .ws_client import DeviceWebSocketClient
+except ImportError:
+    from sync_client.ws_client import DeviceWebSocketClient
 
 
 class CertificatePinningError(ssl.SSLError):
@@ -82,19 +90,50 @@ def verify_certificate_pin(der_cert_bytes: bytes, expected_sha256_pin: str) -> b
     return True
 
 
-def build_tls12_ssl_context(ca_file: Optional[str] = None, allow_self_signed_lab: bool = True) -> ssl.SSLContext:
+def build_tls12_ssl_context(
+    ca_file: Optional[str] = None,
+    allow_self_signed_lab: bool = False,
+    pinned: bool = False,
+) -> ssl.SSLContext:
     """
-    Khởi tạo SSLContext bắt buộc tối thiểu TLS 1.2+ theo mục F5.
-    Hỗ trợ CA tự ký trong môi trường phòng lab kết hợp với kiểm tra Certificate Pinning.
+    SSLContext tối thiểu TLS 1.2 (F5). MẶC ĐỊNH BẬT xác thực chứng chỉ (AG-16):
+    - có `ca_file` (CA tự ký của phòng lab): xác thực đầy đủ chuỗi + tên máy chủ theo CA đó;
+    - `pinned=True` (đã ghim SHA-256): bỏ xác thực chuỗi CA, thay bằng so khớp vân tay chứng chỉ NGAY TRÊN
+      kết nối đang dùng (xem PinnedHTTPSConnection / _open_tls_socket) - MITM không có đúng chứng chỉ thì bị từ chối;
+    - `allow_self_signed_lab=True` hoặc biến môi trường OGK_ALLOW_INSECURE_LAB=1: tắt xác thực (CHỈ để thử nghiệm);
+    - còn lại: dùng kho CA của hệ điều hành.
     """
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     if ca_file and os.path.exists(ca_file):
         ctx.load_verify_locations(cafile=ca_file)
-    elif allow_self_signed_lab:
+    elif pinned:
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
+    elif allow_self_signed_lab or os.getenv("OGK_ALLOW_INSECURE_LAB", "") == "1":
+        logger.warning("TẮT xác thực chứng chỉ TLS (OGK_ALLOW_INSECURE_LAB) - chỉ dùng trong phòng lab!")
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    else:
+        ctx.load_default_certs()
     return ctx
+
+
+class PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS kiểm tra vân tay chứng chỉ ngay sau bắt tay TLS và TRƯỚC KHI gửi bất kỳ byte yêu cầu nào."""
+
+    def __init__(self, host, port=None, expected_pin: str = "", **kwargs):
+        super().__init__(host, port, **kwargs)
+        self.expected_pin = expected_pin
+
+    def connect(self):
+        super().connect()
+        if self.expected_pin:
+            try:
+                verify_certificate_pin(self.sock.getpeercert(binary_form=True) or b"", self.expected_pin)
+            except CertificatePinningError:
+                self.close()
+                raise
 
 
 class AgentSyncClient:
@@ -133,14 +172,24 @@ class AgentSyncClient:
         heartbeat_interval_sec: int = 60,
         custom_transport: Optional[Any] = None,
         on_urgent_command: Optional[Callable[[str, Dict[str, Any]], None]] = None,
+        on_paired: Optional[Callable[[str, int], None]] = None,
+        enable_websocket: bool = True,
+        pre_flush_hook: Optional[Callable[[], Any]] = None,
+        on_heartbeat_ok: Optional[Callable[[], None]] = None,
+        ca_file: Optional[str] = None,
     ):
         self.server_url = server_url.rstrip("/")
+        self.on_paired = on_paired
+        self.pre_flush_hook = pre_flush_hook      # xả hàng đợi ghi nền trước khi đẩy lô lên server
+        self.on_heartbeat_ok = on_heartbeat_ok    # được gọi mỗi khi heartbeat thành công
+        self.enable_websocket = enable_websocket
         self.cache = cache or LocalAgentCache()
         self.rule_engine = rule_engine or PolicyRuleEngine()
         self.screen_time_manager = screen_time_manager
         self.pinned_cert_sha256 = (
             pinned_cert_sha256 or os.getenv("OGK_PINNED_CERT_SHA256", "").strip()
         )
+        self.ca_file = ca_file or os.getenv("OGK_CA_FILE", "").strip() or None
         self.heartbeat_interval_sec = heartbeat_interval_sec
         self.custom_transport = custom_transport
         self.on_urgent_command = on_urgent_command
@@ -149,7 +198,21 @@ class AgentSyncClient:
         self.lock_reason: str = ""
         self._running = False
         self._hb_thread: Optional[threading.Thread] = None
-        self._ws_thread: Optional[threading.Thread] = None
+
+        # Chống xử lý trùng một lệnh khẩn (có thể đến cả qua WebSocket lẫn heartbeat)
+        self._seen_command_ids: Set[str] = set()
+        self._seen_command_order: Deque[str] = deque(maxlen=200)
+
+        # Kênh lệnh khẩn thời gian thực (< 5 giây). Không dùng với custom_transport (kiểm thử).
+        self._ws_client: Optional[DeviceWebSocketClient] = None
+        if self.enable_websocket and self.custom_transport is None:
+            self._ws_client = DeviceWebSocketClient(
+                server_url=self.server_url,
+                get_credentials=self.cache.load_device_credentials,
+                get_token=self._current_access_token,
+                on_message=self.handle_remote_command,
+                socket_factory=self._open_tls_socket if self.server_url.lower().startswith("https://") else None,
+            )
 
         # Khôi phục chính sách từ bộ đệm SQLite khi khởi động (Offline-first - Mục 2.3)
         self._restore_cached_policy_on_startup()
@@ -166,15 +229,39 @@ class AgentSyncClient:
     # --------------------------------------------------------------------------
     # 1. TẦNG TRUYỀN TẢI HTTP/HTTPS CÓ KIỂM TRA CERTIFICATE PINNING (MỤC F5)
     # --------------------------------------------------------------------------
-    def _verify_live_https_pin(self, host: str, port: int) -> None:
-        """Kiểm tra trực tiếp chứng chỉ X.509 của máy chủ HTTPS trước khi trao đổi dữ liệu."""
-        if not self.pinned_cert_sha256:
-            return
-        ctx = build_tls12_ssl_context(allow_self_signed_lab=True)
-        with socket.create_connection((host, port), timeout=5.0) as raw_sock:
-            with ctx.wrap_socket(raw_sock, server_hostname=host) as tls_sock:
-                der_cert = tls_sock.getpeercert(binary_form=True)
-                verify_certificate_pin(der_cert or b"", self.pinned_cert_sha256)
+    def _open_tls_socket(self, host: str, port: int) -> ssl.SSLSocket:
+        """Mở socket TLS đã xác thực (CA/hệ điều hành) và đã so khớp vân tay chứng chỉ - dùng cho WebSocket (wss)."""
+        ctx = build_tls12_ssl_context(ca_file=self.ca_file, pinned=bool(self.pinned_cert_sha256))
+        raw = socket.create_connection((host, port), timeout=8.0)
+        try:
+            tls = ctx.wrap_socket(raw, server_hostname=host)
+            if self.pinned_cert_sha256:
+                verify_certificate_pin(tls.getpeercert(binary_form=True) or b"", self.pinned_cert_sha256)
+            return tls
+        except Exception:
+            raw.close()
+            raise
+
+    def _http_roundtrip(self, method: str, url: str, body: Optional[bytes], headers: Dict[str, str]) -> Tuple[int, str]:
+        """Một request HTTP/HTTPS. Với HTTPS: TLS >= 1.2, xác thực chứng chỉ và ghim vân tay TRÊN CHÍNH kết nối này."""
+        parsed = urlparse(url)
+        is_https = parsed.scheme.lower() == "https"
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port or (443 if is_https else 80)
+        target = (parsed.path or "/") + (("?" + parsed.query) if parsed.query else "")
+        if is_https:
+            ctx = build_tls12_ssl_context(ca_file=self.ca_file, pinned=bool(self.pinned_cert_sha256))
+            conn: http.client.HTTPConnection = PinnedHTTPSConnection(
+                host, port, expected_pin=self.pinned_cert_sha256, timeout=8.0, context=ctx
+            )
+        else:
+            conn = http.client.HTTPConnection(host, port, timeout=8.0)
+        try:
+            conn.request(method, target, body=body, headers=headers)
+            resp = conn.getresponse()
+            return resp.status, resp.read().decode("utf-8", errors="ignore")
+        finally:
+            conn.close()
 
     def _request_json(
         self,
@@ -201,30 +288,17 @@ class AgentSyncClient:
                 return (resp.status_code, {})
 
         url = f"{self.server_url}{path}"
-        if url.lower().startswith("https://") and self.pinned_cert_sha256:
-            parsed = urllib.request.urlparse(url)
-            host = parsed.hostname or "127.0.0.1"
-            port = parsed.port or 443
-            self._verify_live_https_pin(host, port)
-
         body_bytes = json.dumps(payload).encode("utf-8") if payload is not None else None
-        req = urllib.request.Request(url, data=body_bytes, headers=req_headers, method=method.upper())
-        ssl_ctx = build_tls12_ssl_context() if url.lower().startswith("https://") else None
-
         try:
-            with urllib.request.urlopen(req, timeout=8.0, context=ssl_ctx) as resp:
-                raw_text = resp.read().decode("utf-8")
-                return (resp.status, json.loads(raw_text) if raw_text else {})
-        except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="ignore")
-            try:
-                return (e.code, json.loads(err_body))
-            except Exception:
-                return (e.code, {"detail": err_body})
+            status, text = self._http_roundtrip(method.upper(), url, body_bytes, req_headers)
         except CertificatePinningError:
             raise
         except Exception as e:
             return (0, {"detail": str(e)})
+        try:
+            return (status, json.loads(text) if text else {})
+        except ValueError:
+            return (status, {"detail": text})
 
     # --------------------------------------------------------------------------
     # 2. GHÉP ĐÔI THIẾT BỊ BẰNG MÃ 8 KÝ TỰ & LÀM MỚI TOKEN 15 PHÚT (MỤC 2.3 & F5)
@@ -270,11 +344,18 @@ class AgentSyncClient:
             refresh_token=refresh_token,
             hmac_secret=hmac_secret,
             expires_in=expires_in,
+            child_view_token=str(data.get("child_view_token", "")),
         )
 
         initial_policy = data.get("policy")
         if initial_policy:
             self.verify_and_apply_policy_bundle(initial_policy, hmac_secret=hmac_secret)
+
+        if self.on_paired is not None:
+            try:
+                self.on_paired(device_id, child_id)
+            except Exception:
+                logger.exception("on_paired thất bại")
 
         return data
 
@@ -307,6 +388,11 @@ class AgentSyncClient:
             )
             return data["access_token"]
         return None
+
+    def _current_access_token(self) -> str:
+        """Access token còn hạn (tự làm mới nếu sắp hết) - dùng cho kết nối WebSocket."""
+        header = self.get_valid_auth_headers().get("Authorization", "")
+        return header[len("Bearer "):] if header.startswith("Bearer ") else ""
 
     def get_valid_auth_headers(self) -> Dict[str, str]:
         """Lấy Header Authorization Bearer kèm tự động xoay vòng token nếu sắp hết hạn 15 phút."""
@@ -400,6 +486,16 @@ class AgentSyncClient:
             if "curfew_enabled" in signable_policy:
                 pol.curfew_enabled = bool(signable_policy["curfew_enabled"])
 
+            # Ngân sách theo nhóm ứng dụng (AG-23): {"STUDY": None, "GAMES": 45}; bỏ qua giá trị không hợp lệ
+            if isinstance(signable_policy.get("app_budgets"), dict):
+                budgets: Dict[str, Optional[int]] = {}
+                for key, value in signable_policy["app_budgets"].items():
+                    if value is None:
+                        budgets[str(key).upper()] = None
+                    elif isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+                        budgets[str(key).upper()] = int(value)
+                pol.app_budgets = budgets
+
             if "curfew_start" in signable_policy and isinstance(signable_policy["curfew_start"], str):
                 parts = signable_policy["curfew_start"].split(":")
                 if len(parts) == 2:
@@ -443,6 +539,26 @@ class AgentSyncClient:
             return self.verify_and_apply_policy_bundle(data, hmac_secret=creds["hmac_secret"])
         return False
 
+    def fetch_and_cache_audit_logs(self, limit: int = 30) -> int:
+        """
+        Tải nhật ký thay đổi luật của phụ huynh (`GET /api/v1/audit/{child_id}`) và lưu bản sao cục bộ để trẻ xem
+        được cả khi mất mạng (NT5). Trả về số mục đã lưu (0 nếu lỗi / chưa ghép đôi).
+        """
+        creds = self.cache.load_device_credentials()
+        if not creds:
+            return 0
+        status_code, data = self._request_json(
+            "GET",
+            f"/api/v1/audit/{creds['child_id']}?page=1&limit={int(limit)}",
+            headers=self.get_valid_auth_headers(),
+        )
+        if status_code != 200 or not isinstance(data, dict):
+            return 0
+        items = data.get("items") or []
+        if items:
+            self.cache.save_audit_logs_snapshot(items)
+        return len(items)
+
     # --------------------------------------------------------------------------
     # 4. NHỊP TIM 60 GIÂY, ĐỒNG BỘ SỰ KIỆN LÔ & LỆNH KHẨN CẤP (MỤC 2.3, F3, F4)
     # --------------------------------------------------------------------------
@@ -475,8 +591,17 @@ class AgentSyncClient:
         if status_code != 200 or not isinstance(data, dict):
             return None
 
+        # Liên lạc thành công: cập nhật mốc "lần cuối kết nối" và báo cho orchestrator (AG-12)
+        self.cache.touch_last_synced()
+        if self.on_heartbeat_ok is not None:
+            try:
+                self.on_heartbeat_ok()
+            except Exception:
+                logger.exception("on_heartbeat_ok thất bại")
+
         if data.get("sync_policy_required"):
             self.fetch_and_apply_latest_policy()
+            self.fetch_and_cache_audit_logs()
 
         for cmd in data.get("pending_commands", []):
             self.handle_remote_command(cmd)
@@ -486,27 +611,36 @@ class AgentSyncClient:
         self.flush_offline_requests()
         return data
 
-    def flush_offline_events(self, batch_size: int = 100) -> int:
+    def flush_offline_events(self, batch_size: int = 200, max_batches: int = 50) -> int:
         """
         Đồng bộ các sự kiện chuẩn 7 trường F3 từ bộ đệm SQLite lên `/api/v1/events/batch` (Mục 2.3 & F3).
-        Sử dụng `idempotency_key` để đảm bảo không bao giờ bị đếm trùng sự kiện.
+        Đẩy LẶP từng lô (tối đa 500 sự kiện/lô theo hợp đồng giao thức) cho đến khi hết hàng đợi hoặc gặp lỗi,
+        để hàng đợi không phình mãi. `idempotency_key` đảm bảo không bao giờ bị đếm trùng.
         """
         if not self.cache.load_device_credentials():
             return 0
-        unsynced = self.cache.get_unsynced_events(limit=batch_size)
-        if not unsynced:
-            return 0
-
-        status_code, _ = self._request_json(
-            "POST",
-            "/api/v1/events/batch",
-            payload=unsynced,
-            headers=self.get_valid_auth_headers(),
-        )
-        if status_code in (200, 201):
+        if self.pre_flush_hook is not None:
+            try:
+                self.pre_flush_hook()
+            except Exception:
+                logger.exception("pre_flush_hook thất bại")
+        batch_size = max(1, min(int(batch_size), 500))
+        total_synced = 0
+        for _ in range(max_batches):
+            unsynced = self.cache.get_unsynced_events(limit=batch_size)
+            if not unsynced:
+                break
+            status_code, _ = self._request_json(
+                "POST",
+                "/api/v1/events/batch",
+                payload=unsynced,
+                headers=self.get_valid_auth_headers(),
+            )
+            if status_code not in (200, 201):
+                break
             keys = [item["idempotency_key"] for item in unsynced]
-            return self.cache.mark_events_synced(keys)
-        return 0
+            total_synced += self.cache.mark_events_synced(keys)
+        return total_synced
 
     def submit_child_unlock_request(self, request_type: str, subject: str, reason: str) -> Dict[str, Any]:
         """
@@ -557,6 +691,17 @@ class AgentSyncClient:
         - `SYNC_POLICY`     : Tải và xác thực chữ ký HMAC-SHA256 gói chính sách mới.
         - `WIPE_LOCAL_CACHE`: Xóa toàn bộ dữ liệu sự kiện trong bộ đệm SQLite của Agent (Mục F3 BẮT BUỘC).
         """
+        # Bỏ qua lệnh đã xử lý (cùng command_id có thể đến cả qua WebSocket lẫn heartbeat)
+        command_id = command_msg.get("command_id")
+        if command_id:
+            command_id = str(command_id)
+            if command_id in self._seen_command_ids:
+                return
+            if len(self._seen_command_order) == self._seen_command_order.maxlen:
+                self._seen_command_ids.discard(self._seen_command_order[0])
+            self._seen_command_ids.add(command_id)
+            self._seen_command_order.append(command_id)
+
         cmd_type = str(command_msg.get("type", "")).upper()
         payload = command_msg.get("payload") or {}
 
@@ -594,6 +739,7 @@ class AgentSyncClient:
 
         elif cmd_type == "SYNC_POLICY":
             self.fetch_and_apply_latest_policy()
+            self.fetch_and_cache_audit_logs()
 
         elif cmd_type == "WIPE_LOCAL_CACHE":
             # Mục F3 BẮT BUỘC: Nút 'Xóa toàn bộ dữ liệu của con tôi' xóa đồng thời trên server và bộ đệm agent
@@ -614,7 +760,7 @@ class AgentSyncClient:
                 self.send_heartbeat()
                 self.cache.purge_expired_events_90d()
             except Exception:
-                pass
+                logger.exception("Vòng heartbeat gặp lỗi (sẽ thử lại ở chu kỳ sau)")
             for _ in range(self.heartbeat_interval_sec):
                 if not self._running:
                     break
@@ -626,8 +772,16 @@ class AgentSyncClient:
         self._running = True
         self._hb_thread = threading.Thread(target=self._heartbeat_loop, daemon=True)
         self._hb_thread.start()
+        if self._ws_client is not None:
+            self._ws_client.start()
 
     def stop_background_sync(self) -> None:
         self._running = False
+        if self._ws_client is not None:
+            self._ws_client.stop()
         if self._hb_thread:
             self._hb_thread.join(timeout=2.0)
+
+    @property
+    def websocket_connected(self) -> bool:
+        return bool(self._ws_client and self._ws_client.connected)

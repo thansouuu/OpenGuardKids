@@ -189,13 +189,17 @@ class BlockPageHandler(BaseHTTPRequestHandler):
         pass
 
 
-def run_block_server(port: int = 80, on_unblock_callback=None, rule_engine: Optional[PolicyRuleEngine] = None):
-    """Khởi động Mini HTTP Block Server."""
+def create_block_server(port: int = 80, on_unblock_callback=None, rule_engine: Optional[PolicyRuleEngine] = None):
+    """Tạo (chưa chạy) Mini HTTP Block Server để service có thể chạy trong luồng nền và dừng bằng `shutdown()`."""
     BlockPageHandler.on_unblock_request_callback = on_unblock_callback
     if rule_engine is not None:
         BlockPageHandler.rule_engine = rule_engine
-    server_address = ("127.0.0.1", port)
-    httpd = HTTPServer(server_address, BlockPageHandler)
+    return HTTPServer(("127.0.0.1", port), BlockPageHandler)
+
+
+def run_block_server(port: int = 80, on_unblock_callback=None, rule_engine: Optional[PolicyRuleEngine] = None):
+    """Khởi động Mini HTTP Block Server (chặn luồng gọi cho đến khi bị dừng)."""
+    httpd = create_block_server(port, on_unblock_callback, rule_engine)
     print(f"[BlockServer] Đang phục vụ trang giải thích tại http://127.0.0.1:{port}")
     try:
         httpd.serve_forever()

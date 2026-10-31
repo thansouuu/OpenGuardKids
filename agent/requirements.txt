@@ -1,0 +1,10 @@
+# OGK-Agent - thư viện chạy (Python 3.11+, Windows 10/11)
+dnslib>=0.9.23          # DNS proxy
+psutil>=5.9             # theo dõi / kết thúc tiến trình
+pywin32>=306            # Windows Service (win32serviceutil), DPAPI dự phòng
+cryptography>=42        # AES-256-GCM cho token lưu cục bộ
+websockets>=12          # WebSocket client nhận lệnh khẩn < 5 giây (API đồng bộ websockets.sync)
+
+# Tray UI (do TV3 làm trong agent/tray_ui/tray_app.py)
+pystray>=0.19
+Pillow>=10

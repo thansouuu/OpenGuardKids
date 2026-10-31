@@ -6,11 +6,40 @@ Mục đích: Quản lý ngân sách thời gian sử dụng màn hình (Screen-
           và cơ chế xin thêm giờ (NT3).
 """
 
+import logging
+import sys
 import time
 import datetime
 from typing import Dict, List, Optional, Callable, Set, Any
 import ctypes
 import psutil
+
+logger = logging.getLogger("ogk.agent.screen_time")
+
+# Nhóm ứng dụng được TÍNH VÀO HẠN MỨC NGÀY (F1: "đếm thời gian sử dụng thực").
+# UNCLASSIFIED (trình duyệt, ứng dụng chưa gán nhãn) cũng bị tính để thời gian lướt web không bị bỏ sót;
+# ứng dụng học tập (STUDY/EDUCATION) và tiến trình hệ thống (SYSTEM) không trừ vào hạn mức.
+QUOTA_CATEGORIES = ("ENTERTAINMENT", "GAMES", "SOCIAL", "INAPPROPRIATE", "UNCLASSIFIED")
+
+# Ngân sách theo nhóm (AG-23): nhóm ứng dụng nào không có khóa riêng trong `app_budgets` thì dùng khóa dự phòng này.
+# Ví dụ GAMES có ngân sách riêng (45 phút) -> chỉ trò chơi bị trừ vào đó; SOCIAL/UNCLASSIFIED rơi về ENTERTAINMENT.
+BUDGET_FALLBACK = {
+    "EDUCATION": "STUDY",
+    "SOCIAL": "ENTERTAINMENT",
+    "GAMES": "ENTERTAINMENT",
+    "INAPPROPRIATE": "ENTERTAINMENT",
+    "UNCLASSIFIED": "ENTERTAINMENT",
+}
+
+
+def _default_lock_workstation() -> bool:
+    """Khóa phiên đăng nhập hiện tại (Win+L). Chỉ có tác dụng khi gọi từ tiến trình CHẠY TRONG PHIÊN NGƯỜI DÙNG."""
+    if sys.platform != "win32":
+        return False
+    try:
+        return bool(ctypes.windll.user32.LockWorkStation())
+    except Exception:
+        return False
 
 try:
     from .models import (
@@ -46,12 +75,26 @@ class ScreenTimeManager:
         device_id: str = "dev_local",
         child_id: str = "child_local",
         enable_ui_popup: bool = False,
+        on_event: Optional[Callable[[TelemetryEvent], None]] = None,
+        enable_real_actions: bool = False,
+        lock_fn: Optional[Callable[[], bool]] = None,
+        lock_cooldown_seconds: float = 10.0,
     ):
         self.policy = policy or ScreenTimePolicy()
         self.tracker = tracker or WindowTracker()
         self.device_id = device_id
         self.child_id = child_id
         self.enable_ui_popup = enable_ui_popup
+
+        # on_event(evt): mọi sự kiện F3 phát sinh ở đây được chuyển tiếp (vd. vào hàng đợi SQLite để gửi lên server).
+        self.on_event = on_event
+        # enable_real_actions=False (mặc định, an toàn cho test/dev): KHÔNG khóa máy, KHÔNG thu nhỏ cửa sổ,
+        # KHÔNG kết thúc tiến trình thật. Service bật True khi chạy thật trong phiên người dùng.
+        self.enable_real_actions = enable_real_actions
+        self._lock_fn = lock_fn
+        self.lock_cooldown_seconds = lock_cooldown_seconds
+        self._last_lock_mono: Optional[float] = None
+        self._grace_notified: bool = False
 
         # Callbacks sự kiện
         # on_warning(remaining_minutes: int, reason: str)
@@ -70,6 +113,10 @@ class ScreenTimeManager:
         self.entertainment_seconds_used: float = 0.0
         self.study_seconds_used: float = 0.0
         self.app_usage_seconds: Dict[str, float] = {}
+        # Bộ đếm độc lập theo NHÓM ngân sách (AG-23): {"GAMES": giây, "ENTERTAINMENT": giây, ...}
+        self.group_seconds_used: Dict[str, float] = {}
+        self._triggered_group_warnings: Set[str] = set()   # "GAMES:5" = đã cảnh báo còn 5 phút của nhóm GAMES
+        self._last_group_block_mono: Dict[str, float] = {}
 
         # Trạng thái khoảng ân hạn 60 giây để trẻ lưu bài (F1 BẮT BUỘC)
         self._grace_period_active: bool = False
@@ -88,6 +135,13 @@ class ScreenTimeManager:
         # Hàng đợi sự kiện chuẩn F3 (7 trường: ts, device_id, child_id, type, subject, duration_sec, policy_id)
         self.telemetry_events: List[TelemetryEvent] = []
         self._current_active_app: Optional[str] = None
+        self._session_seconds: float = 0.0          # thời lượng PHIÊN của ứng dụng đang dùng (cho app_stop)
+        self.total_active_seconds: float = 0.0      # tổng thời gian tương tác thực trong ngày (không tính SYSTEM)
+
+    def set_identity(self, device_id: str, child_id: Any) -> None:
+        """Gán định danh thật sau khi ghép đôi để sự kiện mang đúng device_id/child_id (thay cho dev_local)."""
+        self.device_id = str(device_id)
+        self.child_id = child_id
 
     def _record_f3_event(self, event_type: EventType, subject: str, duration_sec: float = 0.0) -> TelemetryEvent:
         """Ghi nhận sự kiện theo đúng lược đồ 7 trường của mục F3 & NT2."""
@@ -100,8 +154,90 @@ class ScreenTimeManager:
             duration_sec=int(round(duration_sec)),
             policy_id=self.policy.policy_id,
         )
+        # Giữ tối đa 500 sự kiện gần nhất trong RAM (nguồn chính thức là hàng đợi SQLite qua on_event)
         self.telemetry_events.append(evt)
+        if len(self.telemetry_events) > 500:
+            del self.telemetry_events[: len(self.telemetry_events) - 500]
+        if self.on_event is not None:
+            try:
+                self.on_event(evt)
+            except Exception:
+                logger.exception("on_event thất bại khi chuyển tiếp sự kiện %s", evt.type)
         return evt
+
+    # --------------------------------------------------------------------------
+    # LƯU / KHÔI PHỤC BỘ ĐẾM GIỜ QUA LẦN KHỞI ĐỘNG LẠI (AG-11)
+    # --------------------------------------------------------------------------
+    def export_state(self) -> Dict[str, Any]:
+        """Ảnh chụp bộ đếm trong ngày (không chứa tiêu đề cửa sổ/URL - NT2) để lưu xuống SQLite."""
+        return {
+            "version": 1,
+            "date": self._current_date,
+            "entertainment_seconds_used": self.entertainment_seconds_used,
+            "study_seconds_used": self.study_seconds_used,
+            "total_active_seconds": self.total_active_seconds,
+            "extra_minutes_granted": self.extra_minutes_granted,
+            "app_usage_seconds": dict(self.app_usage_seconds),
+            "group_seconds_used": dict(self.group_seconds_used),
+            "triggered_group_warnings": sorted(self._triggered_group_warnings),
+            "triggered_budget_warnings": sorted(self._triggered_budget_warnings),
+            "triggered_curfew_warnings": sorted(self._triggered_curfew_warnings),
+            "last_trusted_ts": self.get_trusted_timestamp(),
+        }
+
+    def restore_state(self, state: Optional[Dict[str, Any]], now_wall: Optional[float] = None,
+                      rewind_tolerance_seconds: float = 120.0) -> bool:
+        """
+        Khôi phục bộ đếm sau khi khởi động lại. Trả về True nếu đã khôi phục số liệu của NGÀY HIỆN TẠI.
+
+        Chống lùi đồng hồ qua lần khởi động lại: nếu giờ hệ thống hiện tại THẤP hơn mốc đồng hồ tin cậy đã lưu
+        lần trước quá `rewind_tolerance_seconds`, trẻ đã lùi giờ rồi restart -> giữ mốc cũ làm neo (đồng hồ tin cậy
+        không bị lùi), ghi sự kiện và báo `CLOCK_TAMPERED`. Nếu giờ hệ thống >= mốc cũ (kể cả khi máy tắt qua đêm)
+        thì dùng giờ hệ thống như bình thường.
+        """
+        if not state:
+            return False
+        now_wall = now_wall if now_wall is not None else time.time()
+        try:
+            last_trusted = float(state.get("last_trusted_ts", 0.0))
+        except (TypeError, ValueError):
+            last_trusted = 0.0
+
+        if last_trusted - now_wall > rewind_tolerance_seconds:
+            drift = int(round(now_wall - last_trusted))
+            self._anchor_wall_time = last_trusted
+            self._anchor_mono_time = time.monotonic()
+            self.clock_tampering_detected = True
+            reason = f"Phát hiện đồng hồ hệ thống bị lùi {-drift} giây so với lần chạy trước (khởi động lại)"
+            self.clock_tampering_events.append(
+                {"ts": int(last_trusted), "system_wall_ts": int(now_wall), "expected_ts": int(last_trusted),
+                 "drift_seconds": drift, "reason": reason}
+            )
+            self._record_f3_event(EventType.QUOTA_WARNING, "clock_tamper_detected", 0)
+            if self.on_action:
+                self.on_action("CLOCK_TAMPERED", "system_clock", reason)
+            self._current_date = self._get_today_str()
+
+        if state.get("date") != self._get_today_str():
+            return False  # sang ngày mới: bộ đếm bắt đầu lại từ 0
+
+        self.entertainment_seconds_used = float(state.get("entertainment_seconds_used", 0.0))
+        self.study_seconds_used = float(state.get("study_seconds_used", 0.0))
+        self.total_active_seconds = float(state.get("total_active_seconds", 0.0))
+        self.extra_minutes_granted = int(state.get("extra_minutes_granted", 0))
+        self.app_usage_seconds = {str(k): float(v) for k, v in (state.get("app_usage_seconds") or {}).items()}
+        self.group_seconds_used = {str(k): float(v) for k, v in (state.get("group_seconds_used") or {}).items()}
+        self._triggered_group_warnings = {str(x) for x in state.get("triggered_group_warnings", [])}
+        self._triggered_budget_warnings = {int(x) for x in state.get("triggered_budget_warnings", [])}
+        self._triggered_curfew_warnings = {int(x) for x in state.get("triggered_curfew_warnings", [])}
+        return True
+
+    def close_session(self) -> None:
+        """Ghi app_stop cho ứng dụng đang dùng (gọi khi agent dừng) để không mất thời lượng phiên cuối."""
+        if self._current_active_app:
+            self._record_f3_event(EventType.APP_STOP, self._current_active_app, self._session_seconds)
+            self._current_active_app = None
+            self._session_seconds = 0.0
 
     def get_trusted_timestamp(self, current_mono: Optional[float] = None) -> float:
         """
@@ -163,8 +299,13 @@ class ScreenTimeManager:
             self.entertainment_seconds_used = 0.0
             self.study_seconds_used = 0.0
             self.app_usage_seconds.clear()
+            self.group_seconds_used.clear()
+            self._triggered_group_warnings.clear()
+            self._last_group_block_mono.clear()
             self.extra_minutes_granted = 0
+            self.total_active_seconds = 0.0
             self._grace_period_active = False
+            self._grace_notified = False
             self.grace_period_remaining_seconds = float(self.policy.grace_period_seconds)
             self._triggered_budget_warnings.clear()
             self._triggered_curfew_warnings.clear()
@@ -180,6 +321,38 @@ class ScreenTimeManager:
         total_allowed = (base_limit_minutes + self.extra_minutes_granted) * 60.0
         remaining = total_allowed - self.entertainment_seconds_used
         return max(0.0, remaining)
+
+    # --------------------------------------------------------------------------
+    # NGÂN SÁCH THEO NHÓM ỨNG DỤNG (F1, AG-23)
+    # --------------------------------------------------------------------------
+    def get_budget_group(self, category: Any) -> Optional[str]:
+        """Nhóm ngân sách áp dụng cho một nhóm ứng dụng (None nếu chính sách không đặt ngân sách cho nhóm đó)."""
+        budgets = self.policy.app_budgets or {}
+        name = category.value if hasattr(category, "value") else str(category)
+        if name in budgets:
+            return name
+        fallback = BUDGET_FALLBACK.get(name)
+        if fallback in budgets:
+            return fallback
+        return None
+
+    def get_group_budget_minutes(self, group: str) -> Optional[int]:
+        """Ngân sách (phút) của nhóm; None = không giới hạn."""
+        value = (self.policy.app_budgets or {}).get(group)
+        if value is None:
+            return None
+        try:
+            return max(0, int(value))
+        except (TypeError, ValueError):
+            return None
+
+    def get_group_remaining_seconds(self, group: str) -> Optional[float]:
+        """Số giây còn lại của nhóm (đã tính giờ phụ huynh thưởng thêm); None nếu nhóm không giới hạn."""
+        minutes = self.get_group_budget_minutes(group)
+        if minutes is None:
+            return None
+        allowed = (minutes + self.extra_minutes_granted) * 60.0
+        return max(0.0, allowed - self.group_seconds_used.get(group, 0.0))
 
     def is_curfew_active(self, now: Optional[datetime.datetime] = None) -> bool:
         """
@@ -235,11 +408,16 @@ class ScreenTimeManager:
         if minutes > 0:
             self.extra_minutes_granted += minutes
             self._grace_period_active = False
+            self._grace_notified = False
             self.grace_period_remaining_seconds = float(self.policy.grace_period_seconds)
             # Reset một số cảnh báo để nếu còn thời gian thì cảnh báo lại khi sắp hết
             self._triggered_budget_warnings = {
                 w for w in self._triggered_budget_warnings
                 if self.get_remaining_entertainment_seconds() < w * 60
+            }
+            self._triggered_group_warnings = {
+                k for k in self._triggered_group_warnings
+                if (self.get_group_remaining_seconds(k.split(":")[0]) or 0.0) < int(k.split(":")[1]) * 60
             }
             self._record_f3_event(EventType.OVERRIDE_GRANTED, f"+{minutes}m", minutes * 60)
 
@@ -267,8 +445,9 @@ class ScreenTimeManager:
         if self.on_action:
             self.on_action("BLOCKED_APP", subject_name, reason)
 
-        # Kết thúc tiến trình nếu được yêu cầu (và không phải tiến trình hệ thống)
-        if terminate and window.pid > 0 and window.category != AppCategory.SYSTEM:
+        # Kết thúc tiến trình nếu được yêu cầu (và không phải tiến trình hệ thống).
+        # Chỉ làm thật khi enable_real_actions=True (service); mặc định tắt để test/dev không giết tiến trình thật.
+        if terminate and self.enable_real_actions and window.pid > 0 and window.category != AppCategory.SYSTEM:
             try:
                 proc = psutil.Process(window.pid)
                 proc.terminate()
@@ -295,12 +474,12 @@ class ScreenTimeManager:
 
     def tick(self, elapsed_seconds: float) -> Optional[WindowInfo]:
         """
-        Được gọi tuần tự theo chu kỳ (ví dụ mỗi 1 đến 5 giây):
+        Được gọi tuần tự theo chu kỳ (mỗi 1 đến 5 giây) bởi vòng lặp nền của service:
         1. Kiểm tra gian lận đồng hồ hệ thống (Anti-Clock Tampering - F1).
         2. Kiểm tra trạng thái Idle (quá 5 phút) hoặc khóa màn hình (F1).
         3. Xác định tiến trình đang hoạt động và đối chiếu SHA-256 (F2).
-        4. Tích lũy thời gian và kiểm tra cảnh báo 10, 5, 1 phút + ân hạn 60s (NT1 & F1).
-        5. Thực thi hạn chế nếu vi phạm ngân sách hoặc giờ giới nghiêm.
+        4. Tích lũy thời gian (mọi ứng dụng không phải SYSTEM; xem QUOTA_CATEGORIES) và cảnh báo 10, 5, 1 phút (NT1 & F1).
+        5. Thực thi hạn chế: hết hạn mức -> ân hạn 60 giây rồi khóa máy; ngoài khung giờ -> khóa ngay (F1).
         """
         # 1. Phát hiện chỉnh đồng hồ hệ thống
         self.check_clock_tampering()
@@ -317,15 +496,13 @@ class ScreenTimeManager:
         # Tên tiến trình chuẩn hóa (ưu tiên tên gốc từ SHA-256 nếu trẻ đổi tên file .exe - F2)
         pname = (window.canonical_name or window.process_name).lower()
 
-        # Ghi nhận sự kiện chuyển đổi ứng dụng chuẩn F3 (app_start / app_stop)
+        # Ghi nhận sự kiện chuyển đổi ứng dụng chuẩn F3 (app_start / app_stop).
+        # app_stop mang thời lượng của PHIÊN vừa kết thúc (không phải tổng cộng dồn cả ngày).
         if pname != self._current_active_app:
             if self._current_active_app:
-                self._record_f3_event(
-                    EventType.APP_STOP,
-                    self._current_active_app,
-                    self.app_usage_seconds.get(self._current_active_app, 0.0),
-                )
+                self._record_f3_event(EventType.APP_STOP, self._current_active_app, self._session_seconds)
             self._current_active_app = pname
+            self._session_seconds = 0.0
             self._record_f3_event(EventType.APP_START, pname, 0)
 
         # 3. Kiểm tra ứng dụng có nằm trong danh sách bị chặn theo tên / SHA-256 không (F2)
@@ -340,27 +517,50 @@ class ScreenTimeManager:
                 self.explain_and_block_app(window, block_reason, terminate=True)
                 return window
 
+        self._session_seconds += elapsed_seconds
         self.app_usage_seconds[pname] = self.app_usage_seconds.get(pname, 0.0) + elapsed_seconds
 
-        # 4. Tích lũy theo danh mục
-        if window.category in (AppCategory.STUDY, AppCategory.EDUCATION):
-            self.study_seconds_used += elapsed_seconds
+        category = window.category
+        is_system = category == AppCategory.SYSTEM
+        counts_toward_quota = category in QUOTA_CATEGORIES
 
-        elif window.category in (AppCategory.ENTERTAINMENT, AppCategory.GAMES, AppCategory.SOCIAL):
+        # 4. Tích lũy thời gian
+        if not is_system:
+            self.total_active_seconds += elapsed_seconds
+        if category in (AppCategory.STUDY, AppCategory.EDUCATION):
+            self.study_seconds_used += elapsed_seconds
+        elif counts_toward_quota:
             self.entertainment_seconds_used += elapsed_seconds
 
-            # --- KIỂM TRA CẢNH BÁO MINH BẠCH TRƯỚC 10, 5, 1 PHÚT (NT1 & F1) ---
-            rem_sec = self.get_remaining_entertainment_seconds()
+        # Bộ đếm độc lập theo nhóm ngân sách (AG-23): chỉ nhóm của ứng dụng đang dùng bị trừ
+        group = None if is_system else self.get_budget_group(category)
+        group_rem_sec: Optional[float] = None
+        if group is not None:
+            self.group_seconds_used[group] = self.group_seconds_used.get(group, 0.0) + elapsed_seconds
+            group_rem_sec = self.get_group_remaining_seconds(group)
+            if group_rem_sec is not None:
+                for threshold in sorted(self.policy.warning_thresholds, reverse=True):
+                    key = f"{group}:{threshold}"
+                    if group_rem_sec <= threshold * 60 and key not in self._triggered_group_warnings:
+                        self._triggered_group_warnings.add(key)
+                        self._record_f3_event(EventType.QUOTA_WARNING, f"{group.lower()}_remaining_{threshold}m",
+                                              group_rem_sec)
+                        if self.on_warning:
+                            self.on_warning(threshold, "APP_BUDGET_LOW")
 
+        rem_sec = self.get_remaining_entertainment_seconds()
+
+        if counts_toward_quota:
+            # --- CẢNH BÁO MINH BẠCH TRƯỚC 10, 5, 1 PHÚT (NT1 & F1) ---
             for threshold in sorted(self.policy.warning_thresholds, reverse=True):
-                # Khi thời gian còn lại giảm xuống ngưỡng cảnh báo
                 if rem_sec <= threshold * 60 and threshold not in self._triggered_budget_warnings:
                     self._triggered_budget_warnings.add(threshold)
                     self._record_f3_event(EventType.QUOTA_WARNING, f"remaining_{threshold}m", rem_sec)
                     if self.on_warning:
                         self.on_warning(threshold, "BUDGET_LOW")
 
-            # --- KIỂM TRA CẢNH BÁO GIỜ GIỚI NGHIÊM (NT1) ---
+        # --- CẢNH BÁO GIỜ GIỚI NGHIÊM / NGOÀI KHUNG GIỜ (NT1): áp dụng cho MỌI ứng dụng không phải SYSTEM ---
+        if not is_system:
             min_to_curfew = self.get_minutes_until_curfew()
             if min_to_curfew is not None and min_to_curfew > 0:
                 for threshold in self.policy.warning_thresholds:
@@ -370,43 +570,116 @@ class ScreenTimeManager:
                         if self.on_warning:
                             self.on_warning(threshold, "CURFEW_APPROACHING")
 
-            # --- THỰC THI CHÍNH SÁCH NẾU QUÁ GIỜ HOẶC GIỚI NGHIÊM (KÈM ÂN HẠN 60 GIÂY - F1) ---
-            is_curfew = self.is_curfew_active()
-            is_exhausted = rem_sec <= 0
+        # 5. THỰC THI CHÍNH SÁCH
+        is_curfew = self.is_curfew_active()
+        is_exhausted = counts_toward_quota and rem_sec <= 0
+        is_group_exhausted = group_rem_sec is not None and group_rem_sec <= 0
 
-            if is_curfew or is_exhausted:
-                reason = "CURFEW" if is_curfew else "TIME_LIMIT_EXCEEDED"
-                if not self._grace_period_active and self.policy.grace_period_seconds > 0:
-                    # Kích hoạt khoảng ân hạn 60 giây để trẻ lưu bài (F1)
-                    self._grace_period_active = True
-                    self.grace_period_remaining_seconds = float(self.policy.grace_period_seconds)
-                elif self._grace_period_active:
-                    self.grace_period_remaining_seconds = max(
-                        0.0, self.grace_period_remaining_seconds - elapsed_seconds
-                    )
-
-                self._enforce_limit(window, reason)
+        if is_curfew or is_exhausted or is_group_exhausted:
+            if is_curfew:
+                reason = "CURFEW"
+            elif is_exhausted:
+                reason = "TIME_LIMIT_EXCEEDED"
+            else:
+                reason = "APP_BUDGET_EXCEEDED"
+            if reason == "CURFEW":
+                # Ngoài khung giờ cho phép: khóa trong vài giây (đã có cảnh báo 10/5/1 phút trước đó) - không ân hạn.
+                self._grace_period_active = True
+                self.grace_period_remaining_seconds = 0.0
+            elif not self._grace_period_active and self.policy.grace_period_seconds > 0:
+                # Hết hạn mức: ân hạn 60 giây để trẻ lưu bài (F1)
+                self._grace_period_active = True
+                self.grace_period_remaining_seconds = float(self.policy.grace_period_seconds)
+            elif self._grace_period_active:
+                self.grace_period_remaining_seconds = max(
+                    0.0, self.grace_period_remaining_seconds - elapsed_seconds
+                )
+            self._enforce_limit(window, reason)
+        elif self._grace_period_active:
+            # Không còn vi phạm (được gia hạn / hết giờ giới nghiêm) -> đặt lại trạng thái ân hạn
+            self._grace_period_active = False
+            self._grace_notified = False
+            self.grace_period_remaining_seconds = float(self.policy.grace_period_seconds)
 
         return window
 
+    def lock_workstation(self, reason: str = "LOCK", subject: str = "lock", record_event: bool = True) -> bool:
+        """
+        Khóa phiên đăng nhập của trẻ (LockWorkStation), có giãn cách `lock_cooldown_seconds` để không khóa liên tục.
+        Trả về True nếu đã thực hiện lệnh khóa. Chỉ thực sự gọi Windows khi enable_real_actions=True
+        (hoặc khi có lock_fn được truyền vào, dùng cho test).
+        """
+        now = time.monotonic()
+        if self._last_lock_mono is not None and (now - self._last_lock_mono) < self.lock_cooldown_seconds:
+            return False
+        self._last_lock_mono = now
+
+        fn = self._lock_fn or (_default_lock_workstation if self.enable_real_actions else None)
+        locked = False
+        if fn is not None:
+            try:
+                locked = bool(fn())
+            except Exception:
+                logger.exception("Không thể khóa máy (%s)", reason)
+        if record_event:
+            self._record_f3_event(EventType.LOCKED, subject, 0)
+        if self.on_action:
+            self.on_action("LOCKED", subject, reason)
+        return locked
+
+    def _block_app_for_group_budget(self, window: WindowInfo, subject: str) -> None:
+        """Chặn (kết thúc) ứng dụng của nhóm đã hết ngân sách; ghi sự kiện blocked_app tối đa 1 lần/30 giây/ứng dụng."""
+        now = time.monotonic()
+        last = self._last_group_block_mono.get(subject)
+        if last is not None and (now - last) < 30.0:
+            if self.enable_real_actions and window.pid > 0:
+                try:
+                    psutil.Process(window.pid).terminate()
+                except Exception:
+                    pass
+            return
+        self._last_group_block_mono[subject] = now
+        self.explain_and_block_app(window, "APP_BUDGET_EXCEEDED", terminate=True)
+
     def _enforce_limit(self, window: WindowInfo, reason: str) -> None:
         """
-        Thực thi hạn chế ứng dụng giải trí khi hết giờ hoặc trong giờ giới nghiêm:
-        - Trong 60 giây ân hạn đầu tiên: Cảnh báo và thu nhỏ cửa sổ để trẻ kịp lưu dữ liệu.
-        - Sau 60 giây ân hạn: Ghi sự kiện LOCKED chuẩn F3 và đóng/khóa ứng dụng giải trí.
-        Chỉ can thiệp ứng dụng giải trí, tuyệt đối không can thiệp tiến trình SYSTEM (NT6).
+        Thực thi hạn chế khi hết giờ hoặc ngoài khung giờ cho phép (F1):
+        - Trong khoảng ân hạn: chỉ thông báo MỘT lần (không thu nhỏ cửa sổ) để trẻ kịp lưu bài.
+        - Hết ân hạn: ghi sự kiện LOCKED, KHÓA MÁY thật, và kết thúc ứng dụng giải trí/trò chơi (nếu bật).
+        Tiến trình SYSTEM không bao giờ bị thu nhỏ/kết thúc (NT6); chỉ khi ngoài khung giờ thì vẫn khóa phiên.
         """
-        if window.category == AppCategory.SYSTEM:
+        is_system = window.category == AppCategory.SYSTEM
+        if is_system and reason != "CURFEW":
             return
 
-        if self.on_action:
-            self.on_action("ENFORCE", window.process_name, reason)
+        subject = window.canonical_name or window.process_name.lower()
 
-        if self.grace_period_remaining_seconds <= 0:
-            self._record_f3_event(EventType.LOCKED, window.canonical_name or window.process_name.lower(), 0)
+        if self.grace_period_remaining_seconds > 0:
+            if not self._grace_notified:
+                self._grace_notified = True
+                if self.on_action:
+                    self.on_action("ENFORCE", window.process_name, reason)
+            return
 
-        # Thu nhỏ cửa sổ (SW_MINIMIZE = 6) để không làm mất dữ liệu của trẻ
-        try:
-            ctypes.windll.user32.ShowWindow(window.hwnd, 6)
-        except Exception:
-            pass
+        if reason == "APP_BUDGET_EXCEEDED":
+            # Hết ngân sách của RIÊNG một nhóm (vd. trò chơi 45 phút): chỉ chặn ứng dụng thuộc nhóm đó,
+            # KHÔNG khóa cả máy để các nhóm khác (vd. học tập không giới hạn) vẫn dùng được (AG-23).
+            self._block_app_for_group_budget(window, subject)
+            return
+
+        # Hết ân hạn -> khóa máy (có giãn cách), rồi xử lý ứng dụng
+        locked = self.lock_workstation(reason=reason, subject=subject)
+
+        if not is_system and window.category in (AppCategory.ENTERTAINMENT, AppCategory.GAMES, AppCategory.SOCIAL):
+            if self.enable_real_actions and window.pid > 0:
+                try:
+                    psutil.Process(window.pid).terminate()
+                except Exception:
+                    pass
+
+        # Không khóa được (hệ điều hành khác / lỗi) -> dự phòng: thu nhỏ cửa sổ
+        if not locked and self.enable_real_actions and not is_system:
+            try:
+                ctypes.windll.user32.ShowWindow(window.hwnd, 6)  # SW_MINIMIZE
+            except Exception:
+                pass

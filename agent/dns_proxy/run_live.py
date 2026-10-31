@@ -71,7 +71,7 @@ def main():
 
     print("\n✅ HỆ THỐNG ĐÃ SẴN SÀNG ĐỂ TEST THỰC TẾ:")
     print("👉 Bây giờ bạn hãy mở Google Chrome lên và thử:")
-    print("   1. Gõ: http://bet88.com  --> Sẽ bị chặn và hiện trang giải thích!")
+    print("   1. Gõ: http://betting-sim-01.example.com  --> Sẽ bị chặn và hiện trang giải thích!")
     print("   2. Gõ: google.com        --> SafeSearch sẽ tự động bật nghiêm ngặt!")
     print("   3. Gõ: youtube.com       --> Chế độ hạn chế (Restricted) kích hoạt!")
     print("   4. Gõ: chinhphu.vn       --> Vào bình thường!")

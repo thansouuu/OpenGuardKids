@@ -14,6 +14,7 @@ Tuân thủ nghiêm ngặt đặc tả đồ án (Mục 2.2, 2.3, F3, F4, F5, NT
 
 import base64
 import contextlib
+import logging
 import ctypes
 import ctypes.wintypes
 import hashlib
@@ -59,6 +60,8 @@ VALID_F3_EVENT_TYPES = {
     "override_granted",
 }
 
+logger = logging.getLogger("ogk.agent.cache")
+
 RETENTION_DAYS = 90
 RETENTION_SECONDS = RETENTION_DAYS * 86400
 
@@ -74,21 +77,114 @@ class DATA_BLOB(ctypes.Structure):
     ]
 
 
+def _blob(raw: bytes):
+    buf = ctypes.create_string_buffer(raw, len(raw))
+    return DATA_BLOB(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), buf
+
+
+def _dpapi_protect(raw: bytes, machine_scope: bool = False) -> Optional[bytes]:
+    """Windows DPAPI CryptProtectData. machine_scope=True: gắn với MÁY (CRYPTPROTECT_LOCAL_MACHINE), mọi tài khoản trên máy giải mã được."""
+    if sys.platform != "win32":
+        return None
+    try:
+        in_blob, _keep = _blob(raw)
+        out_blob = DATA_BLOB()
+        flags = 0x4 if machine_scope else 0
+        if ctypes.windll.crypt32.CryptProtectData(ctypes.byref(in_blob), None, None, None, None, flags, ctypes.byref(out_blob)):
+            data = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+            ctypes.windll.kernel32.LocalFree(out_blob.pbData)
+            return data
+    except Exception:
+        logger.exception("DPAPI CryptProtectData thất bại")
+    return None
+
+
+def _dpapi_unprotect(raw: bytes) -> Optional[bytes]:
+    if sys.platform != "win32":
+        return None
+    try:
+        in_blob, _keep = _blob(raw)
+        out_blob = DATA_BLOB()
+        if ctypes.windll.crypt32.CryptUnprotectData(ctypes.byref(in_blob), None, None, None, None, 0, ctypes.byref(out_blob)):
+            data = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+            ctypes.windll.kernel32.LocalFree(out_blob.pbData)
+            return data
+    except Exception:
+        logger.exception("DPAPI CryptUnprotectData thất bại")
+    return None
+
+
 class LocalSecretProtector:
     """
-    Bảo vệ các trường nhạy cảm (refresh_token, hmac_secret, access_token) trên đĩa theo mục F5:
-    - Ưu tiên 1: Mã hóa AES-256-GCM với khóa lấy từ biến môi trường (OGK_AGENT_STORAGE_KEY) kết hợp Machine ID.
-    - Ưu tiên 2: Sử dụng Windows DPAPI (CryptProtectData / CryptUnprotectData) gắn chặt với tài khoản máy cục bộ.
+    Bảo vệ các trường nhạy cảm (refresh_token, hmac_secret, access_token) trên đĩa theo mục F5.
+
+    Khóa AES-256-GCM (thứ tự ưu tiên):
+      1. Biến môi trường `OGK_AGENT_STORAGE_KEY` (hoặc tham số `env_key`) - dùng cho vận hành/kiểm thử.
+      2. Khóa NGẪU NHIÊN 32 byte sinh một lần và lưu trong `key_path`, được bọc bằng Windows DPAPI phạm vi MÁY
+         (`ogk_storage.key`): sao chép tệp CSDL sang máy khác thì không giải mã được. Đây thay cho khóa suy ra từ
+         COMPUTERNAME mà ai trên máy cũng tính ra (AG-17).
+      3. (chỉ khi không có `key_path`) khóa suy ra cũ - giữ để đọc dữ liệu đã lưu trước đây.
+
+    Dữ liệu mã hóa bằng khóa suy ra cũ vẫn đọc được (tự dùng khóa cũ khi khóa mới không giải mã được) và sẽ được
+    mã hóa lại bằng khóa mới ở lần ghi kế tiếp. Không còn nhánh mã hóa "XOR stream" tự chế: thiếu thư viện
+    `cryptography` thì dùng DPAPI, và nếu cũng không có thì báo lỗi rõ ràng.
     """
 
-    def __init__(self, env_key: Optional[str] = None):
-        raw_seed = env_key or os.getenv("OGK_AGENT_STORAGE_KEY", "")
-        if not raw_seed:
-            # Kết hợp tên máy và biến môi trường hệ thống làm entropy cục bộ (không hardcode khóa tĩnh đơn lẻ)
-            machine_id = os.getenv("COMPUTERNAME", "OGK-WIN-NODE") + "|" + os.getenv("PROCESSOR_IDENTIFIER", "x64")
-            raw_seed = f"ogk-dpapi-derived-{machine_id}"
-        self._aes_key = hashlib.sha256(raw_seed.encode("utf-8")).digest()
+    KEY_FILE_HEADER = b"OGKKEY1:"
 
+    def __init__(self, env_key: Optional[str] = None, key_path: Optional[str] = None):
+        machine_id = os.getenv("COMPUTERNAME", "OGK-WIN-NODE") + "|" + os.getenv("PROCESSOR_IDENTIFIER", "x64")
+        self._legacy_key = hashlib.sha256(f"ogk-dpapi-derived-{machine_id}".encode("utf-8")).digest()
+
+        explicit = env_key or os.getenv("OGK_AGENT_STORAGE_KEY", "")
+        if explicit:
+            self._aes_key = hashlib.sha256(explicit.encode("utf-8")).digest()
+        elif key_path:
+            self._aes_key = self._load_or_create_key(key_path)
+        else:
+            self._aes_key = self._legacy_key
+
+    # ------------------------------------------------------------------
+    def _load_or_create_key(self, key_path: str) -> bytes:
+        try:
+            with open(key_path, "rb") as fh:
+                blob = fh.read().strip()
+            if blob.startswith(self.KEY_FILE_HEADER + b"dpapi:"):
+                raw = _dpapi_unprotect(base64.b64decode(blob[len(self.KEY_FILE_HEADER + b"dpapi:"):]))
+                if raw and len(raw) == 32:
+                    return raw
+                logger.error("Không giải mã được khóa lưu trữ bằng DPAPI (%s); dùng khóa cũ để đọc dữ liệu hiện có.", key_path)
+                return self._legacy_key
+            if blob.startswith(self.KEY_FILE_HEADER + b"plain:"):
+                raw = bytes.fromhex(blob[len(self.KEY_FILE_HEADER + b"plain:"):].decode("ascii"))
+                if len(raw) == 32:
+                    return raw
+        except FileNotFoundError:
+            pass
+        except Exception:
+            logger.exception("Không đọc được tệp khóa %s", key_path)
+            return self._legacy_key
+
+        key = os.urandom(32)
+        protected = _dpapi_protect(key, machine_scope=True)
+        if protected is not None:
+            payload = self.KEY_FILE_HEADER + b"dpapi:" + base64.b64encode(protected)
+        else:
+            logger.warning("DPAPI không khả dụng: lưu khóa ở dạng thường (chỉ nên xảy ra ngoài Windows).")
+            payload = self.KEY_FILE_HEADER + b"plain:" + key.hex().encode("ascii")
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(key_path)), exist_ok=True)
+            with open(key_path, "wb") as fh:
+                fh.write(payload)
+            try:
+                os.chmod(key_path, 0o600)
+            except OSError:
+                pass
+        except OSError:
+            logger.exception("Không ghi được tệp khóa %s; khóa chỉ tồn tại trong RAM phiên này.", key_path)
+        return key
+
+    # ------------------------------------------------------------------
     def encrypt(self, plaintext: str) -> str:
         if not plaintext:
             return ""
@@ -98,28 +194,13 @@ class LocalSecretProtector:
             ct = aesgcm.encrypt(nonce, plaintext.encode("utf-8"), None)
             return "aesgcm:" + base64.urlsafe_b64encode(nonce + ct).decode("ascii")
 
-        # Fallback: Windows DPAPI nếu không cài cryptography
-        if sys.platform == "win32":
-            try:
-                raw_bytes = plaintext.encode("utf-8")
-                in_blob = DATA_BLOB(len(raw_bytes), ctypes.create_string_buffer(raw_bytes, len(raw_bytes)))
-                out_blob = DATA_BLOB()
-                if ctypes.windll.crypt32.CryptProtectData(
-                    ctypes.byref(in_blob), None, None, None, None, 0, ctypes.byref(out_blob)
-                ):
-                    encrypted = ctypes.string_at(out_blob.pbData, out_blob.cbData)
-                    ctypes.windll.kernel32.LocalFree(out_blob.pbData)
-                    return "dpapi:" + base64.urlsafe_b64encode(encrypted).decode("ascii")
-            except Exception:
-                pass
-
-        # Fallback cuối cùng: XOR stream với khóa HMAC-SHA256 + Nonce
-        nonce = os.urandom(12)
-        pt_bytes = plaintext.encode("utf-8")
-        keystream = hashlib.pbkdf2_hmac("sha256", self._aes_key, nonce, 1000, dklen=len(pt_bytes))
-        xored = bytes(a ^ b for a, b in zip(pt_bytes, keystream))
-        mac = hmac.new(self._aes_key, nonce + xored, hashlib.sha256).digest()[:16]
-        return "hmacstream:" + base64.urlsafe_b64encode(nonce + mac + xored).decode("ascii")
+        protected = _dpapi_protect(plaintext.encode("utf-8"), machine_scope=False)
+        if protected is not None:
+            return "dpapi:" + base64.urlsafe_b64encode(protected).decode("ascii")
+        raise RuntimeError(
+            "Không thể mã hóa dữ liệu nhạy cảm: thiếu thư viện 'cryptography' và DPAPI không khả dụng "
+            "(pip install cryptography)."
+        )
 
     def decrypt(self, token: str) -> str:
         if not token:
@@ -127,28 +208,29 @@ class LocalSecretProtector:
         if token.startswith("aesgcm:") and HAS_AESGCM:
             raw = base64.urlsafe_b64decode(token[len("aesgcm:"):].encode("ascii"))
             nonce, ct = raw[:12], raw[12:]
-            aesgcm = AESGCM(self._aes_key)
-            return aesgcm.decrypt(nonce, ct, None).decode("utf-8")
+            try:
+                return AESGCM(self._aes_key).decrypt(nonce, ct, None).decode("utf-8")
+            except Exception:
+                if self._aes_key == self._legacy_key:
+                    raise
+                # Dữ liệu cũ mã hóa bằng khóa suy ra: đọc được, sẽ được mã hóa lại bằng khóa mới ở lần ghi sau
+                return AESGCM(self._legacy_key).decrypt(nonce, ct, None).decode("utf-8")
 
         if token.startswith("dpapi:") and sys.platform == "win32":
             raw = base64.urlsafe_b64decode(token[len("dpapi:"):].encode("ascii"))
-            in_blob = DATA_BLOB(len(raw), ctypes.create_string_buffer(raw, len(raw)))
-            out_blob = DATA_BLOB()
-            if ctypes.windll.crypt32.CryptUnprotectData(
-                ctypes.byref(in_blob), None, None, None, None, 0, ctypes.byref(out_blob)
-            ):
-                decrypted = ctypes.string_at(out_blob.pbData, out_blob.cbData)
-                ctypes.windll.kernel32.LocalFree(out_blob.pbData)
-                return decrypted.decode("utf-8")
-            raise ValueError("Không thể giải mã DPAPI blob.")
+            data = _dpapi_unprotect(raw)
+            if data is None:
+                raise ValueError("Không thể giải mã DPAPI blob.")
+            return data.decode("utf-8")
 
         if token.startswith("hmacstream:"):
+            # Định dạng CŨ (chỉ đọc để di chuyển dữ liệu): không còn được sinh ra nữa.
             raw = base64.urlsafe_b64decode(token[len("hmacstream:"):].encode("ascii"))
             nonce, mac, xored = raw[:12], raw[12:28], raw[28:]
-            expected_mac = hmac.new(self._aes_key, nonce + xored, hashlib.sha256).digest()[:16]
+            expected_mac = hmac.new(self._legacy_key, nonce + xored, hashlib.sha256).digest()[:16]
             if not hmac.compare_digest(mac, expected_mac):
                 raise ValueError("Dữ liệu lưu trữ bị sửa đổi trái phép (MAC mismatch).")
-            keystream = hashlib.pbkdf2_hmac("sha256", self._aes_key, nonce, 1000, dklen=len(xored))
+            keystream = hashlib.pbkdf2_hmac("sha256", self._legacy_key, nonce, 1000, dklen=len(xored))
             return bytes(a ^ b for a, b in zip(xored, keystream)).decode("utf-8")
 
         return token
@@ -158,28 +240,40 @@ class LocalSecretProtector:
 # 2. THIẾT LẬP ĐẶC QUYỀN CỤC BỘ ACL TRÊN WINDOWS (MỤC 2.2 & F5 BẮT BUỘC)
 # ==============================================================================
 
-def enforce_directory_acl_windows(dir_path: str) -> bool:
+def enforce_directory_acl_windows(dir_path: str, strict: bool = False, public_subdir: Optional[str] = None) -> bool:
     """
     Mục 2.2 & F5: 'Thư mục cấu hình của agent đặt ACL chỉ SYSTEM và Administrators được ghi.'
-    Người dùng thường (Users - tài khoản của trẻ) chỉ có quyền đọc (RX) đối với tệp báo cáo công khai,
-    không có quyền xóa hay sửa cơ sở dữ liệu cấu hình.
+
+    - strict=False (mặc định, an toàn cho dev/test): chỉ CẤP quyền đầy đủ cho SYSTEM và Administrators, KHÔNG gỡ
+      quyền kế thừa (người dùng hiện tại vẫn truy cập được thư mục tạm).
+    - strict=True (service): gỡ kế thừa (/inheritance:r) và đệ quy (/T) để nhóm Users KHÔNG còn quyền ghi, rồi
+      chỉ cấp Full cho SYSTEM + Administrators. `public_subdir` (nếu có) được cấp thêm Users:ReadExecute để tiến
+      trình tray của trẻ đọc `ipc.json`, còn CSDL và khóa mã hóa nằm ngoài tầm đọc/ghi của trẻ (AG-18).
+
+    Dùng SID (*S-1-5-18 SYSTEM, *S-1-5-32-544 Administrators, *S-1-5-32-545 Users) thay vì tên nhóm để chạy đúng
+    trên Windows đã Việt hóa/bản địa hóa.
     """
     os.makedirs(dir_path, exist_ok=True)
+    if public_subdir:
+        os.makedirs(public_subdir, exist_ok=True)
     if sys.platform != "win32":
         return True
-    try:
-        # Sử dụng icacls của Windows để cấp Full Control (F) cho SYSTEM và Administrators
-        cmd = [
-            "icacls",
-            dir_path,
-            "/grant:r",
-            "SYSTEM:(OI)(CI)F",
-            "Administrators:(OI)(CI)F",
-        ]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
-        return res.returncode == 0
-    except Exception:
-        return False
+    commands = [
+        ["icacls", dir_path]
+        + (["/inheritance:r", "/T"] if strict else [])
+        + ["/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"]
+    ]
+    if strict and public_subdir:
+        commands.append(["icacls", public_subdir, "/grant:r", "*S-1-5-32-545:(OI)(CI)RX"])
+    ok = True
+    for cmd in commands:
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            ok = ok and res.returncode == 0
+        except Exception:
+            logger.exception("icacls thất bại: %s", cmd)
+            ok = False
+    return ok
 
 
 # ==============================================================================
@@ -216,7 +310,10 @@ class LocalAgentCache:
                 os.makedirs(parent_dir, exist_ok=True)
 
         self.db_path = db_path
-        self.protector = LocalSecretProtector(secret_key)
+        self.protector = LocalSecretProtector(
+            secret_key,
+            key_path=os.path.join(os.path.dirname(os.path.abspath(db_path)), "ogk_storage.key"),
+        )
         self.offline_expiry_days = offline_expiry_days
         self.expiry_mode = expiry_mode
         self._init_db()
@@ -283,6 +380,12 @@ class LocalAgentCache:
                     reason TEXT NOT NULL,
                     created_ts INTEGER NOT NULL,
                     synced INTEGER NOT NULL DEFAULT 0
+                );
+
+                CREATE TABLE IF NOT EXISTS usage_state (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    state_json TEXT NOT NULL,
+                    saved_ts INTEGER NOT NULL
                 );
 
                 CREATE TABLE IF NOT EXISTS local_audit_history (
@@ -429,6 +532,7 @@ class LocalAgentCache:
                     policy_data["weekday_limit_minutes"] = 1440
                     policy_data["weekend_limit_minutes"] = 1440
                     policy_data["curfew_enabled"] = False
+                    policy_data["app_budgets"] = {}   # mở hoàn toàn: bỏ cả ngân sách theo nhóm (AG-23)
                 else:
                     # SAFE_EDUCATIONAL: Giữ lọc web an toàn & học tập, giới hạn giải trí 30 phút/ngày
                     policy_data["weekday_limit_minutes"] = min(30, policy_data.get("weekday_limit_minutes", 30))
@@ -514,6 +618,89 @@ class LocalAgentCache:
             "duration_sec": int(max(0, round(duration_sec))),
             "policy_id": policy_id,
         }
+
+    def enqueue_f3_events_batch(
+        self,
+        events: List[Dict[str, Any]],
+        default_device_id: Optional[str] = None,
+        default_child_id: Optional[int] = None,
+    ) -> int:
+        """
+        Ghi NHIỀU sự kiện F3 trong MỘT kết nối / MỘT giao dịch (nhanh hơn rất nhiều so với `enqueue_f3_event`
+        từng cái một, vì không mở lại SQLite và không giải mã token cho mỗi sự kiện). Mỗi phần tử gồm:
+        event_type, subject, duration_sec, policy_id, ts (tùy chọn), idempotency_key (tùy chọn).
+        Sự kiện không hợp lệ bị bỏ qua. Trả về số sự kiện đã ghi.
+        """
+        if not events:
+            return 0
+        device_id = default_device_id
+        child_id = default_child_id
+        if device_id is None or child_id is None:
+            creds = self.load_device_credentials()
+            if device_id is None:
+                device_id = creds["device_id"] if creds else "dev_local"
+            if child_id is None:
+                child_id = int(creds["child_id"]) if creds else 1
+
+        rows = []
+        for ev in events:
+            etype = str(ev.get("event_type", "")).strip().lower()
+            if etype not in VALID_F3_EVENT_TYPES:
+                continue
+            rows.append(
+                (
+                    ev.get("idempotency_key") or str(uuid.uuid4()),
+                    int(ev.get("ts") if ev.get("ts") is not None else time.time()),
+                    str(ev.get("device_id") or device_id),
+                    int(ev.get("child_id") if ev.get("child_id") is not None else child_id),
+                    etype,
+                    self.sanitize_subject(str(ev.get("subject", "")), etype),
+                    int(max(0, round(ev.get("duration_sec", 0) or 0))),
+                    str(ev.get("policy_id") or "policy_default_v1"),
+                )
+            )
+        if not rows:
+            return 0
+        with self._connect() as conn:
+            conn.executemany(
+                """
+                INSERT OR IGNORE INTO offline_events (
+                    idempotency_key, ts, device_id, child_id, type, subject, duration_sec, policy_id, synced
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0);
+                """,
+                rows,
+            )
+            conn.commit()
+        return len(rows)
+
+    def save_usage_state(self, state: Dict[str, Any]) -> None:
+        """Lưu bộ đếm giờ trong ngày (AG-11) để không mất quota khi restart agent."""
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO usage_state (id, state_json, saved_ts) VALUES (1, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET state_json = excluded.state_json, saved_ts = excluded.saved_ts;
+                """,
+                (json.dumps(state, ensure_ascii=False, sort_keys=True), int(time.time())),
+            )
+            conn.commit()
+
+    def load_usage_state(self) -> Optional[Dict[str, Any]]:
+        with self._connect() as conn:
+            row = conn.execute("SELECT state_json FROM usage_state WHERE id = 1;").fetchone()
+        if not row:
+            return None
+        try:
+            return json.loads(row["state_json"])
+        except (TypeError, ValueError):
+            return None
+
+    def touch_last_synced(self, ts: Optional[int] = None) -> None:
+        """Ghi nhận lần liên lạc thành công gần nhất với server (heartbeat OK) để tính thời hạn mất kết nối (AG-12)."""
+        now_ts = int(ts if ts is not None else time.time())
+        with self._connect() as conn:
+            conn.execute("UPDATE cached_policy SET last_synced_ts = ? WHERE id = 1;", (now_ts,))
+            conn.commit()
 
     def get_unsynced_events(self, limit: int = 100) -> List[Dict[str, Any]]:
         """Lấy lô sự kiện chưa đồng bộ để gửi lên `/api/v1/events/batch`."""
