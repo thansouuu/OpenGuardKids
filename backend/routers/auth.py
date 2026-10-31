@@ -11,7 +11,7 @@ Mục đích: Xác thực Phụ huynh & Quản lý hồ sơ Gia đình (Mục F4
 
 import datetime
 import secrets
-from typing import Optional
+from typing import Dict, Optional, Tuple
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials
@@ -46,6 +46,26 @@ router = APIRouter(prefix="/api/v1/auth", tags=["Authentication & Parent Session
 
 def _utcnow() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
+# BE-11: chống dò email khi đăng nhập
+LOGIN_FAILED_MESSAGE = "Email hoặc mật khẩu không chính xác."
+LOGIN_LOCKED_MESSAGE = (
+    "Đăng nhập sai quá 5 lần liên tiếp. Tài khoản tạm khóa 15 phút, vui lòng thử lại sau (F5)."
+)
+# Băm 1 mật khẩu ngẫu nhiên để email không tồn tại cũng tốn đúng thời gian kiểm tra Argon2id
+_DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(32))
+# Đếm lần sai của email không tồn tại để cũng bị "khóa 15 phút" như tài khoản thật (giới hạn kích thước bộ nhớ)
+_UNKNOWN_EMAIL_FAILURES: Dict[str, Tuple[int, Optional[datetime.datetime]]] = {}
+_UNKNOWN_EMAIL_FAILURES_MAX = 10000
+
+
+def _remember_unknown_email_failure(
+    email: str, failures: int, locked_until: Optional[datetime.datetime]
+) -> None:
+    if email not in _UNKNOWN_EMAIL_FAILURES and len(_UNKNOWN_EMAIL_FAILURES) >= _UNKNOWN_EMAIL_FAILURES_MAX:
+        _UNKNOWN_EMAIL_FAILURES.pop(next(iter(_UNKNOWN_EMAIL_FAILURES)))
+    _UNKNOWN_EMAIL_FAILURES[email] = (failures, locked_until)
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
@@ -123,35 +143,34 @@ def login_parent(
     """
     email_norm = payload.email.strip().lower()
     user = db.query(User).filter(User.email == email_norm).first()
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Email hoặc mật khẩu không chính xác.",
-        )
-
     now = _utcnow()
+
+    # BE-11: email không tồn tại phải trông y hệt sai mật khẩu (cùng thông báo, cùng thời gian, cùng khóa 15 phút)
+    if not user:
+        verify_password(payload.password, _DUMMY_PASSWORD_HASH)  # tốn thời gian Argon2 như tài khoản thật
+        failures, locked_until = _UNKNOWN_EMAIL_FAILURES.get(email_norm, (0, None))
+        if locked_until and locked_until > now:
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=LOGIN_LOCKED_MESSAGE)
+        # Giữ nguyên bộ đếm như tài khoản thật: hết hạn khóa mà sai tiếp thì khóa lại ngay
+        failures += 1
+        if failures >= LOGIN_MAX_FAILED_ATTEMPTS:
+            locked = now + datetime.timedelta(minutes=LOGIN_LOCKOUT_MINUTES)
+            _remember_unknown_email_failure(email_norm, failures, locked)
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=LOGIN_LOCKED_MESSAGE)
+        _remember_unknown_email_failure(email_norm, failures, None)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=LOGIN_FAILED_MESSAGE)
+
     if user.locked_until and user.locked_until > now:
-        remaining_sec = int((user.locked_until - now).total_seconds())
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Tài khoản đang bị khóa tạm thời 15 phút do nhập sai mật khẩu 5 lần. Vui lòng thử lại sau {remaining_sec} giây.",
-        )
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=LOGIN_LOCKED_MESSAGE)
 
     if not verify_password(payload.password, user.password_hash):
         user.failed_login_attempts += 1
         if user.failed_login_attempts >= LOGIN_MAX_FAILED_ATTEMPTS:
             user.locked_until = now + datetime.timedelta(minutes=LOGIN_LOCKOUT_MINUTES)
             db.commit()
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Bạn đã nhập sai mật khẩu 5 lần liên tiếp. Tài khoản bị khóa tạm thời 15 phút (F5).",
-            )
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=LOGIN_LOCKED_MESSAGE)
         db.commit()
-        remaining_tries = LOGIN_MAX_FAILED_ATTEMPTS - user.failed_login_attempts
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Email hoặc mật khẩu không chính xác (còn {remaining_tries} lần thử trước khi khóa 15 phút).",
-        )
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=LOGIN_FAILED_MESSAGE)
 
     # Đăng nhập thành công -> Reset bộ đếm sai mật khẩu
     user.failed_login_attempts = 0

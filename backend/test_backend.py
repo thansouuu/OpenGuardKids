@@ -943,6 +943,39 @@ def test_be07_csrf_required_for_cookie_writes():
         assert client.post("/api/v1/auth/children", json=new_child, headers=bearer).status_code == 201
 
 
+def test_be11_login_does_not_reveal_registered_emails():
+    """
+    HỒI QUY BE-11: trước đây email không tồn tại và sai mật khẩu trả thông báo khác nhau ("còn N lần thử"),
+    trả về nhanh hơn (không chạy Argon2) và không bao giờ bị khóa 429 -> dò được email nào đã đăng ký.
+    """
+    reset_test_db()
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register",
+            json={"email": "that@example.com", "password": "MatKhauAnToan@2026", "full_name": "Có thật"},
+        )
+
+        def attempts(email: str) -> list:
+            out = []
+            for i in range(6):
+                start = time.perf_counter()
+                res = client.post("/api/v1/auth/login", json={"email": email, "password": f"SaiMatKhau{i}xx"})
+                out.append((res.status_code, res.json()["detail"], time.perf_counter() - start))
+            return out
+
+        real = attempts("that@example.com")
+        fake = attempts("khong-ton-tai@example.com")
+
+        # Cùng chuỗi mã trạng thái & thông báo: 4 lần 401 rồi khóa 429
+        assert [(c, d) for c, d, _ in real] == [(c, d) for c, d, _ in fake]
+        assert [c for c, _, _ in real] == [401, 401, 401, 401, 429, 429]
+
+        # Email không tồn tại vẫn chạy Argon2 nên không nhanh hơn rõ rệt (trước đây nhanh hơn ~60ms/lần)
+        real_ms = sum(t for _, _, t in real[:4]) / 4 * 1000
+        fake_ms = sum(t for _, _, t in fake[:4]) / 4 * 1000
+        assert fake_ms > real_ms * 0.5, (real_ms, fake_ms)
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -971,5 +1004,7 @@ if __name__ == "__main__":
     print("[PASS] BE-09: Khóa bí mật chỉ từ biến môi trường, thiếu thì dừng, token giả bằng khóa cũ bị từ chối")
     test_be07_csrf_required_for_cookie_writes()
     print("[PASS] BE-07: Ghi bằng Cookie phiên bắt buộc X-CSRF-Token khớp")
+    test_be11_login_does_not_reveal_registered_emails()
+    print("[PASS] BE-11: Đăng nhập không lộ email đã đăng ký (cùng thông báo, thời gian, khóa)")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
