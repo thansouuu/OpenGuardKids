@@ -59,6 +59,9 @@ ACTIVE_SESSIONS: Dict[str, Dict[str, Any]] = {}
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
+# BE-07: các phương thức chỉ đọc không cần CSRF token
+CSRF_SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
 
 # ------------------------------------------------------------------------------
 # 2. BĂM MẬT KHẨU ARGON2ID (F5)
@@ -219,9 +222,13 @@ def get_current_parent(
 ) -> User:
     """
     Lấy tài khoản Phụ huynh hiện hành từ Session Cookie hoặc Authorization Bearer Header.
-    Nếu dùng Cookie với các phương thức thay đổi dữ liệu (POST/PUT/DELETE) và có gửi kèm
-    X-CSRF-Token thì đối chiếu CSRF để bảo vệ chống tấn công CSRF (F5).
+
+    BE-07 (CSRF, F5): trình duyệt tự gắn Cookie vào cả request do trang web khác kích hoạt, nên mọi phương thức
+    ghi (POST/PUT/PATCH/DELETE) xác thực bằng Cookie BẮT BUỘC có header `X-CSRF-Token` khớp với phiên.
+    Request dùng `Authorization: Bearer` không bị CSRF (trang lạ không tự gắn được header này), nhưng nếu
+    client vẫn gửi `X-CSRF-Token` thì cũng phải khớp.
     """
+    uses_cookie = not (credentials and credentials.credentials)
     token = _extract_token(request, ogk_session, credentials)
     try:
         payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
@@ -237,8 +244,13 @@ def get_current_parent(
     if jti not in ACTIVE_SESSIONS:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Phiên làm việc đã bị hủy hoặc đăng xuất.")
 
-    # Kiểm tra CSRF nếu client gửi header X-CSRF-Token
-    if x_csrf_token is not None and x_csrf_token != payload.get("csrf"):
+    expected_csrf = str(payload.get("csrf", ""))
+    if uses_cookie and request.method not in CSRF_SAFE_METHODS and x_csrf_token is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Thiếu mã bảo vệ CSRF (X-CSRF-Token) cho thao tác ghi bằng Cookie phiên.",
+        )
+    if x_csrf_token is not None and not hmac.compare_digest(x_csrf_token, expected_csrf):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Mã bảo vệ CSRF (X-CSRF-Token) không hợp lệ.")
 
     user_id = int(payload.get("sub", 0))

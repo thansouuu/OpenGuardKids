@@ -908,6 +908,41 @@ def test_be09_secrets_not_hardcoded():
                     os.environ[key] = value
 
 
+def test_be07_csrf_required_for_cookie_writes():
+    """
+    HỒI QUY BE-07: CSRF trước đây chỉ kiểm tra khi client tự gửi header. `POST /auth/children` bằng Cookie phiên,
+    không có `X-CSRF-Token` vẫn trả 201 -> trang web lạ có thể lợi dụng Cookie để ghi thay Phụ huynh.
+    """
+    reset_test_db()
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register",
+            json={"email": "be07@example.com", "password": "MatKhauAnToan@2026", "full_name": "Phụ huynh BE07"},
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "be07@example.com", "password": "MatKhauAnToan@2026"},
+        ).json()
+        # Gửi Cookie thô qua header: client kiểm thử không tự gửi Cookie `Secure` qua http (xem BE-06)
+        cookie = {"Cookie": f"ogk_session={login['access_token']}"}
+        new_child = {"child_name": "Bé Bình", "birth_year": 2014, "age_group": "12-15"}
+        client.cookies.clear()
+
+        # Ghi bằng Cookie: thiếu hoặc sai CSRF -> 403; đúng CSRF -> 201
+        assert client.post("/api/v1/auth/children", json=new_child, headers=cookie).status_code == 403
+        wrong = {**cookie, "X-CSRF-Token": "sai-ma-csrf"}
+        assert client.post("/api/v1/auth/children", json=new_child, headers=wrong).status_code == 403
+        right = {**cookie, "X-CSRF-Token": login["csrf_token"]}
+        assert client.post("/api/v1/auth/children", json=new_child, headers=right).status_code == 201
+
+        # Đọc bằng Cookie không cần CSRF
+        assert client.get("/api/v1/auth/me", headers=cookie).status_code == 200
+
+        # Bearer header không bị CSRF nên không bắt buộc X-CSRF-Token
+        bearer = {"Authorization": f"Bearer {login['access_token']}"}
+        assert client.post("/api/v1/auth/children", json=new_child, headers=bearer).status_code == 201
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -934,5 +969,7 @@ if __name__ == "__main__":
     print("[PASS] BE-12: Danh sách tên miền hợp lệ, cấm '*', không chặn miễn trừ NT6, tối đa 500")
     test_be09_secrets_not_hardcoded()
     print("[PASS] BE-09: Khóa bí mật chỉ từ biến môi trường, thiếu thì dừng, token giả bằng khóa cũ bị từ chối")
+    test_be07_csrf_required_for_cookie_writes()
+    print("[PASS] BE-07: Ghi bằng Cookie phiên bắt buộc X-CSRF-Token khớp")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
