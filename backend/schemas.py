@@ -320,10 +320,38 @@ class EventF3Item(BaseModel):
         return self
 
 
+ADD_TIME_MIN_MINUTES = 1
+ADD_TIME_MAX_MINUTES = 240
+URGENT_REASON_MAX_LENGTH = 200
+
+
 class UrgentCommandRequest(BaseModel):
     type: str = Field(..., pattern="^(LOCK_NOW|UNLOCK|ADD_TIME|WIPE_LOCAL_CACHE|SYNC_POLICY)$")
     payload: Dict[str, Any] = Field(default_factory=dict)
     device_id: Optional[str] = None
+
+    @model_validator(mode="after")
+    def validate_payload_for_command(self) -> "UrgentCommandRequest":
+        """
+        BE-04: kiểm tra payload theo từng loại lệnh thay vì để `int(payload["minutes"])` văng HTTP 500.
+        - ADD_TIME: `minutes` là số nguyên 1..240 (mặc định 15).
+        - LOCK_NOW / UNLOCK: `reason` (nếu có) là chuỗi tối đa 200 ký tự.
+        """
+        if self.type == "ADD_TIME":
+            minutes = self.payload.get("minutes", 15)
+            # bool là lớp con của int trong Python -> loại riêng để `true` không thành 1 phút
+            if isinstance(minutes, bool) or not isinstance(minutes, int):
+                raise ValueError("payload.minutes của ADD_TIME phải là số nguyên (phút).")
+            if not ADD_TIME_MIN_MINUTES <= minutes <= ADD_TIME_MAX_MINUTES:
+                raise ValueError(
+                    f"payload.minutes của ADD_TIME phải trong khoảng {ADD_TIME_MIN_MINUTES}..{ADD_TIME_MAX_MINUTES}."
+                )
+            self.payload = {**self.payload, "minutes": minutes}
+        if self.type in ("LOCK_NOW", "UNLOCK") and "reason" in self.payload:
+            reason = self.payload["reason"]
+            if not isinstance(reason, str) or len(reason) > URGENT_REASON_MAX_LENGTH:
+                raise ValueError(f"payload.reason phải là chuỗi tối đa {URGENT_REASON_MAX_LENGTH} ký tự.")
+        return self
 
 
 # ==============================================================================

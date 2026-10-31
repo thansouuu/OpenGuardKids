@@ -682,6 +682,31 @@ def test_be03_events_batch_bound_to_token_device_and_size():
         assert post_batch([make_event("be03-a5", a["device_id"], a["child_id"])], a["headers_device"]).status_code == 403
 
 
+def test_be04_urgent_add_time_minutes_validated():
+    """
+    HỒI QUY BE-04: lệnh khẩn ADD_TIME với `minutes` sai kiểu / âm / quá lớn phải trả 422 thay vì HTTP 500
+    hoặc bị chấp nhận.
+    """
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "be04.a@example.com")
+        url = f"/api/v1/commands/{a['child_id']}/urgent"
+
+        def add_time(payload: dict) -> int:
+            return client.post(url, json={"type": "ADD_TIME", "payload": payload}, headers=a["headers_parent"]).status_code
+
+        for bad in ("abc", -5, 0, 241, 99999, 1.5, True, None):
+            assert add_time({"minutes": bad}) == 422, bad
+        assert client.post(
+            url,
+            json={"type": "LOCK_NOW", "payload": {"reason": "x" * 201}},
+            headers=a["headers_parent"],
+        ).status_code == 422
+
+        assert add_time({"minutes": 30}) == 200
+        assert add_time({}) == 200  # mặc định 15 phút
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -700,5 +725,7 @@ if __name__ == "__main__":
     print("[PASS] BE-02: WebSocket /ws/device/{id} bắt buộc ?token= của đúng thiết bị")
     test_be03_events_batch_bound_to_token_device_and_size()
     print("[PASS] BE-03: Lô sự kiện gắn với thiết bị trong token, từ chối thiết bị thu hồi, tối đa 500 sự kiện")
+    test_be04_urgent_add_time_minutes_validated()
+    print("[PASS] BE-04: ADD_TIME chỉ nhận minutes là số nguyên 1..240")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")

@@ -187,7 +187,7 @@ async def send_urgent_command(
     now_ts = int(time.time())
     for dev in target_devices:
         if payload.type == "ADD_TIME":
-            minutes = int(payload.payload.get("minutes", 15))
+            minutes = payload.payload["minutes"]  # đã kiểm tra 1..240 trong UrgentCommandRequest (BE-04)
             db.add(
                 Event(
                     idempotency_key=f"urgent_addtime_{secrets.token_hex(8)}",
