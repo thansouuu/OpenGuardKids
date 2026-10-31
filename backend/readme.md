@@ -71,12 +71,15 @@ cd backend
 python -m venv .venv
 .venv\Scripts\activate
 python -m pip install fastapi "uvicorn[standard]" sqlalchemy argon2-cffi pyjwt cryptography httpx pytest email-validator
+copy .env.example .env    # chỉ lần đầu: OGK_ENV=lab -> server tự sinh khóa bí mật vào backend/.env
 python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 - API: `http://127.0.0.1:8000` · Swagger: `/docs` · Demo tích hợp sẵn: `/demo` · Sức khỏe: `/api/v1/health`
-- Kiểm thử: `python test_backend.py` hoặc `pytest test_backend.py` (hiện 7/7 đạt, gồm test hồi quy BE-01…BE-03; vẫn chỉ dùng `TestClient`, xem BE-18).
-- Biến môi trường: `OGK_DATABASE_URL`, `OGK_JWT_SECRET`, `OGK_MASTER_AES_KEY`, `OGK_DEFAULT_POLICY_HMAC_SECRET`. Giá trị mặc định chỉ dành cho lab — **BE-09 yêu cầu bỏ khỏi mã**.
+- Kiểm thử: `python test_backend.py` hoặc `pytest test_backend.py` (hiện 11/11 đạt, gồm test hồi quy BE-01…BE-05, BE-09, BE-12; vẫn chỉ dùng `TestClient`, xem BE-18). Test và `demo_flow.py` tự dùng khóa ngẫu nhiên riêng, không cần `.env`..
+- Khóa bí mật (BE-09, `config.py`): `OGK_JWT_SECRET`, `OGK_MASTER_AES_KEY`, `OGK_DEFAULT_POLICY_HMAC_SECRET` — **không còn giá trị mặc định trong mã**, mỗi khóa >= 32 ký tự. Đọc từ biến môi trường, rồi tới `backend/.env` (đã gitignore). Thiếu khóa → server **dừng khởi động**, trừ khi `OGK_ENV=lab` (tự sinh khóa ngẫu nhiên và lưu vào `backend/.env`). Xem `backend/.env.example`.
+- ⚠ Sau BE-09, CSDL cũ (`ogk_server.db`, `demo_ogk.db`) không giải mã được khóa thiết bị và token cũ hết hiệu lực: **xóa file `.db` cũ và ghép đôi lại**.
+- Biến khác: `OGK_DATABASE_URL`.
 - Đừng commit `*.db`, `*.db-wal`, `*.db-shm`, `__pycache__/`.
 
 ---
@@ -90,15 +93,15 @@ Kết quả chạy thử 30/10: test sẵn có 4/4 đạt, nhưng khi chạy **s
 | BE-01 ✅ 3c60ccf | 🔴 | `routers/telemetry.py` (`/heartbeat`, `/events/batch`), `routers/reports.py` (`POST /requests`) | **Không xác thực thiết bị.** Đã xác nhận: không gửi token vẫn nhận 200/201. Chỉ cần biết `device_id` là ghi đè được quota đã dùng (`entertainment_used_sec=999999`), bơm sự kiện giả, tạo yêu cầu xin giờ giả danh trẻ. | `Depends(get_current_device)`; lấy `device_id`/`child_id` từ token. |
 | BE-02 ✅ dc58840 | 🔴 | `routers/telemetry.py` `@router.websocket("/ws/device/{id}")` | **WebSocket không xác thực.** Đã xác nhận: kết nối không token và nhận ngay lệnh `SYNC_POLICY` chứa **toàn bộ chính sách + `hmac_signature`**. Ai biết `device_id` cũng nghe được lệnh khẩn và chiếm kết nối của agent thật. | Bắt buộc token, kiểm tra **trước** `websocket.accept()`; đóng mã 4401 nếu sai. |
 | BE-03 ✅ cfb567c | 🔴 | `routers/telemetry.py` `ingest_events_batch` | Đã xác nhận: (a) `child_id`/`device_id` do client tự khai nên ghi được vào hồ sơ trẻ của phụ huynh khác; (b) `device_id` không tồn tại trả **HTTP 500**; (c) thiết bị **đã thu hồi** vẫn ghi được sự kiện; (d) nhận lô 5000 sự kiện, không giới hạn. | Gắn token (BE-01), kiểm tra `device.child_id == item.child_id`, từ chối thiết bị bị thu hồi, `max_length` cho lô. |
-| BE-04 | 🟠 | `routers/telemetry.py:181` | Đã xác nhận: `ADD_TIME` với `minutes="abc"` trả **500**; `minutes` âm hoặc rất lớn vẫn được chấp nhận. | Pydantic: `int`, khoảng `1..240`, trong `UrgentCommandRequest`. |
-| BE-05 | 🟠 | `routers/reports.py` `review_unlock_request` | Đã xác nhận: duyệt **lại cùng một yêu cầu** lần 2 vẫn trả 200 và **cộng giờ lần nữa**. | Chỉ duyệt khi `status == "PENDING"`, ngược lại trả 409. |
+| BE-04 ✅ 39972e7 | 🟠 | `routers/telemetry.py:181` | Đã xác nhận: `ADD_TIME` với `minutes="abc"` trả **500**; `minutes` âm hoặc rất lớn vẫn được chấp nhận. | Pydantic: `int`, khoảng `1..240`, trong `UrgentCommandRequest`. |
+| BE-05 ✅ 53db0fb | 🟠 | `routers/reports.py` `review_unlock_request` | Đã xác nhận: duyệt **lại cùng một yêu cầu** lần 2 vẫn trả 200 và **cộng giờ lần nữa**. | Chỉ duyệt khi `status == "PENDING"`, ngược lại trả 409. |
 | BE-06 | 🟠 | `routers/auth.py:164` | Cookie `Secure=True` nhưng server chạy **HTTP**. Đã xác nhận: đăng nhập bằng cookie qua `http://` trả 401. Vì vậy frontend phải lưu JWT vào `localStorage` (`frontend/src/services/api.js`). | Chạy HTTPS (BE-10) rồi dùng cookie là chính; hoặc bật `Secure` theo biến môi trường khi dev. |
 | BE-07 | 🟠 | `security.py:240` | **CSRF chỉ kiểm tra khi client gửi header.** Đã xác nhận: `POST /auth/children` bằng cookie, không có `X-CSRF-Token` → 201. | Với phương thức ghi dùng cookie, bắt buộc có header và so khớp. |
 | BE-08 | 🟠 | toàn bộ | **Không có rate limit theo IP** (F5 yêu cầu). Đã xác nhận: 120 lần dò mã `/enroll/pair` trong 0,4 giây đều trả 404; 60 lần đăng nhập sai đều trả 401, không có 429. Mã ghép đôi chỉ còn 36^5 khả năng (tiền tố cố định `OGK`). | `slowapi` hoặc middleware; giới hạn riêng `/auth/login`, `/enroll/pair`. |
-| BE-09 | 🟠 | `security.py:36`, `security.py:44`, `routers/policy.py:56` | Khóa JWT, khóa AES chính và khóa HMAC mặc định **ghi cứng trong mã** (F5 cấm); `get_child_hmac_secret` còn rơi về khóa đoán được. *(Từ mã)* | Bắt buộc biến môi trường, thiếu thì dừng (trừ khi `OGK_ENV=lab`); bỏ nhánh rơi về khóa mặc định. |
+| BE-09 ✅ 1d30cb0 | 🟠 | `security.py:36`, `security.py:44`, `routers/policy.py:56` | Khóa JWT, khóa AES chính và khóa HMAC mặc định **ghi cứng trong mã** (F5 cấm); `get_child_hmac_secret` còn rơi về khóa đoán được. *(Từ mã)* | Bắt buộc biến môi trường, thiếu thì dừng (trừ khi `OGK_ENV=lab`); bỏ nhánh rơi về khóa mặc định. |
 | BE-10 | 🟠 | `main.py` | **Server chỉ chạy HTTP**, không có TLS (F5 yêu cầu TLS 1.2+); ghim chứng chỉ của agent chưa kiểm chứng được. *(Từ mã)* | Chứng chỉ tự ký + `uvicorn --ssl-keyfile/--ssl-certfile`; đưa fingerprint vào `OGK_PINNED_CERT_SHA256`. |
 | BE-11 | 🟡 | `routers/auth.py:126-154` | Đã xác nhận: thông báo khác nhau giữa email không tồn tại và sai mật khẩu → dò được email. | Cùng một thông báo; đếm lần sai theo IP. |
-| BE-12 | 🟡 | `routers/policy.py` `update_policy`, `schemas.py` | Đã xác nhận: `custom_whitelist=["*"]` được chấp nhận (agent khớp mọi tên miền → **mở toàn bộ web**); `custom_blacklist=["111.vn"]` cũng được nhận. Tên miền trong `UNBLOCK_DOMAIN` của trẻ đi thẳng vào whitelist khi duyệt, không kiểm tra định dạng. | Regex tên miền, cấm `*`, giới hạn độ dài, từ chối miền thuộc NT6 trong blacklist. |
+| BE-12 ✅ dfe6284 | 🟡 | `routers/policy.py` `update_policy`, `schemas.py` | Đã xác nhận: `custom_whitelist=["*"]` được chấp nhận (agent khớp mọi tên miền → **mở toàn bộ web**); `custom_blacklist=["111.vn"]` cũng được nhận. Tên miền trong `UNBLOCK_DOMAIN` của trẻ đi thẳng vào whitelist khi duyệt, không kiểm tra định dạng. | Regex tên miền, cấm `*`, giới hạn độ dài, từ chối miền thuộc NT6 trong blacklist. |
 | BE-13 | 🟡 | `routers/auth.py` | TOTP **chưa có tác dụng**: `totp_code` không được kiểm tra; secret sinh bằng `token_hex` nên app Authenticator không dùng được. *(Từ mã)* | `pyotp.random_base32()` và `totp.verify` khi đăng nhập. |
 | BE-14 | 🟡 | `routers/enroll.py` | `device_id = "dev_" + token_hex(4)` (32 bit) làm khóa chính: dễ đoán, va chạm sẽ gây 500. *(Từ mã)* | `token_urlsafe(12)`; bắt `IntegrityError` rồi thử lại. |
 | BE-15 | 🟡 | `routers/policy.py:272-273`, `reports.py:185` | `policy.id` là khóa chính nhưng bị đổi tên mỗi lần cập nhật. Chạy được nhưng `events.policy_id` cũ trỏ tới id không còn tồn tại. | Giữ `id` cố định, thêm cột `version`. |
@@ -108,7 +111,7 @@ Kết quả chạy thử 30/10: test sẵn có 4/4 đạt, nhưng khi chạy **s
 
 **Phần đã hoạt động tốt (đã xác nhận khi chạy):** Argon2id và khóa 15 phút sau 5 lần sai; logout hủy phiên; chặn IDOR giữa hai phụ huynh (403); từ chối trường lạ và kiểu sự kiện lạ trong lô sự kiện (422); từ chối `curfew_start="abc"`, hạn mức âm hoặc quá lớn (422); xoay vòng refresh token; idempotency key; WAL và foreign keys bật.
 
-**Đã sửa:** BE-01, BE-02, BE-03 (31/10) — kèm test hồi quy `test_be01_*`, `test_be02_*`, `test_be03_*` trong `test_backend.py`. *Khi sửa xong, ghi `✅ <commit>` vào cột ID tương ứng.*
+**Đã sửa:** BE-01, BE-02, BE-03, BE-04, BE-05, BE-09, BE-12 (31/10) — mỗi lỗi có test hồi quy `test_beXX_*` trong `test_backend.py`. *Khi sửa xong, ghi `✅ <commit>` vào cột ID tương ứng.*
 
 ---
 
