@@ -27,6 +27,7 @@ from routers.policy import (
     build_signable_policy_payload,
     ensure_default_policy_for_child,
     get_child_hmac_secret,
+    policy_version_label,
     serialize_policy_response,
 )
 from schemas import (
@@ -88,7 +89,7 @@ def create_unlock_request(
         type="unlock_request",
         subject=payload.subject,
         duration_sec=0,
-        policy_id=policy.id,
+        policy_id=policy_version_label(policy),
     )
     db.add(f3_event)
     db.commit()
@@ -198,7 +199,7 @@ async def review_unlock_request(
                 type="override_granted",
                 subject=req_row.subject,
                 duration_sec=duration_granted,
-                policy_id=policy.id,
+                policy_id=policy_version_label(policy),
             )
         )
 
@@ -208,7 +209,6 @@ async def review_unlock_request(
                 whitelist.append(req_row.subject)
                 policy.custom_whitelist_json = json.dumps(whitelist)
                 policy.version += 1
-                policy.id = f"pol_child{child.id}_v{policy.version}"
                 secret_key = get_child_hmac_secret(db, child.id)
                 policy.hmac_signature = compute_policy_hmac(build_signable_policy_payload(policy), secret_key)
 

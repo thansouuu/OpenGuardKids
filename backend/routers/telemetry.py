@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from database import get_db, SessionLocal
 from models import AuditLog, Device, Event, User
-from routers.policy import ensure_default_policy_for_child
+from routers.policy import ensure_default_policy_for_child, policy_version_label
 from schemas import (
     EventF3Item,
     HeartbeatRequest,
@@ -197,7 +197,7 @@ async def send_urgent_command(
                     type="override_granted",
                     subject=f"+{minutes}m",
                     duration_sec=minutes * 60,
-                    policy_id=policy.id,
+                    policy_id=policy_version_label(policy),
                 )
             )
         elif payload.type == "LOCK_NOW":
@@ -210,7 +210,7 @@ async def send_urgent_command(
                     type="locked",
                     subject="parent_urgent_lock",
                     duration_sec=0,
-                    policy_id=policy.id,
+                    policy_id=policy_version_label(policy),
                 )
             )
 

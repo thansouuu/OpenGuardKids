@@ -68,13 +68,22 @@ def get_child_hmac_secret(db: Session, child_id: int) -> str:
     return _server_policy_secret_for_child(child_id)
 
 
+def policy_version_label(policy: Policy) -> str:
+    """
+    BE-15: nhãn `policy_id` theo phiên bản (VD: `pol_child3_v5`) dùng trong API, chữ ký HMAC và cột `events.policy_id`.
+    Trước đây chính khóa chính `policies.id` bị đổi tên mỗi lần cập nhật nên khóa chính không ổn định;
+    nay khóa chính cố định (`pol_child3`), phiên bản nằm ở cột `version`, nhãn được tính từ 2 giá trị đó.
+    """
+    return f"pol_child{policy.child_id}_v{policy.version}"
+
+
 def build_signable_policy_payload(policy: Policy) -> Dict[str, Any]:
     """
     Tạo gói dữ liệu chính sách chuẩn hóa để tính chữ ký HMAC-SHA256 (F4).
     Khớp trực tiếp với `PolicyRuleEngine.compute_policy_hmac` và `verify_and_update_policy` của Agent.
     """
     return {
-        "policy_id": policy.id,
+        "policy_id": policy_version_label(policy),
         "child_id": policy.child_id,
         "version": policy.version,
         "weekday_limit_minutes": policy.weekday_limit_minutes,
@@ -161,7 +170,7 @@ def ensure_default_policy_for_child(db: Session, child: Child) -> Policy:
     default_categories = _categories_for_age_group(child.age_group or "6-11")
 
     policy = Policy(
-        id=f"pol_child{child.id}_v1",
+        id=f"pol_child{child.id}",  # BE-15: khóa chính cố định, không đổi theo phiên bản
         child_id=child.id,
         version=1,
         weekday_limit_minutes=60 if (child.age_group or "6-11") == "6-11" else 90,
@@ -218,7 +227,7 @@ async def update_policy(
     """
     Phụ huynh cập nhật chính sách kiểm soát cho con:
     1. Kiểm tra chống IDOR (`child.parent_id == current_user.id`).
-    2. Tăng `version += 1` và cập nhật `policy_id`.
+    2. Tăng `version += 1` (nhãn `policy_id` = `pol_child<id>_v<version>`, khóa chính giữ nguyên - BE-15).
     3. Ký lại chữ ký toàn vẹn `hmac_signature` (HMAC-SHA256).
     4. Ghi nhận vào bảng `audit_logs` (ai, lúc nào, từ IP nào, giá trị cũ, giá trị mới - F4 & NT5).
     5. Bắn thông báo đồng bộ chính sách qua WebSocket xuống các thiết bị của trẻ (< 5 giây).
@@ -261,9 +270,8 @@ async def update_policy(
     if payload.custom_whitelist is not None:
         policy.custom_whitelist_json = json.dumps(payload.custom_whitelist)
 
-    # Tăng version +1 và tính lại chữ ký HMAC-SHA256 (F4 BẮT BUỘC)
+    # Tăng version +1 và tính lại chữ ký HMAC-SHA256 (F4 BẮT BUỘC); khóa chính giữ nguyên (BE-15)
     policy.version += 1
-    policy.id = f"pol_child{child.id}_v{policy.version}"
     policy.updated_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 
     secret_key = get_child_hmac_secret(db, child.id)

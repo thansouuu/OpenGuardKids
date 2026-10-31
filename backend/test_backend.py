@@ -1238,6 +1238,56 @@ def test_be13_totp_is_enforced():
         ).status_code == 200
 
 
+def test_be15_policy_primary_key_is_stable():
+    """
+    HỒI QUY BE-15: khóa chính `policies.id` bị đổi tên (`pol_childX_vN`) mỗi lần cập nhật chính sách.
+    Nay khóa chính cố định, `policy_id` trong API / HMAC / sự kiện là nhãn theo phiên bản tính từ cột `version`.
+    """
+    from models import Policy
+
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "be15@example.com")
+        policy_url = f"/api/v1/policy/{a['child_id']}"
+
+        def stored_ids() -> list:
+            db = SessionLocal()
+            try:
+                return [row.id for row in db.query(Policy).filter(Policy.child_id == a["child_id"]).all()]
+            finally:
+                db.close()
+
+        before = stored_ids()
+        assert before == [f"pol_child{a['child_id']}"]
+
+        for limit in (70, 80):
+            res = client.put(policy_url, json={"weekday_limit_minutes": limit}, headers=a["headers_parent"])
+            assert res.status_code == 200
+        latest = res.json()
+        assert latest["version"] == 3
+        assert latest["policy_id"] == f"pol_child{a['child_id']}_v3"
+        assert stored_ids() == before  # khóa chính không đổi sau 2 lần cập nhật
+
+        # Sự kiện do server ghi dùng nhãn phiên bản đang áp dụng
+        client.post(
+            "/api/v1/requests",
+            json={
+                "device_id": a["device_id"],
+                "child_id": a["child_id"],
+                "request_type": "TIME_EXTENSION",
+                "subject": "15",
+                "reason": "Xin thêm giờ",
+            },
+            headers=a["headers_device"],
+        )
+        db = SessionLocal()
+        try:
+            ev = db.query(Event).filter(Event.type == "unlock_request").one()
+        finally:
+            db.close()
+        assert ev.policy_id == f"pol_child{a['child_id']}_v3"
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -1278,5 +1328,7 @@ if __name__ == "__main__":
     print("[PASS] BE-06: Cookie phiên có Secure khi HTTPS, đăng nhập bằng Cookie hoạt động")
     test_be13_totp_is_enforced()
     print("[PASS] BE-13: TOTP 2 lớp bắt buộc, khóa Base32 cho Authenticator, chống phát lại & dò mã")
+    test_be15_policy_primary_key_is_stable()
+    print("[PASS] BE-15: Khóa chính chính sách cố định, policy_id là nhãn theo phiên bản")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
