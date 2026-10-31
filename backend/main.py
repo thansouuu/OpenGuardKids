@@ -12,9 +12,9 @@ import sys
 import time
 from typing import Optional
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from database import SessionLocal, get_db, init_db
 from models import Event
+from rate_limit import GLOBAL_API_LIMIT, client_ip, limiter, too_many_requests
 from routers import auth, enroll, policy, reports, telemetry
 
 RETENTION_DAYS = 90
@@ -83,6 +84,21 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+@app.middleware("http")
+async def global_api_rate_limit(request: Request, call_next):
+    """
+    BE-08: lưới an toàn giới hạn tần suất toàn bộ /api theo IP (các route nhạy cảm có giới hạn chặt hơn riêng).
+    Khai báo TRƯỚC CORSMiddleware để CORS bọc ngoài: phản hồi 429 vẫn có header CORS, trình duyệt đọc được lỗi.
+    """
+    if request.url.path.startswith("/api/"):
+        limit, window_sec = GLOBAL_API_LIMIT
+        retry_after = limiter.hit("global_api", client_ip(request), limit, window_sec)
+        if retry_after is not None:
+            exc = too_many_requests(retry_after)
+            return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=exc.headers)
+    return await call_next(request)
+
 
 # Cấu hình CORS cho phép Dashboard Phụ huynh & Màn hình Minh bạch của Trẻ kết nối kèm Cookie
 app.add_middleware(

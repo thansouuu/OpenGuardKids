@@ -28,6 +28,7 @@ from fastapi.testclient import TestClient
 from database import Base, SessionLocal, engine, init_db
 from main import app, purge_expired_events_90d
 from models import Event
+from rate_limit import limiter as rate_limiter
 from schemas import sanitize_f3_subject, validate_matrix_7x48
 from security import (
     compute_policy_hmac,
@@ -41,6 +42,8 @@ from security import (
 def reset_test_db() -> None:
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+    # Mỗi test bắt đầu với bộ đếm giới hạn tần suất sạch (BE-08), vì mọi request kiểm thử dùng chung 1 IP
+    rate_limiter.reset()
 
 
 def test_step1_database_and_schemas():
@@ -1013,6 +1016,71 @@ def test_be14_device_id_is_long_and_unique():
         assert pair.json()["device_id"] == f"dev_{fresh}"
 
 
+def test_be08_rate_limits_and_strong_pairing_codes():
+    """
+    HỒI QUY BE-08: trước đây 120 lần dò mã `/enroll/pair` trong 0,4 giây đều trả 404 và 60 lần đăng nhập sai
+    đều trả 401 (không có 429). Mã ghép đôi có tiền tố cố định `OGK` chỉ còn 36^5 khả năng.
+    """
+    import rate_limit
+
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "be08.a@example.com")  # dùng 1 lần /pair
+        rate_limiter.reset()
+
+        # 1. Dò mã ghép đôi: 10 lần/phút/IP, lần thứ 11 -> 429 kèm Retry-After
+        guess = {"code": "AAAAAAAA", "device_name": "PC", "device_fingerprint": "fp-guess"}
+        pair_limit, _ = rate_limit.PAIR_LIMIT
+        codes = [client.post("/api/v1/enroll/pair", json=guess).status_code for _ in range(pair_limit + 1)]
+        assert codes[:pair_limit] == [404] * pair_limit
+        blocked = client.post("/api/v1/enroll/pair", json=guess)
+        assert blocked.status_code == 429
+        assert int(blocked.headers["Retry-After"]) > 0
+
+        # 2. Đăng nhập dồn dập từ 1 IP (nhiều tài khoản khác nhau) -> 429 sau 20 lần/phút
+        login_limit, _ = rate_limit.LOGIN_LIMIT
+        statuses = [
+            client.post("/api/v1/auth/login", json={"email": f"x{i}@example.com", "password": "SaiMatKhau123"}).status_code
+            for i in range(login_limit + 1)
+        ]
+        assert statuses[-1] == 429 and 429 not in statuses[:login_limit]
+
+        # 3. Phản hồi 429 vẫn có header CORS để web phụ huynh đọc được lỗi
+        cors = client.post(
+            "/api/v1/auth/login",
+            json={"email": "y@example.com", "password": "SaiMatKhau123"},
+            headers={"Origin": "http://localhost:5173"},
+        )
+        assert cors.status_code == 429
+        assert cors.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+        # 4. Mã ghép đôi 8 ký tự hoàn toàn ngẫu nhiên, không còn tiền tố cố định
+        rate_limiter.reset()
+        new_codes = [
+            client.post(
+                "/api/v1/enroll/generate-code",
+                json={"child_id": a["child_id"], "consent_confirmed": True},
+                headers=a["headers_parent"],
+            ).json()["code"]
+            for _ in range(8)
+        ]
+        allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        assert all(len(c) == 8 and set(c) <= allowed for c in new_codes), new_codes
+        assert len({c[:3] for c in new_codes}) > 1, new_codes
+
+        # 5. Lưới an toàn toàn API (giảm ngưỡng tạm thời để kiểm thử nhanh)
+        rate_limiter.reset()
+        saved = rate_limit.GLOBAL_API_LIMIT
+        import main as main_module
+
+        main_module.GLOBAL_API_LIMIT = (3, 60)
+        try:
+            health = [client.get("/api/v1/health").status_code for _ in range(4)]
+        finally:
+            main_module.GLOBAL_API_LIMIT = saved
+        assert health == [200, 200, 200, 429]
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -1045,5 +1113,7 @@ if __name__ == "__main__":
     print("[PASS] BE-11: Đăng nhập không lộ email đã đăng ký (cùng thông báo, thời gian, khóa)")
     test_be14_device_id_is_long_and_unique()
     print("[PASS] BE-14: device_id 96 bit, tự sinh lại khi trùng")
+    test_be08_rate_limits_and_strong_pairing_codes()
+    print("[PASS] BE-08: Giới hạn tần suất theo IP (pair, login, toàn API) và mã ghép đôi 8 ký tự ngẫu nhiên")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")

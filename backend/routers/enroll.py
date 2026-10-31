@@ -37,6 +37,7 @@ from security import (
     hash_refresh_token,
     verify_child_ownership,
 )
+from rate_limit import PAIR_LIMIT, REFRESH_LIMIT, rate_limit
 from ws_manager import ws_manager
 
 router = APIRouter(prefix="/api/v1/enroll", tags=["Device Enrollment & Pairing (2.3, F5)"])
@@ -50,13 +51,20 @@ def _utcnow() -> datetime.datetime:
 
 
 def _generate_unique_8char_code(db: Session) -> str:
-    """Sinh mã ghép đôi đúng 8 ký tự chữ-số ngẫu nhiên (VD: 'OGK8249A')."""
+    """
+    Sinh mã ghép đôi đúng 8 ký tự chữ-số ngẫu nhiên (VD: 'K7Q2M9XA').
+    BE-08: trước đây tiền tố cố định 'OGK' chỉ còn 5 ký tự ngẫu nhiên (36^5 ≈ 60 triệu khả năng);
+    nay cả 8 ký tự đều ngẫu nhiên (36^8 ≈ 2.8 nghìn tỷ), kết hợp giới hạn tần suất /enroll/pair.
+    """
     for _ in range(20):
-        candidate = "OGK" + "".join(secrets.choice(ALPHABET_8) for _ in range(5))
+        candidate = "".join(secrets.choice(ALPHABET_8) for _ in range(8))
         exists = db.query(EnrollmentCode).filter(EnrollmentCode.code == candidate).first()
         if not exists:
             return candidate
-    return "".join(secrets.choice(ALPHABET_8) for _ in range(8))
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Không sinh được mã ghép đôi duy nhất, vui lòng thử lại.",
+    )
 
 
 def _generate_unique_device_id(db: Session) -> str:
@@ -111,7 +119,7 @@ def generate_enrollment_code(
     )
 
 
-@router.post("/pair")
+@router.post("/pair", dependencies=[Depends(rate_limit("pair", PAIR_LIMIT))])  # BE-08: chống dò mã ghép đôi
 def pair_device(payload: DevicePairRequest, db: Session = Depends(get_db)):
     """
     OGK-Agent gọi khi cài đặt trên máy con để ghép đôi bằng mã 8 ký tự (Mục 2.3 & F5):
@@ -194,7 +202,7 @@ def pair_device(payload: DevicePairRequest, db: Session = Depends(get_db)):
     }
 
 
-@router.post("/refresh")
+@router.post("/refresh", dependencies=[Depends(rate_limit("refresh", REFRESH_LIMIT))])  # BE-08
 def refresh_device_token(payload: DeviceRefreshRequest, db: Session = Depends(get_db)):
     """
     Agent gọi định kỳ mỗi 15 phút để làm mới Access Token bằng Refresh Token (Mục F5):

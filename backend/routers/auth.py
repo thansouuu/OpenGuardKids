@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models import Child, User
+from rate_limit import LOGIN_LIMIT, REGISTER_LIMIT, rate_limit
 from routers.policy import ensure_default_policy_for_child
 from schemas import (
     ChildCreateRequest,
@@ -68,7 +69,11 @@ def _remember_unknown_email_failure(
     _UNKNOWN_EMAIL_FAILURES[email] = (failures, locked_until)
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("register", REGISTER_LIMIT))],  # BE-08
+)
 def register_parent(payload: ParentRegisterRequest, db: Session = Depends(get_db)):
     """
     Đăng ký tài khoản Phụ huynh mới:
@@ -129,7 +134,7 @@ def register_parent(payload: ParentRegisterRequest, db: Session = Depends(get_db
     return result
 
 
-@router.post("/login")
+@router.post("/login", dependencies=[Depends(rate_limit("login", LOGIN_LIMIT))])  # BE-08
 def login_parent(
     payload: ParentLoginRequest,
     response: Response,
