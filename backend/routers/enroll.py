@@ -59,6 +59,22 @@ def _generate_unique_8char_code(db: Session) -> str:
     return "".join(secrets.choice(ALPHABET_8) for _ in range(8))
 
 
+def _generate_unique_device_id(db: Session) -> str:
+    """
+    BE-14: `device_id` là khóa chính và xuất hiện trong URL WebSocket. Trước đây chỉ 32 bit (`token_hex(4)`):
+    dễ đoán và trùng sẽ làm INSERT lỗi HTTP 500. Nay dùng 96 bit ngẫu nhiên (`token_urlsafe(12)`, 16 ký tự)
+    và kiểm tra trùng trước khi ghi.
+    """
+    for _ in range(5):
+        candidate = f"dev_{secrets.token_urlsafe(12)}"
+        if not db.query(Device.id).filter(Device.id == candidate).first():
+            return candidate
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Không sinh được mã thiết bị duy nhất, vui lòng thử ghép đôi lại.",
+    )
+
+
 @router.post("/generate-code", response_model=EnrollmentCodeResponse, status_code=status.HTTP_201_CREATED)
 def generate_enrollment_code(
     payload: GenerateEnrollmentCodeRequest,
@@ -140,7 +156,7 @@ def pair_device(payload: DevicePairRequest, db: Session = Depends(get_db)):
     else:
         hmac_secret_plain = "hmac_" + secrets.token_hex(24)
 
-    device_id = f"dev_{secrets.token_hex(4)}"
+    device_id = _generate_unique_device_id(db)
     tokens = create_device_tokens(device_id=device_id, child_id=child.id)
 
     new_device = Device(

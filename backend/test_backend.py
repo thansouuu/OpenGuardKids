@@ -976,6 +976,43 @@ def test_be11_login_does_not_reveal_registered_emails():
         assert fake_ms > real_ms * 0.5, (real_ms, fake_ms)
 
 
+def test_be14_device_id_is_long_and_unique():
+    """
+    HỒI QUY BE-14: `device_id` từng là `dev_` + 8 ký tự hex (32 bit) -> dễ đoán và có thể trùng (HTTP 500).
+    """
+    import re
+    from unittest import mock
+
+    from routers import enroll
+
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "be14.a@example.com")
+        assert re.fullmatch(r"dev_[A-Za-z0-9_-]{16}", a["device_id"]), a["device_id"]
+
+        # Mã sinh ra lần đầu trùng thiết bị đã có -> tự sinh mã khác thay vì lỗi 500
+        fresh = "Z" * 16
+        device_id_values = iter([a["device_id"][4:], fresh])
+        real_token_urlsafe = enroll.secrets.token_urlsafe
+
+        def fake_token_urlsafe(nbytes=None):
+            # Chỉ thay lời gọi sinh device_id (12 byte); refresh token, CSRF... vẫn ngẫu nhiên thật
+            return next(device_id_values) if nbytes == 12 else real_token_urlsafe(nbytes)
+
+        with mock.patch.object(enroll.secrets, "token_urlsafe", side_effect=fake_token_urlsafe):
+            code = client.post(
+                "/api/v1/enroll/generate-code",
+                json={"child_id": a["child_id"], "consent_confirmed": True},
+                headers=a["headers_parent"],
+            ).json()["code"]
+            pair = client.post(
+                "/api/v1/enroll/pair",
+                json={"code": code, "device_name": "PC-2", "device_fingerprint": "fp-be14-2"},
+            )
+        assert pair.status_code == 200
+        assert pair.json()["device_id"] == f"dev_{fresh}"
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -1006,5 +1043,7 @@ if __name__ == "__main__":
     print("[PASS] BE-07: Ghi bằng Cookie phiên bắt buộc X-CSRF-Token khớp")
     test_be11_login_does_not_reveal_registered_emails()
     print("[PASS] BE-11: Đăng nhập không lộ email đã đăng ký (cùng thông báo, thời gian, khóa)")
+    test_be14_device_id_is_long_and_unique()
+    print("[PASS] BE-14: device_id 96 bit, tự sinh lại khi trùng")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
