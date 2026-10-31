@@ -11,7 +11,10 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
-DATABASE_URL = os.getenv("OGK_DATABASE_URL", "sqlite:///./ogk_server.db")
+# BE-17: đường dẫn TUYỆT ĐỐI tới backend/ogk_server.db. Trước đây `./ogk_server.db` phụ thuộc thư mục đang đứng khi
+# chạy uvicorn, nên chạy từ thư mục gốc sẽ tạo ra 1 CSDL khác (dữ liệu "biến mất").
+DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ogk_server.db")
+DATABASE_URL = os.getenv("OGK_DATABASE_URL", f"sqlite:///{DEFAULT_DB_PATH}")
 
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 

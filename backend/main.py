@@ -7,6 +7,7 @@ Mục đích: Điểm khởi chạy máy chủ FastAPI (OGK-Server), cấu hình
 
 import asyncio
 from contextlib import asynccontextmanager
+import logging
 import os
 import sys
 import time
@@ -25,6 +26,8 @@ from database import SessionLocal, get_db, init_db
 from models import Event
 from rate_limit import GLOBAL_API_LIMIT, client_ip, limiter, too_many_requests
 from routers import auth, enroll, policy, reports, telemetry
+
+logger = logging.getLogger("ogk.server")
 
 RETENTION_DAYS = 90
 RETENTION_SECONDS = RETENTION_DAYS * 86400
@@ -53,13 +56,25 @@ def purge_expired_events_90d(db: Optional[Session] = None) -> int:
             db.close()
 
 
+def run_retention_once() -> bool:
+    """
+    Chạy 1 lượt dọn dữ liệu 90 ngày. BE-17: trước đây lỗi bị nuốt bằng `except: pass`, dữ liệu quá hạn có thể
+    nằm lại mãi (vi phạm F3) mà không ai biết; nay ghi log lỗi kèm stack trace và trả về False.
+    """
+    try:
+        deleted = purge_expired_events_90d()
+        if deleted:
+            logger.info("Đã xóa %d sự kiện quá %d ngày", deleted, RETENTION_DAYS)
+        return True
+    except Exception:
+        logger.exception("Dọn dữ liệu quá %d ngày thất bại, sẽ thử lại sau", RETENTION_DAYS)
+        return False
+
+
 async def _background_retention_worker() -> None:
     """Tác vụ nền định kỳ chạy mỗi 6 giờ để xóa dữ liệu sự kiện cũ hơn 90 ngày."""
     while True:
-        try:
-            purge_expired_events_90d()
-        except Exception:
-            pass
+        run_retention_once()
         await asyncio.sleep(6 * 3600)
 
 
@@ -150,20 +165,31 @@ TLS_CERT_FILE = os.getenv("OGK_TLS_CERTFILE", os.path.join(os.path.dirname(os.pa
 TLS_KEY_FILE = os.getenv("OGK_TLS_KEYFILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "certs", "key.pem"))
 
 
+def server_run_options() -> dict:
+    """
+    Tham số chạy `python main.py`.
+    - BE-10 (F5: TLS 1.2+): có chứng chỉ (python gen_cert.py) thì HTTPS cổng 8443, ngược lại HTTP cổng 8000.
+      ssl của Python 3.10+ mặc định chặn TLS < 1.2 cho PROTOCOL_TLS_SERVER mà uvicorn sử dụng.
+    - BE-17: mặc định chỉ nghe 127.0.0.1 và tắt auto-reload (trước đây `0.0.0.0` + `reload=True` mở server cho cả
+      mạng LAN ở chế độ phát triển). Máy con ở máy khác trong LAN: đặt OGK_HOST=0.0.0.0 (nên kèm TLS).
+      Bật reload khi code: OGK_RELOAD=1.
+    """
+    options = {
+        "host": os.getenv("OGK_HOST", "127.0.0.1"),
+        "reload": os.getenv("OGK_RELOAD", "").strip() == "1",
+    }
+    if os.path.exists(TLS_CERT_FILE) and os.path.exists(TLS_KEY_FILE):
+        options.update(port=8443, ssl_certfile=TLS_CERT_FILE, ssl_keyfile=TLS_KEY_FILE)
+    else:
+        options.update(port=8000)
+    return options
+
+
 if __name__ == "__main__":
     import uvicorn
 
-    # BE-10 (F5: TLS 1.2+): có chứng chỉ (python gen_cert.py) thì chạy HTTPS cổng 8443, ngược lại HTTP cổng 8000.
-    # ssl của Python 3.10+ mặc định chặn TLS < 1.2 cho PROTOCOL_TLS_SERVER mà uvicorn sử dụng.
-    if os.path.exists(TLS_CERT_FILE) and os.path.exists(TLS_KEY_FILE):
-        uvicorn.run(
-            "main:app",
-            host="0.0.0.0",
-            port=8443,
-            reload=True,
-            ssl_certfile=TLS_CERT_FILE,
-            ssl_keyfile=TLS_KEY_FILE,
-        )
-    else:
-        print("[OGK-Server] Chưa có chứng chỉ TLS -> chạy HTTP (chỉ dùng khi phát triển). Tạo bằng: python gen_cert.py")
-        uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    logging.basicConfig(level=logging.INFO)
+    run_options = server_run_options()
+    if "ssl_certfile" not in run_options:
+        logger.warning("Chưa có chứng chỉ TLS -> chạy HTTP (chỉ dùng khi phát triển). Tạo bằng: python gen_cert.py")
+    uvicorn.run("main:app", **run_options)

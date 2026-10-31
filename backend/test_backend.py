@@ -1315,6 +1315,52 @@ def test_be16_in_memory_state_is_bounded():
     assert "jti-het-han" not in security.ACTIVE_SESSIONS
 
 
+def test_be17_paths_run_defaults_and_retention_logging():
+    """
+    HỒI QUY BE-17: CSDL ở đường dẫn tương đối (`./ogk_server.db` theo thư mục đang đứng), `python main.py` mở
+    `0.0.0.0` + `reload=True`, và tác vụ dọn 90 ngày nuốt lỗi bằng `except: pass`.
+    """
+    import logging
+    from pathlib import Path
+    from unittest import mock
+
+    import database
+    import main as main_module
+
+    # 1. Đường dẫn CSDL mặc định là tuyệt đối, nằm trong backend/
+    assert os.path.isabs(database.DEFAULT_DB_PATH)
+    assert Path(database.DEFAULT_DB_PATH).parent == Path(__file__).resolve().parent
+
+    # 2. Mặc định chỉ nghe localhost, không auto-reload; mở LAN phải chủ động đặt OGK_HOST
+    saved = {k: os.environ.pop(k, None) for k in ("OGK_HOST", "OGK_RELOAD")}
+    try:
+        options = main_module.server_run_options()
+        assert options["host"] == "127.0.0.1" and options["reload"] is False
+        os.environ["OGK_HOST"] = "0.0.0.0"
+        assert main_module.server_run_options()["host"] == "0.0.0.0"
+    finally:
+        for key, value in saved.items():
+            os.environ.pop(key, None)
+            if value is not None:
+                os.environ[key] = value
+
+    # 3. Lỗi khi dọn dữ liệu 90 ngày được ghi log thay vì bị nuốt
+    records = []
+
+    class Collect(logging.Handler):
+        def emit(self, record):
+            records.append(record)
+
+    handler = Collect(level=logging.ERROR)
+    main_module.logger.addHandler(handler)
+    try:
+        with mock.patch.object(main_module, "purge_expired_events_90d", side_effect=RuntimeError("database is locked")):
+            assert main_module.run_retention_once() is False
+    finally:
+        main_module.logger.removeHandler(handler)
+    assert records and records[0].exc_info is not None
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -1359,5 +1405,7 @@ if __name__ == "__main__":
     print("[PASS] BE-15: Khóa chính chính sách cố định, policy_id là nhãn theo phiên bản")
     test_be16_in_memory_state_is_bounded()
     print("[PASS] BE-16: Hàng đợi lệnh chờ có giới hạn, phiên hết hạn được dọn khỏi RAM")
+    test_be17_paths_run_defaults_and_retention_logging()
+    print("[PASS] BE-17: CSDL đường dẫn tuyệt đối, mặc định 127.0.0.1 không reload, lỗi dọn dữ liệu có log")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
