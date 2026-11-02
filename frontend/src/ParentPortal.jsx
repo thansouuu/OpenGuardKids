@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Shield, LayoutDashboard, Bell, BarChart3, Sliders,
   Link2, LogIn, LogOut, Plus, Laptop, Lock, RefreshCw,
-  ChevronLeft, ExternalLink, Clock, BookOpen,
+  ChevronLeft, Clock, BookOpen,
   History, MessageSquare, CheckCircle2, XCircle, Globe,
   Menu, X, Smartphone, Monitor, Edit3, Check
 } from 'lucide-react';
@@ -17,6 +17,8 @@ import {
   BarElement,
 } from 'chart.js';
 import { Doughnut, Bar } from 'react-chartjs-2';
+import WeeklyScheduleGrid from './components/WeeklyScheduleGrid';
+import AppRulesTable, { DEFAULT_APP_RULES } from './components/AppRulesTable';
 
 ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement);
 
@@ -33,7 +35,6 @@ export default function ParentPortal({
   onLogin,
   onRegister,
   onLogout,
-  onSwitchToAgent,
   onApproveRequest,
   onRejectRequest,
   onUpdateRequestReply,
@@ -90,7 +91,7 @@ export default function ParentPortal({
 
   useEffect(() => {
     setCountdown(data?.pairing?.expiresInSeconds ?? 600);
-  }, [data?.pairing?.expiresInSeconds, data?.pairing?.otpCode]);
+  }, [data?.pairing?.expiresInSeconds, data?.pairing?.otpCode, data?.pairing?.generatedAt]);
 
   // Vào trang Kết nối thiết bị mà chưa có mã -> tự tạo mã 8 ký tự từ máy chủ
   useEffect(() => {
@@ -101,7 +102,7 @@ export default function ParentPortal({
   }, [activeRoute, data?.child?.id]);
 
   useEffect(() => {
-    if (activeRoute !== '/devices/pair') return;
+    if (activeRoute !== '/devices/pair') return undefined;
     const timer = setInterval(() => {
       setCountdown((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
@@ -204,7 +205,7 @@ export default function ParentPortal({
   };
 
   const barChartData = {
-    labels: (data?.appUsageTop || []).map((app) => app.name),
+    labels: (data?.appUsageTop || []).map((app) => app.title || app.name),
     datasets: [
       {
         label: 'Thời lượng sử dụng (phút)',
@@ -230,8 +231,8 @@ export default function ParentPortal({
         ? await onLogin(emailInput.trim(), passwordInput)
         : await onRegister(nameInput.trim(), emailInput.trim(), passwordInput);
     setAuthLoading(false);
-    if (!result.ok) {
-      setAuthError(result.message);
+    if (!result?.ok) {
+      setAuthError(result?.message || 'Đăng nhập không thành công.');
       return;
     }
     setPasswordInput('');
@@ -307,7 +308,7 @@ export default function ParentPortal({
     });
   };
 
-  // Đổi trạng thái Chặn / Hạn chế / Cho phép của Danh mục (nếu đang mở ô nhập lý do thì lấy luôn lý do đang nhập)
+  // Đổi trạng thái Chặn / Cho phép của Danh mục
   const handleSelectCategoryStatus = (cat, newStatus) => {
     const reasonToUse =
       editingCatId === cat.id && editingCatReason.trim()
@@ -328,24 +329,25 @@ export default function ParentPortal({
       item.reason ||
       'Chính sách tùy chỉnh của Phụ huynh';
 
-    if (onUpdateDnsRule) {
-      onUpdateDnsRule(item.domain, item.action, reasonToSave);
-    } else {
-      onAddCustomDomain(item.domain, item.action, reasonToSave);
-    }
+    const handler = onUpdateDnsRule || onAddCustomDomain;
+    const result = handler(item.domain, item.action, reasonToSave);
     setEditingDomainKey(null);
     setEditingDomainReason('');
-    setPolicyMessage({
-      type: 'success',
-      text: `Đã lưu lý do mới cho tên miền "${item.domain}": "${reasonToSave}"`,
-    });
+    if (result) {
+      setPolicyMessage(result);
+    } else {
+      setPolicyMessage({
+        type: 'success',
+        text: `Đã lưu lý do mới cho tên miền "${item.domain}": "${reasonToSave}"`,
+      });
+    }
   };
 
-  // Đổi nhanh trạng thái Chặn <-> Cho phép của 1 tên miền (ưu tiên lấy lý do đang gõ nếu có)
-  const handleToggleDomainAction = (item) => {
+  // Đổi nhanh trạng thái Chặn <-> Cho phép của 1 tên miền (hứng kết quả trả về để báo lỗi nếu nằm trong whitelistProtected)
+  const handleToggleDomainAction = (item, rowKey) => {
     const nextAction = item.action === 'BLOCKED' ? 'ALLOWED' : 'BLOCKED';
     const typedReason =
-      editingDomainKey === item.domain ? editingDomainReason.trim() : '';
+      editingDomainKey === rowKey ? editingDomainReason.trim() : '';
 
     const nextReason =
       typedReason ||
@@ -353,13 +355,56 @@ export default function ParentPortal({
         ? `Phụ huynh đã cho phép truy cập (${item.reason || 'An toàn'})`
         : `Phụ huynh đã chặn (${item.reason || 'Hạn chế truy cập'})`);
 
-    if (onUpdateDnsRule) {
-      onUpdateDnsRule(item.domain, nextAction, nextReason);
-    } else {
-      onAddCustomDomain(item.domain, nextAction, nextReason);
+    const handler = onUpdateDnsRule || onAddCustomDomain;
+    const result = handler(item.domain, nextAction, nextReason);
+    if (result) {
+      setPolicyMessage(result);
     }
     setEditingDomainKey(null);
     setEditingDomainReason('');
+  };
+
+  // Áp dụng nhanh chính sách mặc định cho trẻ 6–11 tuổi (Mục F2)
+  const handleApplyPreset6To11 = (presetConfig) => {
+    (data?.webCategories || []).forEach((cat) => {
+      const nameLower = (cat.name || '').toLowerCase();
+      if (
+        nameLower.includes('xã hội') ||
+        nameLower.includes('trò chơi') ||
+        nameLower.includes('game') ||
+        nameLower.includes('cờ bạc') ||
+        nameLower.includes('người lớn') ||
+        nameLower.includes('bạo lực') ||
+        nameLower.includes('không phù hợp')
+      ) {
+        onUpdateWebCategory(
+          cat.id,
+          'BLOCK',
+          'Chính sách mặc định 6–11 tuổi: Chặn để bảo vệ trẻ'
+        );
+      } else if (
+        nameLower.includes('giáo dục') ||
+        nameLower.includes('học tập') ||
+        nameLower.includes('giải trí')
+      ) {
+        onUpdateWebCategory(
+          cat.id,
+          'ALLOW',
+          'Chính sách mặc định 6–11 tuổi: Mở cho học tập & giải trí lành mạnh'
+        );
+      }
+    });
+
+    onUpdatePolicyField(
+      'agePreset6To11',
+      presetConfig,
+      presetConfig.summaryText
+    );
+
+    setPolicyMessage({
+      type: 'success',
+      text: presetConfig.summaryText,
+    });
   };
 
   const handleSelectRoute = (route) => {
@@ -501,7 +546,7 @@ export default function ParentPortal({
             </button>
           </div>
 
-          {/* Banner khi có yêu cầu chờ duyệt (ĐÃ THÊM Ô NHẬP LÝ DO TRỰC TIẾP) */}
+          {/* Banner khi có yêu cầu chờ duyệt */}
           {data?.child?.pendingRequest && (
             <div className="bg-white border border-rose-200 rounded-2xl p-4 space-y-3 shadow-2xs">
               <div className="flex items-start sm:items-center gap-3">
@@ -995,7 +1040,7 @@ export default function ParentPortal({
             <div className={`${isMobileView ? 'block' : 'block md:hidden'} space-y-3`}>
               {(data?.dnsRecentEvents || []).map((item, idx) => (
                 <div
-                  key={idx}
+                  key={`${item.domain}-${idx}`}
                   className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2"
                 >
                   <div className="flex items-center justify-between">
@@ -1042,7 +1087,7 @@ export default function ParentPortal({
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {(data?.dnsRecentEvents || []).map((item, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50">
+                      <tr key={`${item.domain}-${idx}`} className="hover:bg-slate-50">
                         <td className="py-3 px-4 font-mono text-xs text-slate-500">
                           {item.time}
                         </td>
@@ -1083,6 +1128,51 @@ export default function ParentPortal({
       {/* 4. TRANG LỌC WEB & KHUNG GIỜ (/policies) */}
       {activeRoute === '/policies' && (
         <div className="space-y-5">
+          {/* MỤC F1: Thanh trượt Ngày thường / Cuối tuần & Bảng lưới 7 ngày x 48 khung 30 phút */}
+          <WeeklyScheduleGrid
+            weekdayLimit={
+              policies.weeklyScheduleConfig?.weekdayLimit ??
+              screenTime.entertainmentLimitMinutes
+            }
+            weekendLimit={policies.weeklyScheduleConfig?.weekendLimit ?? 180}
+            weeklySchedule={policies.weeklyScheduleConfig?.weeklySchedule}
+            onChange={({
+              weekdayLimit,
+              weekendLimit,
+              weeklySchedule,
+              actionLog,
+            }) => {
+              onUpdateEntertainmentLimit(weekdayLimit);
+              onUpdatePolicyField(
+                'weeklyScheduleConfig',
+                { weekdayLimit, weekendLimit, weeklySchedule },
+                actionLog
+              );
+            }}
+          />
+
+          {/* MỤC F2: Nút Preset 6-11 tuổi & Bảng kiểm soát ứng dụng (.exe) kèm SHA-256 */}
+          <AppRulesTable
+            appRules={policies.appRules || DEFAULT_APP_RULES}
+            onApplyPreset6To11={handleApplyPreset6To11}
+            onAddRule={(newRule) => {
+              const currentRules = policies.appRules || DEFAULT_APP_RULES;
+              onUpdatePolicyField(
+                'appRules',
+                [newRule, ...currentRules],
+                `Thêm quy tắc ứng dụng "${newRule.exeName}" (SHA-256: ${newRule.sha256.slice(0, 8)}...) — Lý do: "${newRule.reason}"`
+              );
+            }}
+            onRemoveRule={(ruleId, ruleObj) => {
+              const currentRules = policies.appRules || DEFAULT_APP_RULES;
+              onUpdatePolicyField(
+                'appRules',
+                currentRules.filter((r) => r.id !== ruleId),
+                `Xóa quy tắc kiểm soát ứng dụng "${ruleObj?.exeName || ruleId}"`
+              );
+            }}
+          />
+
           {/* Khối 1: Lọc web theo danh mục kèm Lý do giải thích cho con */}
           <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs space-y-5">
             <div>
@@ -1148,7 +1238,7 @@ export default function ParentPortal({
                     </div>
                   </div>
 
-                  {/* Form sửa lý do trực tiếp của danh mục (Hỗ trợ cả bấm nút Lưu và phím Enter) */}
+                  {/* Form sửa lý do trực tiếp của danh mục */}
                   {editingCatId === cat.id && (
                     <form
                       onSubmit={(e) => handleSaveCategoryReason(e, cat)}
@@ -1211,7 +1301,7 @@ export default function ParentPortal({
                 Thêm tên miền Chặn hoặc Cho phép (Kèm lý do cho con)
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Khi bạn thêm trang web vào danh sách Chặn hoặc Cho phép, lý do bạn nhập sẽ đồng bộ sang mục "Web Chặn & Cho phép" bên máy của con.
+                Khi bạn thêm trang web vào danh sách Chặn hoặc Cho phép, lý do bạn nhập sẽ hiển thị minh bạch trên máy của con.
               </p>
             </div>
 
@@ -1302,99 +1392,102 @@ export default function ParentPortal({
               </div>
             )}
 
-            {/* Danh sách các tên miền đang Chặn / Cho phép để Phụ huynh sửa lý do hoặc đổi trạng thái */}
+            {/* Danh sách các tên miền đang Chặn / Cho phép */}
             <div className="space-y-2.5">
               <div className="text-xs font-bold uppercase text-slate-400">
                 Danh sách tên miền đang áp dụng ({(data?.dnsRecentEvents || []).length})
               </div>
               <div className="space-y-2">
-                {(data?.dnsRecentEvents || []).map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-slate-900">
-                          {item.domain}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            item.action === 'BLOCKED'
-                              ? 'bg-rose-100 text-rose-700'
+                {(data?.dnsRecentEvents || []).map((item, idx) => {
+                  const rowKey = `${item.domain}-${idx}`;
+                  return (
+                    <div
+                      key={rowKey}
+                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-sm text-slate-900">
+                            {item.domain}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              item.action === 'BLOCKED'
+                                ? 'bg-rose-100 text-rose-700'
+                                : item.action === 'SAFESEARCH'
+                                ? 'bg-amber-100 text-amber-700'
+                                : 'bg-emerald-100 text-emerald-700'
+                            }`}
+                          >
+                            {item.action === 'BLOCKED'
+                              ? 'Đang chặn'
                               : item.action === 'SAFESEARCH'
-                              ? 'bg-amber-100 text-amber-700'
-                              : 'bg-emerald-100 text-emerald-700'
-                          }`}
-                        >
-                          {item.action === 'BLOCKED'
-                            ? 'Đang chặn'
-                            : item.action === 'SAFESEARCH'
-                            ? 'SafeSearch'
-                            : 'Đang cho phép'}
-                        </span>
+                              ? 'SafeSearch'
+                              : 'Đang cho phép'}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingDomainKey(rowKey);
+                              setEditingDomainReason(item.reason || '');
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 cursor-pointer flex items-center gap-1"
+                          >
+                            <Edit3 className="w-3 h-3 text-blue-600" /> Sửa lý do
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleDomainAction(item, rowKey)}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                              item.action === 'BLOCKED'
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                                : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
+                            }`}
+                          >
+                            {item.action === 'BLOCKED' ? 'Đổi sang Cho phép' : 'Đổi sang Chặn'}
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingDomainKey(item.domain);
-                            setEditingDomainReason(item.reason || '');
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 cursor-pointer flex items-center gap-1"
-                        >
-                          <Edit3 className="w-3 h-3 text-blue-600" /> Sửa lý do
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleDomainAction(item)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-                            item.action === 'BLOCKED'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                              : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
-                          }`}
-                        >
-                          {item.action === 'BLOCKED' ? 'Đổi sang Cho phép' : 'Đổi sang Chặn'}
-                        </button>
+                      <div className="text-xs text-slate-600">
+                        <span className="text-slate-400">Lý do: </span>
+                        <strong>{item.reason}</strong>
+                        <span className="text-slate-400"> • Người đặt: {item.ruleBy || data?.parent?.name}</span>
                       </div>
-                    </div>
 
-                    <div className="text-xs text-slate-600">
-                      <span className="text-slate-400">Lý do: </span>
-                      <strong>{item.reason}</strong>
-                      <span className="text-slate-400"> • Người đặt: {item.ruleBy || data?.parent?.name}</span>
+                      {editingDomainKey === rowKey && (
+                        <form
+                          onSubmit={(e) => handleSaveDomainReason(e, item)}
+                          className="flex flex-wrap gap-2 pt-1"
+                        >
+                          <input
+                            type="text"
+                            value={editingDomainReason}
+                            onChange={(e) => setEditingDomainReason(e.target.value)}
+                            placeholder="Nhập lý do mới..."
+                            className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border border-blue-300 bg-white text-xs"
+                          />
+                          <button
+                            type="submit"
+                            className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold cursor-pointer"
+                          >
+                            Lưu lý do
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingDomainKey(null)}
+                            className="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                          >
+                            Hủy
+                          </button>
+                        </form>
+                      )}
                     </div>
-
-                    {editingDomainKey === item.domain && (
-                      <form
-                        onSubmit={(e) => handleSaveDomainReason(e, item)}
-                        className="flex flex-wrap gap-2 pt-1"
-                      >
-                        <input
-                          type="text"
-                          value={editingDomainReason}
-                          onChange={(e) => setEditingDomainReason(e.target.value)}
-                          placeholder="Nhập lý do mới..."
-                          className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border border-blue-300 bg-white text-xs"
-                        />
-                        <button
-                          type="submit"
-                          className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold cursor-pointer"
-                        >
-                          Lưu lý do
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingDomainKey(null)}
-                          className="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
-                        >
-                          Hủy
-                        </button>
-                      </form>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -1739,22 +1832,14 @@ export default function ParentPortal({
               </div>
             </div>
 
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                onSwitchToAgent();
-              }}
-              className="w-full py-2.5 px-3 rounded-xl bg-teal-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5" /> Mở Máy của Trẻ (Agent)
-            </button>
-
-            <button
-              onClick={handleLogout}
-              className="w-full py-2 px-3 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" /> Đăng xuất
-            </button>
+            {isAuthenticated && (
+              <button
+                onClick={handleLogout}
+                className="w-full py-2 px-3 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Đăng xuất
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1795,9 +1880,20 @@ export default function ParentPortal({
                 <div className="font-bold text-sm text-slate-900 leading-tight">
                   OpenGuard Kids
                 </div>
-                <div className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  {data?.child?.device?.name} • Online
+                <div
+                  className={`text-[10px] font-semibold flex items-center gap-1 ${
+                    data?.child?.device?.isOnline ? 'text-emerald-600' : 'text-rose-600'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      data?.child?.device?.isOnline
+                        ? 'bg-emerald-500 animate-pulse'
+                        : 'bg-rose-500'
+                    }`}
+                  />
+                  {data?.child?.device?.name} •{' '}
+                  {data?.child?.device?.isOnline ? 'Online' : 'Offline'}
                 </div>
               </div>
             </div>
@@ -1813,12 +1909,6 @@ export default function ParentPortal({
                     {pendingRequestsList.length}
                   </span>
                 )}
-              </button>
-              <button
-                onClick={onSwitchToAgent}
-                className="px-2.5 py-1.5 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 text-[11px] font-bold cursor-pointer"
-              >
-                Máy con
               </button>
             </div>
           </header>
@@ -2024,22 +2114,15 @@ export default function ParentPortal({
               </div>
             </div>
 
-            <button
-              onClick={onSwitchToAgent}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition cursor-pointer shadow-2xs"
-            >
-              <ExternalLink className="w-3.5 h-3.5 text-teal-600" />
-              <span className="hidden sm:inline">Mở Máy của Trẻ</span>
-              <span className="sm:hidden">Máy con</span>
-            </button>
-
-            <button
-              onClick={handleLogout}
-              className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-semibold transition cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Đăng xuất
-            </button>
+            {isAuthenticated && (
+              <button
+                onClick={handleLogout}
+                className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-semibold transition cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Đăng xuất
+              </button>
+            )}
           </div>
         </header>
 
