@@ -1,0 +1,167 @@
+# File: window_manager.py
+"""
+Quản lý vòng đời và chuyển đổi giữa 2 cửa sổ:
+- Khi chạy ngầm: Hiện ô nhỏ (Mini Tray) ở GÓC TRÁI TRÊN màn hình.
+- Khi bấm vào ô nhỏ: Ẩn ô nhỏ, mở/hiện cửa sổ Giao diện chính.
+- Khi tắt (X) hoặc bấm 'Thu về ô nhỏ' trên cửa sổ chính: Ẩn cửa sổ chính, hiện lại ô nhỏ ở góc trái trên.
+"""
+
+import ctypes
+import threading
+from typing import Any, Dict, Optional
+import webview
+
+try:
+    from .agent_controller import DesktopAgentController
+    from .main_desktop_view import build_pywebview_html
+except ImportError:
+    from agent_controller import DesktopAgentController
+    from main_desktop_view import build_pywebview_html
+
+
+# Lưu tham chiếu cửa sổ ở mức module để tránh lỗi tuần tự hóa js_api của pywebview
+_WINDOWS_REF: Dict[str, Optional[webview.Window]] = {
+    "mini": None,
+    "main": None,
+}
+_WINDOW_LOCK = threading.Lock()
+
+MAIN_WINDOW_TITLE = "OpenGuard Kids — Người Bạn Đồng Hành (Máy của Trẻ)"
+MINI_WINDOW_TITLE = "OpenGuard Kids — Đang hoạt động"
+
+
+def get_top_left_position(margin_x: int = 16, margin_y: int = 16) -> tuple[int, int]:
+    """Tính tọa độ góc trái trên của màn hình chính."""
+    return max(0, margin_x), max(0, margin_y)
+
+
+def register_mini_window(win: webview.Window) -> None:
+    """Đăng ký tham chiếu cửa sổ ô nhỏ khi khởi chạy."""
+    with _WINDOW_LOCK:
+        _WINDOWS_REF["mini"] = win
+
+
+def _bring_window_to_front_windows(title: str) -> None:
+    """Đưa cửa sổ lên tiền cảnh trên hệ điều hành Windows."""
+    try:
+        user32 = ctypes.windll.user32
+        hwnd = user32.FindWindowW(None, title)
+        if hwnd:
+            SW_RESTORE = 9
+            user32.ShowWindow(hwnd, SW_RESTORE)
+            user32.SetForegroundWindow(hwnd)
+    except Exception:
+        pass
+
+
+def return_to_mini_tray() -> Dict[str, Any]:
+    """Ẩn cửa sổ chính và hiển thị lại ô nhỏ ở góc trái trên."""
+    with _WINDOW_LOCK:
+        main_win = _WINDOWS_REF.get("main")
+        mini_win = _WINDOWS_REF.get("mini")
+
+        if main_win is not None:
+            try:
+                main_win.hide()
+            except Exception:
+                pass
+
+        if mini_win is not None:
+            try:
+                mini_win.show()
+                mini_win.restore()
+                tx, ty = get_top_left_position(16, 16)
+                mini_win.move(tx, ty)
+            except Exception:
+                pass
+
+    _bring_window_to_front_windows(MINI_WINDOW_TITLE)
+    return {"ok": True, "mode": "mini_tray"}
+
+
+def open_or_focus_desktop_ui(controller: DesktopAgentController) -> Dict[str, Any]:
+    """
+    Ẩn ô nhỏ ở góc trái trên và mở (hoặc khôi phục) cửa sổ giao diện chính.
+    Khi người dùng bấm nút đóng (X) trên cửa sổ chính -> tự động gọi return_to_mini_tray().
+    """
+    with _WINDOW_LOCK:
+        mini_win = _WINDOWS_REF.get("mini")
+        existing_main = _WINDOWS_REF.get("main")
+
+        # Ẩn ô nhỏ đi khi giao diện chính hiện lên
+        if mini_win is not None:
+            try:
+                mini_win.hide()
+            except Exception:
+                pass
+
+        if existing_main is not None:
+            try:
+                existing_main.show()
+                existing_main.restore()
+                _bring_window_to_front_windows(MAIN_WINDOW_TITLE)
+                return {"ok": True, "mode": "restored"}
+            except Exception:
+                _WINDOWS_REF["main"] = None
+
+        # Khởi tạo cửa sổ giao diện chính lần đầu
+        new_main = webview.create_window(
+            title=MAIN_WINDOW_TITLE,
+            html=build_pywebview_html(controller.get_state()),
+            js_api=controller,
+            width=1160,
+            height=760,
+            min_size=(920, 620),
+            hidden=False,
+        )
+
+        # Khi bấm nút X trên cửa sổ chính -> Không tắt app mà thu về lại ô nhỏ góc trái trên
+        def on_main_closing():
+            threading.Thread(target=return_to_mini_tray, daemon=True).start()
+            return False
+
+        new_main.events.closing += on_main_closing
+        _WINDOWS_REF["main"] = new_main
+
+    _bring_window_to_front_windows(MAIN_WINDOW_TITLE)
+    return {"ok": True, "mode": "created"}
+
+
+def start_optional_windows_tray_icon(controller: DesktopAgentController) -> None:
+    """Tạo thêm biểu tượng dưới khay đồng hồ Windows (nếu máy có cài pystray & Pillow)."""
+    try:
+        import pystray
+        from PIL import Image, ImageDraw
+
+        size = 64
+        img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.rounded_rectangle((4, 4, size - 4, size - 4), radius=14, fill=(13, 148, 136, 255))
+        draw.polygon(
+            [(32, 12), (48, 18), (46, 38), (32, 52), (18, 38), (16, 18)],
+            fill=(255, 255, 255, 255),
+        )
+        draw.ellipse((44, 44, 60, 60), fill=(16, 185, 129, 255), outline=(255, 255, 255, 255), width=2)
+
+        menu = pystray.Menu(
+            pystray.MenuItem("🟢 OpenGuard Kids đang hoạt động", None, enabled=False),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem(
+                "🖥️ Mở giao diện chính",
+                lambda _icon, _item: open_or_focus_desktop_ui(controller),
+                default=True,
+            ),
+            pystray.MenuItem(
+                "↖ Thu về ô nhỏ góc trái trên",
+                lambda _icon, _item: return_to_mini_tray(),
+            ),
+        )
+        icon = pystray.Icon(
+            "ogk_tray_pywebview",
+            img,
+            "OpenGuard Kids — Đang hoạt động",
+            menu,
+        )
+        threading.Thread(target=icon.run, daemon=True).start()
+    except ImportError:
+        pass
