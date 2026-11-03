@@ -243,6 +243,8 @@ class ParentProfileResponse(BaseModel):
     full_name: str
     role: str
     children: List[ChildSummaryOut] = []
+    # FE-04: web chỉ giữ phiên bằng Cookie HttpOnly, tải lại trang thì lấy lại CSRF token của phiên ở đây
+    csrf_token: Optional[str] = None
 
 
 # ==============================================================================
@@ -288,10 +290,16 @@ class DeviceRefreshRequest(BaseModel):
 # ==============================================================================
 
 class AppRuleItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     process_name: str = Field(..., min_length=1, max_length=255)
-    sha256: str = Field(..., min_length=64, max_length=64, description="Mã băm SHA-256 chống đổi tên file .exe (F2)")
+    # FE-06: để trống nếu phụ huynh chưa có mã băm thật -> agent chỉ khớp theo tên tiến trình.
+    # Không tự sinh hash giả: hash phải tính từ chính file .exe thì mới chống được đổi tên file.
+    sha256: str = Field(default="", max_length=64, description="Mã băm SHA-256 chống đổi tên file .exe (F2)")
     action: str = Field(default="BLOCK", pattern="^(ALLOW|BLOCK|TIME_LIMIT)$")
-    category: str = Field(default="GAMES")
+    category: str = Field(default="GAMES", pattern="^(STUDY|ENTERTAINMENT|SOCIAL|GAMES|INAPPROPRIATE|SYSTEM)$")
+    app_name: str = Field(default="", max_length=255)
+    reason: str = Field(default="", max_length=500)
 
     @field_validator("process_name")
     @classmethod
@@ -302,12 +310,16 @@ class AppRuleItem(BaseModel):
     @classmethod
     def validate_sha256_hex(cls, v: str) -> str:
         cleaned = v.strip().lower()
-        if not re.fullmatch(r"[0-9a-f]{64}", cleaned):
-            raise ValueError("Mã băm sha256 phải gồm đúng 64 ký tự thập lục phân (hex).")
+        if cleaned and not re.fullmatch(r"[0-9a-f]{64}", cleaned):
+            raise ValueError("Mã băm sha256 phải để trống hoặc gồm đúng 64 ký tự thập lục phân (hex).")
         return cleaned
 
 
 class PolicyUpdateRequest(BaseModel):
+    # Từ chối trường lạ (422): gửi sai tên trường (VD: daily_limit_weekday_min) từng trả 200, tăng version
+    # mà không đổi gì, nên web tưởng đã lưu trong khi agent không bao giờ nhận được chính sách mới.
+    model_config = ConfigDict(extra="forbid")
+
     weekday_limit_minutes: Optional[int] = Field(default=None, ge=0, le=1440)
     weekend_limit_minutes: Optional[int] = Field(default=None, ge=0, le=1440)
     curfew_enabled: Optional[bool] = None

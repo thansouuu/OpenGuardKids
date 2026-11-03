@@ -1385,6 +1385,62 @@ def test_ws_reconnect_keeps_new_connection():
             assert new_ws.receive_json()["type"] == "LOCK_NOW"
 
 
+def test_policy_rejects_unknown_fields_and_saves_app_rules():
+    """
+    HỒI QUY FE-02/FE-06: `PUT /policy` từng nhận trường sai tên (`daily_limit_weekday_min`) với 200 và tăng version
+    mà không đổi gì. Quy tắc ứng dụng phải lưu được khi chưa có mã băm thật (agent khớp theo tên).
+    """
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "policy-strict@example.com")
+        url = f"/api/v1/policy/{a['child_id']}"
+        put = lambda body: client.put(url, json=body, headers=a["headers_parent"])
+        version = client.get(url, headers=a["headers_parent"]).json()["version"]
+
+        assert put({"daily_limit_weekday_min": 111}).status_code == 422
+        assert client.get(url, headers=a["headers_parent"]).json()["version"] == version
+
+        # Lịch 7x48 và 2 hạn mức lưu được, gửi xuống agent nguyên vẹn
+        schedule = [[slot >= 16 for slot in range(48)] for _ in range(7)]
+        saved = put({"weekday_limit_minutes": 75, "weekend_limit_minutes": 150, "weekly_schedule": schedule}).json()
+        assert saved["weekday_limit_minutes"] == 75 and saved["weekend_limit_minutes"] == 150
+        assert saved["weekly_schedule"] == schedule
+
+        # Quy tắc app: không có hash vẫn hợp lệ; hash sai định dạng hoặc nhóm lạ -> 422
+        rule = {"process_name": "Roblox.EXE", "action": "BLOCK", "category": "GAMES", "app_name": "Roblox", "reason": "Giờ học"}
+        res = put({"app_rules": [rule]})
+        assert res.status_code == 200
+        stored = res.json()["app_rules"][0]
+        assert stored["process_name"] == "roblox.exe" and stored["sha256"] == "" and stored["reason"] == "Giờ học"
+        assert put({"app_rules": [{**rule, "sha256": "abc"}]}).status_code == 422
+        assert put({"app_rules": [{**rule, "category": "GAME"}]}).status_code == 422
+        assert put({"app_rules": [{**rule, "sha256": "a" * 64}]}).status_code == 200
+
+        # Chính sách mặc định không còn mã băm giả
+        b = _register_and_pair_device(client, "policy-default@example.com")
+        defaults = client.get(f"/api/v1/policy/{b['child_id']}", headers=b["headers_parent"]).json()["app_rules"]
+        assert defaults and all(r["sha256"] == "" for r in defaults)
+
+
+def test_me_returns_csrf_for_cookie_only_session():
+    """HỒI QUY FE-04: web chỉ giữ Cookie HttpOnly; tải lại trang lấy lại CSRF token qua /auth/me rồi ghi được."""
+    reset_test_db()
+    with TestClient(app) as client:
+        creds = {"email": "fe04@example.com", "password": "MatKhauAnToan@2026"}
+        client.post("/api/v1/auth/register", json={**creds, "full_name": "Phụ huynh FE04"})
+        login = client.post("/api/v1/auth/login", json=creds).json()
+
+        me = client.get("/api/v1/auth/me")  # chỉ dùng Cookie, không có Authorization
+        assert me.status_code == 200
+        assert me.json()["csrf_token"] == login["csrf_token"]
+
+        new_child = {"child_name": "Bé Bình", "birth_year": 2014, "age_group": "12-15"}
+        assert client.post("/api/v1/auth/children", json=new_child).status_code == 403
+        assert client.post(
+            "/api/v1/auth/children", json=new_child, headers={"X-CSRF-Token": me.json()["csrf_token"]}
+        ).status_code == 201
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -1433,5 +1489,9 @@ if __name__ == "__main__":
     print("[PASS] BE-17: CSDL đường dẫn tuyệt đối, mặc định 127.0.0.1 không reload, lỗi dọn dữ liệu có log")
     test_ws_reconnect_keeps_new_connection()
     print("[PASS] WebSocket: agent kết nối lại không bị kết nối cũ gỡ mất")
+    test_policy_rejects_unknown_fields_and_saves_app_rules()
+    print("[PASS] Chính sách: từ chối trường lạ, lưu lịch 7x48 & quy tắc app (không dùng hash giả)")
+    test_me_returns_csrf_for_cookie_only_session()
+    print("[PASS] /auth/me trả CSRF token cho phiên chỉ dùng Cookie")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")

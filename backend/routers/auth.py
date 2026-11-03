@@ -40,6 +40,7 @@ from security import (
     encrypt_secret,
     generate_totp_secret,
     get_current_parent,
+    get_session_csrf_token,
     hash_password,
     revoke_session_token,
     totp_provisioning_uri,
@@ -272,6 +273,7 @@ def logout_parent(
 def get_current_parent_profile(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_parent),
+    csrf_token: Optional[str] = Depends(get_session_csrf_token),
 ):
     """
     Trả về hồ sơ Phụ huynh hiện tại cùng danh sách các con (`children`)
@@ -304,6 +306,7 @@ def get_current_parent_profile(
         )
 
     return ParentProfileResponse(
+        csrf_token=csrf_token,
         id=current_user.id,
         email=current_user.email,
         full_name=current_user.full_name,

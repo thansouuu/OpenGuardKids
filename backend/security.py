@@ -350,6 +350,23 @@ def authenticate_device_token(db: Session, token: Optional[str]) -> Device:
     return device
 
 
+def get_session_csrf_token(
+    ogk_session: Optional[str] = Cookie(default=None),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+) -> Optional[str]:
+    """
+    FE-04: CSRF token của phiên hiện tại. Cookie phiên là HttpOnly nên JavaScript không đọc được; web giữ CSRF
+    token trong bộ nhớ và lấy lại qua `GET /auth/me` khi tải lại trang. Trang lạ không đọc được phản hồi này (CORS).
+    """
+    token = credentials.credentials if (credentials and credentials.credentials) else ogk_session
+    if not token:
+        return None
+    try:
+        return jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM]).get("csrf")
+    except jwt.PyJWTError:
+        return None
+
+
 def get_current_device(
     db: Session = Depends(get_db),
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
