@@ -205,33 +205,6 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
           <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Hôm nay con được dùng</h3>
           <div id="schedules-list" class="space-y-2.5"></div>
         </div>
-
-        <div class="flex flex-wrap gap-3 pt-2">
-          <button onclick="openRequestModal()" class="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition cursor-pointer">
-            ✋ Xin thêm giờ
-          </button>
-          <button onclick="openUnblockModal('scratch.mit.edu')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer">
-            🚩 Con nghĩ trang này bị chặn nhầm
-          </button>
-          <button onclick="setTab('blocked_websites')" class="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer">
-            🌐 Xem website bị chặn (<span id="btn-blocked-count">0</span>)
-          </button>
-          <button onclick="setTab('logs')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
-            📊 Xem báo cáo của con
-          </button>
-        </div>
-
-        <div class="pt-4 border-t border-slate-100">
-          <div class="text-[11px] font-bold uppercase text-slate-400 mb-2">↓ Tình huống Demo cho sinh viên (Bấm thử)</div>
-          <div class="flex flex-wrap gap-2">
-            <button onclick="setTab('blocked')" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 cursor-pointer">
-              Mở 1 trang/app ngoài giờ →
-            </button>
-            <button onclick="setTab('lockscreen')" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 cursor-pointer">
-              Hết giờ dùng máy →
-            </button>
-          </div>
-        </div>
       </div>
 
       <!-- TAB 2: BLOCKED WEBSITES -->
@@ -465,27 +438,41 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
       }}
     }}
 
+    let isSubmitting = false;
+
     async function submitTimeExtension() {{
-      const reason = document.getElementById('req-time-reason').value;
-      if (window.pywebview && window.pywebview.api) {{
-        const res = await window.pywebview.api.send_child_request('TIME_EXTENSION', selectedMinutes, reason);
-        if (res.ok) appState = res.state;
+      if (isSubmitting) return;
+      isSubmitting = true;
+      try {{
+        const reason = document.getElementById('req-time-reason').value;
+        if (window.pywebview && window.pywebview.api) {{
+          const res = await window.pywebview.api.send_child_request('TIME_EXTENSION', selectedMinutes, reason);
+          if (res.ok) appState = res.state;
+        }}
+        document.getElementById('req-time-reason').value = '';
+        closeModals();
+        renderAll();
+      }} finally {{
+        setTimeout(() => {{ isSubmitting = false; }}, 800);
       }}
-      document.getElementById('req-time-reason').value = '';
-      closeModals();
-      renderAll();
     }}
 
     async function submitUnblockRequest() {{
-      const domain = document.getElementById('req-unblock-domain').value;
-      const reason = document.getElementById('req-unblock-reason').value;
-      if (window.pywebview && window.pywebview.api) {{
-        const res = await window.pywebview.api.send_child_request('UNBLOCK_WEB', domain, reason);
-        if (res.ok) appState = res.state;
+      if (isSubmitting) return;
+      isSubmitting = true;
+      try {{
+        const domain = document.getElementById('req-unblock-domain').value;
+        const reason = document.getElementById('req-unblock-reason').value;
+        if (window.pywebview && window.pywebview.api) {{
+          const res = await window.pywebview.api.send_child_request('UNBLOCK_DOMAIN', domain, reason);
+          if (res.ok) appState = res.state;
+        }}
+        document.getElementById('req-unblock-reason').value = '';
+        closeModals();
+        renderAll();
+      }} finally {{
+        setTimeout(() => {{ isSubmitting = false; }}, 800);
       }}
-      document.getElementById('req-unblock-reason').value = '';
-      closeModals();
-      renderAll();
     }}
 
     function renderAll() {{
@@ -511,7 +498,7 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
       document.getElementById('svg-progress').setAttribute('stroke-dashoffset', offset);
 
       document.getElementById('badge-blocked').textContent = blockedList.length;
-      document.getElementById('btn-blocked-count').textContent = blockedList.length;
+      if (document.getElementById('btn-blocked-count')) document.getElementById('btn-blocked-count').textContent = blockedList.length;
       document.getElementById('title-blocked-count').textContent = blockedList.length;
       document.getElementById('badge-pending').textContent = pendingReqs.length;
 
@@ -634,6 +621,32 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
     }}
 
     window.addEventListener('DOMContentLoaded', renderAll);
+
+    // D?ng b? t?c thi khi pywebview da k?t n?i xong API
+    window.addEventListener('pywebviewready', async () => {{
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.get_latest_state) {{
+        try {{
+          const res = await window.pywebview.api.get_latest_state();
+          if (res && res.ok && res.state) {{
+            appState = res.state;
+            renderAll();
+          }}
+        }} catch (e) {{}}
+      }}
+    }});
+
+    // D?nh k? 3 giy t? d?ng l?y d? li?u m?i nh?t t? my tnh v Backend
+    setInterval(async () => {{
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.get_latest_state) {{
+        try {{
+          const res = await window.pywebview.api.get_latest_state();
+          if (res && res.ok && res.state) {{
+            appState = res.state;
+            renderAll();
+          }}
+        }} catch (e) {{}}
+      }}
+    }}, 3000);
   </script>
 </body>
 </html>"""

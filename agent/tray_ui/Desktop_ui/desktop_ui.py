@@ -1,6 +1,13 @@
 # File: agent/tray_ui/Desktop_ui/desktop_ui.py
+import os
 import sys
 from pathlib import Path
+
+import tempfile
+_WV2_DIR = os.path.join(tempfile.gettempdir(), f"ogk_wv2_{os.getpid()}")
+os.makedirs(_WV2_DIR, exist_ok=True)
+os.environ["WEBVIEW2_USER_DATA_FOLDER"] = _WV2_DIR
+
 import webview
 
 # Tự động thêm cả thư mục Desktop_ui và thư mục cha tray_ui vào sys.path
@@ -16,16 +23,18 @@ from main_desktop_view import build_pywebview_html
 from mini_tray_view import build_mini_tray_pywebview_html
 from tray_manager import LocalIPCClient, LocalIPCServer, TrayUIManager
 from window_manager import (
+    MAIN_WINDOW_TITLE,
     MINI_WINDOW_TITLE,
     get_top_left_position,
     open_or_focus_desktop_ui,
+    register_main_window,
     register_mini_window,
     return_to_mini_tray,
     start_optional_windows_tray_icon,
 )
 
 def run_desktop_app() -> None:
-    """Khởi chạy dịch vụ IPC, chống chạy ẩn và mở ô nhỏ ở góc trái trên."""
+    """Khởi chạy dịch vụ IPC, chống chạy ẩn và mở giao diện ứng dụng."""
     ipc_server = LocalIPCServer(
         get_status_cb=lambda: INITIAL_AGENT_STATE["child"]["screenTime"],
         get_my_day_cb=lambda: {
@@ -54,9 +63,20 @@ def run_desktop_app() -> None:
         open_main_cb=open_or_focus_desktop_ui,
     )
 
-    # Tọa độ góc trái trên màn hình (x=16, y=16)
-    tray_x, tray_y = get_top_left_position(margin_x=16, margin_y=16)
+    # 1. Khởi tạo Cửa sổ giao diện chính (Hiển thị ngay cho người dùng)
+    main_win = webview.create_window(
+        title=MAIN_WINDOW_TITLE,
+        html=build_pywebview_html(main_controller.get_state()),
+        js_api=main_controller,
+        width=1160,
+        height=760,
+        min_size=(920, 620),
+        hidden=False,
+    )
+    register_main_window(main_win)
 
+    # 2. Khởi tạo Cửa sổ ô nhỏ (Mini Tray ở góc trái trên, tạm ẩn khi cửa sổ chính đang mở)
+    tray_x, tray_y = get_top_left_position(margin_x=16, margin_y=16)
     mini_win = webview.create_window(
         title=MINI_WINDOW_TITLE,
         html=build_mini_tray_pywebview_html(main_controller.get_state()),
@@ -68,6 +88,7 @@ def run_desktop_app() -> None:
         resizable=False,
         frameless=True,
         on_top=True,
+        hidden=True,
     )
     register_mini_window(mini_win)
 

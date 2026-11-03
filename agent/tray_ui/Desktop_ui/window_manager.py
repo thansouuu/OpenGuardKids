@@ -39,6 +39,17 @@ def register_mini_window(win: webview.Window) -> None:
     """Đăng ký tham chiếu cửa sổ ô nhỏ khi khởi chạy."""
     with _WINDOW_LOCK:
         _WINDOWS_REF["mini"] = win
+def register_main_window(win: webview.Window) -> None:
+    """Đăng ký tham chiếu cửa sổ giao diện chính khi khởi chạy."""
+    with _WINDOW_LOCK:
+        _WINDOWS_REF["main"] = win
+
+        def on_main_closing():
+            threading.Thread(target=return_to_mini_tray, daemon=True).start()
+            return False
+
+        win.events.closing += on_main_closing
+
 
 
 def _bring_window_to_front_windows(title: str) -> None:
@@ -162,6 +173,11 @@ def start_optional_windows_tray_icon(controller: DesktopAgentController) -> None
             "OpenGuard Kids — Đang hoạt động",
             menu,
         )
-        threading.Thread(target=icon.run, daemon=True).start()
-    except ImportError:
+        def _safe_run_icon():
+            try:
+                icon.run()
+            except Exception:
+                pass
+        threading.Thread(target=_safe_run_icon, daemon=True).start()
+    except Exception:
         pass
