@@ -237,7 +237,7 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
       <!-- TAB 3: EXPLAINABLE BLOCK (NT4) -->
       <div id="panel-blocked" class="hidden bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
         <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl">🛑</div>
-        <h2 class="text-lg font-bold text-slate-900">Trang web "<span id="blk-domain">bet88.com</span>" tạm thời không mở được</h2>
+        <h2 class="text-lg font-bold text-slate-900">Trang web "<span id="blk-domain">casino-sim-01.example.com</span>" tạm thời không mở được</h2>
         <p class="text-xs text-slate-600">Đây không phải lỗi mạng. Trang này đang được hạn chế để bảo vệ con trên môi trường internet.</p>
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
           <div><span class="text-slate-400">Lý do:</span> <strong id="blk-reason" class="text-slate-800">Danh mục Cờ bạc độc hại</strong></div>
@@ -245,7 +245,7 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
           <div><span class="text-slate-400">Thời gian ghi nhận:</span> <span id="blk-time" class="font-mono text-slate-600">14:20:15</span></div>
         </div>
         <div class="flex flex-wrap gap-2">
-          <button onclick="openUnblockModal(selectedBlocked ? selectedBlocked.domain : 'bet88.com')" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer">
+          <button onclick="openUnblockModal(selectedBlocked ? selectedBlocked.domain : 'casino-sim-01.example.com')" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer">
             Con nghĩ trang này bị chặn nhầm
           </button>
           <button onclick="setTab('blocked_websites')" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer">
@@ -593,7 +593,7 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
         </div>
       `).join('');
 
-      const blk = selectedBlocked || blockedList[0] || {{ domain: 'bet88.com', reason: 'Danh mục Cờ bạc độc hại', ruleBy: 'Phụ huynh', time: '14:20:15' }};
+      const blk = selectedBlocked || blockedList[0] || {{ domain: 'casino-sim-01.example.com', reason: 'Danh mục Cờ bạc độc hại', ruleBy: 'Phụ huynh', time: '14:20:15' }};
       document.getElementById('blk-domain').textContent = blk.domain;
       document.getElementById('blk-reason').textContent = blk.reason;
       document.getElementById('blk-ruleby').textContent = blk.ruleBy;

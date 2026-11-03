@@ -47,7 +47,7 @@ INITIAL_AGENT_STATE: Dict[str, Any] = {
     ],
     "dnsRecentEvents": [
         {
-            "domain": "bet88.com",
+            "domain": "casino-sim-01.example.com",
             "time": "14:20:15",
             "action": "BLOCKED",
             "reason": "Danh mục Cờ bạc độc hại",
