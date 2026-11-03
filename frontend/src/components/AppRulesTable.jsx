@@ -1,7 +1,6 @@
 // File: frontend/src/components/AppRulesTable.jsx
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
-  ShieldAlert,
   Sparkles,
   Plus,
   Trash2,
@@ -11,62 +10,10 @@ import {
   Info,
   Copy,
   Check,
-  RefreshCw,
 } from 'lucide-react';
 
-// Dữ liệu mẫu mặc định nếu prop appRules chưa truyền vào
-export const DEFAULT_APP_RULES = [
-  {
-    id: 'app_1',
-    exeName: 'valorant.exe',
-    appName: 'Valorant (Riot Games)',
-    category: 'GAME',
-    action: 'BLOCKED',
-    sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-    reason: 'Trò chơi bắn súng không phù hợp độ tuổi 6–11',
-  },
-  {
-    id: 'app_2',
-    exeName: 'robloxplayerbeta.exe',
-    appName: 'Roblox Player',
-    category: 'GAME',
-    action: 'LIMIT',
-    sha256: '8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4',
-    reason: 'Chỉ mở trong khung giờ giải trí cuối tuần',
-  },
-  {
-    id: 'app_3',
-    exeName: 'scratch desktop.exe',
-    appName: 'Scratch 3 Desktop (MIT)',
-    category: 'EDUCATION',
-    action: 'ALLOWED',
-    sha256: '2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae',
-    reason: 'Ứng dụng học lập trình kéo thả ở trường',
-  },
-  {
-    id: 'app_4',
-    exeName: 'zalo.exe',
-    appName: 'Zalo PC',
-    category: 'SOCIAL',
-    action: 'LIMIT',
-    sha256: '4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a',
-    reason: 'Hạn chế nhắn tin trong giờ tự học buổi tối',
-  },
-];
-
-// Hàm tạo chuỗi SHA-256 giả lập 64 ký tự hex từ tên file để tiện demo
-const generateDeterministicSha256 = (seedText = '') => {
-  const clean = seedText.trim().toLowerCase() || 'openguard_exe_' + Date.now();
-  let hex = '';
-  for (let i = 0; i < 64; i++) {
-    const code = clean.charCodeAt(i % clean.length) + i * 17;
-    hex += (code % 16).toString(16);
-  }
-  return hex;
-};
-
 export default function AppRulesTable({
-  appRules = DEFAULT_APP_RULES,
+  appRules = [],
   onApplyPreset6To11,
   onAddRule,
   onRemoveRule,
@@ -81,20 +28,15 @@ export default function AppRulesTable({
   const [presetAppliedBanner, setPresetAppliedBanner] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
 
-  const rulesList = Array.isArray(appRules) ? appRules : DEFAULT_APP_RULES;
+  const [formError, setFormError] = useState('');
+
+  const rulesList = Array.isArray(appRules) ? appRules : [];
 
   // 1. Xử lý bấm nút Áp dụng nhanh chính sách mặc định cho trẻ 6-11 tuổi
   const handleTriggerPreset = () => {
+    // Chỉ gửi nhóm tuổi: backend tự áp đúng bộ danh mục qua `apply_age_preset` (FE-07)
     const presetConfig = {
       ageGroup: '6-11',
-      presetName: 'Chính sách mặc định cho trẻ 6–11 tuổi (Tiểu học)',
-      categoriesPolicy: {
-        SOCIAL: 'BLOCK', // Chặn Mạng xã hội
-        GAME: 'BLOCK', // Chặn Trò chơi
-        INAPPROPRIATE: 'BLOCK', // Chặn Nội dung không phù hợp
-        EDUCATION: 'ALLOW', // Mở Giáo dục
-        AGE_ENTERTAINMENT: 'ALLOW', // Mở Giải trí phù hợp lứa tuổi
-      },
       summaryText:
         'Đã áp dụng gói 6–11 tuổi: Chặn Mạng xã hội, Trò chơi, Nội dung không phù hợp; Mở Giáo dục & Giải trí phù hợp lứa tuổi.',
     };
@@ -112,8 +54,13 @@ export default function AppRulesTable({
     if (!rawExe) return;
 
     const formattedExe = rawExe.endsWith('.exe') ? rawExe : `${rawExe}.exe`;
-    const finalSha256 =
-      sha256.trim().toLowerCase() || generateDeterministicSha256(formattedExe);
+    // FE-06: không tự sinh hash giả. Để trống thì agent chỉ nhận diện theo tên file.
+    const finalSha256 = sha256.trim().toLowerCase();
+    if (finalSha256 && !/^[0-9a-f]{64}$/.test(finalSha256)) {
+      setFormError('Mã băm SHA-256 phải để trống hoặc gồm đúng 64 ký tự hex (0-9, a-f).');
+      return;
+    }
+    setFormError('');
 
     const newRule = {
       id: 'rule_' + Date.now(),
@@ -174,6 +121,12 @@ export default function AppRulesTable({
         return (
           <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
             Giáo dục
+          </span>
+        );
+      case 'INAPPROPRIATE':
+        return (
+          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+            Không phù hợp
           </span>
         );
       case 'AGE_ENTERTAINMENT':
@@ -344,6 +297,7 @@ export default function AppRulesTable({
               <option value="SOCIAL">💬 Mạng xã hội</option>
               <option value="EDUCATION">📚 Giáo dục & Học tập</option>
               <option value="AGE_ENTERTAINMENT">🎨 Giải trí phù hợp lứa tuổi</option>
+              <option value="INAPPROPRIATE">🚫 Không phù hợp lứa tuổi</option>
             </select>
           </div>
 
@@ -366,27 +320,18 @@ export default function AppRulesTable({
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
           <div className="sm:col-span-5">
             <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              Mã băm SHA-256 (Để trống sẽ tự động băm mẫu 64 ký tự)
+              Mã băm SHA-256 của file (không bắt buộc)
             </label>
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                placeholder="VD: e3b0c44298fc1c149afbf4c8996fb924..."
-                value={sha256}
-                onChange={(e) => setSha256(e.target.value)}
-                className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  setSha256(generateDeterministicSha256(exeName || 'sample.exe'))
-                }
-                title="Sinh mã SHA-256 mẫu"
-                className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-xs cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </button>
-            </div>
+            <input
+              type="text"
+              placeholder="Dán 64 ký tự hex; để trống thì chỉ khớp theo tên file"
+              value={sha256}
+              onChange={(e) => setSha256(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono"
+            />
+            <p className="text-[10px] text-slate-400 mt-1">
+              Lấy trên máy của con bằng PowerShell: <code>Get-FileHash game.exe -Algorithm SHA256</code>
+            </p>
           </div>
 
           <div className="sm:col-span-5">
@@ -411,6 +356,9 @@ export default function AppRulesTable({
             </button>
           </div>
         </div>
+        {formError && (
+          <p className="text-xs font-semibold text-rose-600">{formError}</p>
+        )}
       </form>
 
       {/* BẢNG DANH SÁCH KIỂM SOÁT ỨNG DỤNG (.EXE) KÈM CỘT MÃ BĂM SHA-256 */}
@@ -472,23 +420,32 @@ export default function AppRulesTable({
                     </td>
 
                     <td className="py-3.5 px-4">
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono text-[11px] text-slate-700">
-                        <span title={hashStr}>{shortHash}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopyHash(rule.id || rule.exeName, hashStr)
-                          }
-                          title="Sao chép toàn bộ mã băm SHA-256"
-                          className="text-slate-400 hover:text-blue-600 cursor-pointer"
+                      {hashStr ? (
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono text-[11px] text-slate-700">
+                          <span title={hashStr}>{shortHash}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyHash(rule.id || rule.exeName, hashStr)
+                            }
+                            title="Sao chép toàn bộ mã băm SHA-256"
+                            className="text-slate-400 hover:text-blue-600 cursor-pointer"
+                          >
+                            {copiedId === (rule.id || rule.exeName) ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      ) : (
+                        <span
+                          className="text-[11px] text-slate-400"
+                          title="Chưa có mã băm thật của file: agent chỉ nhận diện theo tên file, đổi tên file có thể lách được"
                         >
-                          {copiedId === (rule.id || rule.exeName) ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      </div>
+                          Chưa có mã băm (chỉ khớp theo tên)
+                        </span>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-4 text-xs text-slate-600 max-w-[220px]">

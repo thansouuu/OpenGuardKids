@@ -1,20 +1,27 @@
 // File: src/App.jsx
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import api, { getErrorMessage } from './services/api';
+import api, { getErrorMessage, setCsrfToken } from './services/api';
 import {
   buildDashboardData,
   emptyData,
   loadOverlay,
   saveOverlay,
+  toApiAppRule,
   todayLimitField,
 } from './services/ogkAdapter';
+import { scheduleToMatrix } from './components/scheduleUtils';
 import ParentPortal from './ParentPortal';
 
 const POLL_INTERVAL_MS = 10000;
+// Chỉ là dấu hiệu "có thể còn phiên", không chứa bí mật: giúp người chưa đăng nhập không gọi /auth/me rồi nhận 401
+const SESSION_HINT_KEY = 'ogk_has_session';
 const TOAST_COOLDOWN_MS = 800;
 
 export default function App() {
-  const [accessToken, setAccessToken] = useState(() => localStorage.getItem('access_token') || '');
+  // FE-04: phiên nằm trong Cookie HttpOnly nên JavaScript không biết token; hỏi /auth/me để biết còn đăng nhập không
+  const [authStatus, setAuthStatus] = useState(() =>
+    localStorage.getItem(SESSION_HINT_KEY) ? 'checking' : 'anonymous'
+  ); // 'checking' | 'authenticated' | 'anonymous'
   const [raw, setRaw] = useState({
     profile: null,
     policy: null,
@@ -37,6 +44,8 @@ export default function App() {
   const reviewingReqIdsRef = useRef(new Set());
   const isTogglingLockRef = useRef(false);
   const isGeneratingOtpRef = useRef(false);
+  const isAddingTimeRef = useRef(false);
+  const isWipingRef = useRef(false);
 
   const dismissToast = useCallback(() => {
     clearTimeout(toastTimerRef.current);
@@ -75,18 +84,22 @@ export default function App() {
     reviewingReqIdsRef.current.clear();
     isTogglingLockRef.current = false;
     isGeneratingOtpRef.current = false;
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('csrf_token');
-    setAccessToken('');
+    isAddingTimeRef.current = false;
+    isWipingRef.current = false;
+    localStorage.removeItem(SESSION_HINT_KEY);
+    setCsrfToken(null);
+    setAuthStatus('anonymous');
     setRaw({ profile: null, policy: null, daySummary: null, weekSummary: null, audit: null });
     setPairing(null);
   }, []);
 
   // Tải toàn bộ dữ liệu của Phụ huynh & hồ sơ con đầu tiên từ OGK-Server
   const loadAll = useCallback(async () => {
-    if (!localStorage.getItem('access_token')) return;
+    if (!localStorage.getItem(SESSION_HINT_KEY)) return;
     try {
       const { data: profile } = await api.get('/auth/me');
+      setCsrfToken(profile.csrf_token);
+      setAuthStatus('authenticated');
       const child = profile.children?.[0];
       if (!child) {
         setRaw({ profile, policy: null, daySummary: null, weekSummary: null, audit: null });
@@ -114,21 +127,24 @@ export default function App() {
         clearSession();
         showToast('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.', 'error');
       } else {
+        // Máy chủ tạm lỗi lúc vừa mở trang: hiện form đăng nhập thay vì màn hình chờ mãi
+        setAuthStatus((status) => (status === 'checking' ? 'anonymous' : status));
         showToast(getErrorMessage(err), 'error');
       }
     }
   }, [clearSession, showToast]);
 
   useEffect(() => {
-    if (!accessToken) return undefined;
+    if (authStatus === 'anonymous') return undefined;
     const firstLoad = setTimeout(loadAll, 0);
-    const timer = setInterval(loadAll, POLL_INTERVAL_MS);
+    const timer = authStatus === 'authenticated' ? setInterval(loadAll, POLL_INTERVAL_MS) : null;
     return () => {
       clearTimeout(firstLoad);
       clearInterval(timer);
-      clearTimeout(patchTimerRef.current);
     };
-  }, [accessToken, loadAll]);
+  }, [authStatus, loadAll]);
+
+  useEffect(() => () => clearTimeout(patchTimerRef.current), []);
 
   const data = useMemo(
     () => (raw.profile ? buildDashboardData({ ...raw, pairing, isLocked }) : emptyData),
@@ -151,9 +167,10 @@ export default function App() {
   const handleLogin = async (email, password) => {
     try {
       const { data: res } = await api.post('/auth/login', { email, password });
-      localStorage.setItem('access_token', res.access_token);
-      localStorage.setItem('csrf_token', res.csrf_token);
-      setAccessToken(res.access_token);
+      // Không lưu res.access_token: trình duyệt đã nhận Cookie HttpOnly từ server
+      setCsrfToken(res.csrf_token);
+      localStorage.setItem(SESSION_HINT_KEY, '1');
+      setAuthStatus('authenticated');
       showToast(`Xin chào ${res.user.full_name}!`, 'success');
       return { ok: true };
     } catch (err) {
@@ -174,7 +191,7 @@ export default function App() {
     try {
       await api.post('/auth/logout');
     } catch {
-      // Phiên có thể đã hết hạn, vẫn xóa token cục bộ
+      // Phiên có thể đã hết hạn, vẫn xóa trạng thái cục bộ
     }
     clearSession();
     showToast('Đã đăng xuất tài khoản.', 'info');
@@ -312,26 +329,19 @@ export default function App() {
       case 'blockSocialStudyHours':
         return updatePolicy({ web_categories: { ...categories, social: value } });
       case 'weeklyScheduleConfig':
-        updateOverlay((o) => {
-          o.weeklyScheduleConfig = value;
-        });
         return updatePolicy(
           {
-            daily_limit_weekday_min: value?.weekdayLimit,
-            daily_limit_weekend_min: value?.weekendLimit,
+            weekday_limit_minutes: value.weekdayLimit,
+            weekend_limit_minutes: value.weekendLimit,
+            weekly_schedule: scheduleToMatrix(value.weeklySchedule),
           },
           { debounce: true }
         );
       case 'appRules':
-        updateOverlay((o) => {
-          o.appRules = value;
-        });
-        return undefined;
+        return updatePolicy({ app_rules: value.map(toApiAppRule) });
       case 'agePreset6To11':
-        updateOverlay((o) => {
-          o.agePreset6To11 = value;
-        });
-        return undefined;
+        // Backend tự áp đúng bộ danh mục theo độ tuổi (FE-07), giao diện không tự ghép khóa danh mục
+        return updatePolicy({ apply_age_preset: value });
       default:
         return undefined;
     }
@@ -447,14 +457,54 @@ export default function App() {
     }
   };
 
-  // 10. Tạo mã kết nối 8 ký tự (POST /enroll/generate-code)
-  const handleGenerateOtp = async () => {
+  // Lệnh khẩn: Cộng thêm giờ ngay (F4)
+  const handleAddTime = async (minutes = 15) => {
+    if (!childId || isAddingTimeRef.current) return;
+    isAddingTimeRef.current = true;
+    try {
+      await api.post(`/commands/${childId}/urgent`, {
+        type: 'ADD_TIME',
+        payload: { minutes, reason: `Bố/Mẹ cộng thêm ${minutes} phút` },
+      });
+      showToast(`Đã gửi lệnh cộng thêm ${minutes} phút.`, 'success');
+      await loadAll();
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      isAddingTimeRef.current = false;
+    }
+  };
+
+  // Xóa toàn bộ dữ liệu hoạt động của con trên máy chủ (F3)
+  const handleWipeChildData = async () => {
+    if (!childId || isWipingRef.current) return;
+    isWipingRef.current = true;
+    try {
+      const { data: res } = await api.delete(`/children/${childId}/data`);
+      showToast(
+        `Đã xóa ${res.deleted_events_count} sự kiện và ${res.deleted_requests_count} yêu cầu của con.`,
+        'success'
+      );
+      await loadAll();
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Không thể xóa dữ liệu.'), 'error');
+    } finally {
+      isWipingRef.current = false;
+    }
+  };
+
+  // 10. Tạo mã kết nối 8 ký tự (POST /enroll/generate-code); phụ huynh phải tự tích đồng ý
+  const handleGenerateOtp = async (consentConfirmed) => {
     if (!childId || isGeneratingOtpRef.current) return;
+    if (consentConfirmed !== true) {
+      showToast('Vui lòng tích ô xác nhận đồng ý trước khi tạo mã.', 'error');
+      return;
+    }
     isGeneratingOtpRef.current = true;
     try {
       const { data: res } = await api.post('/enroll/generate-code', {
         child_id: childId,
-        consent_confirmed: true,
+        consent_confirmed: consentConfirmed,
       });
       setPairing({
         otpCode: res.code,
@@ -494,9 +544,14 @@ export default function App() {
         </div>
       )}
 
+      {authStatus === 'checking' ? (
+        <div className="min-h-screen flex items-center justify-center text-sm text-slate-400">
+          Đang kiểm tra phiên đăng nhập...
+        </div>
+      ) : (
       <ParentPortal
         data={data}
-        isAuthenticated={Boolean(accessToken)}
+        isAuthenticated={authStatus === 'authenticated'}
         onNotify={showToast}
         onLogin={handleLogin}
         onRegister={handleRegister}
@@ -510,8 +565,11 @@ export default function App() {
         onAddCustomDomain={handleAddCustomDomain}
         onUpdateDnsRule={handleUpdateDnsRule}
         onToggleDeviceLock={handleToggleDeviceLock}
+        onAddTime={handleAddTime}
+        onWipeChildData={handleWipeChildData}
         onGenerateOtp={handleGenerateOtp}
       />
+      )}
     </>
   );
 }

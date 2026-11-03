@@ -1,6 +1,5 @@
 // File: src/services/ogkAdapter.js
-// Chuyển dữ liệu thật từ OGK-Server (FastAPI) sang đúng cấu trúc `data` mà ParentPortal & ChildAgent đang dùng
-// (cùng hình dạng với mockData.js), để giao diện không phải sửa lại cách đọc dữ liệu.
+// Chuyển dữ liệu thật từ OGK-Server (FastAPI) sang đúng cấu trúc `data` mà ParentPortal đang dùng.
 
 // Tên hiển thị & lý do mặc định cho 6 nhóm danh mục lọc web của backend (F2)
 export const CATEGORY_META = {
@@ -81,6 +80,101 @@ const mapRequest = (r, overlay) => {
   };
 };
 
+// Quy tắc ứng dụng: nhãn trên giao diện <-> giá trị backend & agent (F2)
+const CATEGORY_TO_UI = { GAMES: 'GAME', STUDY: 'EDUCATION', ENTERTAINMENT: 'AGE_ENTERTAINMENT' };
+const CATEGORY_TO_API = { GAME: 'GAMES', EDUCATION: 'STUDY', AGE_ENTERTAINMENT: 'ENTERTAINMENT' };
+const ACTION_TO_UI = { BLOCK: 'BLOCKED', TIME_LIMIT: 'LIMIT', ALLOW: 'ALLOWED' };
+const ACTION_TO_API = { BLOCKED: 'BLOCK', LIMIT: 'TIME_LIMIT', ALLOWED: 'ALLOW' };
+
+const toUiAppRule = (rule) => ({
+  id: rule.process_name,
+  exeName: rule.process_name,
+  appName: rule.app_name || rule.process_name.replace(/\.exe$/i, ''),
+  category: CATEGORY_TO_UI[rule.category] || rule.category,
+  action: ACTION_TO_UI[rule.action] || rule.action,
+  sha256: rule.sha256 || '',
+  reason: rule.reason || '',
+});
+
+export const toApiAppRule = (rule) => ({
+  process_name: rule.exeName,
+  sha256: rule.sha256 || '',
+  action: ACTION_TO_API[rule.action] || rule.action,
+  category: CATEGORY_TO_API[rule.category] || rule.category,
+  app_name: rule.appName || '',
+  reason: rule.reason || '',
+});
+
+const AUDIT_FIELD_LABELS = {
+  weekday_limit_minutes: 'Hạn mức ngày thường (phút)',
+  weekend_limit_minutes: 'Hạn mức cuối tuần (phút)',
+  curfew_enabled: 'Bật giờ giới nghiêm',
+  curfew_start: 'Giới nghiêm bắt đầu',
+  curfew_end: 'Giới nghiêm kết thúc',
+  safesearch_enabled: 'SafeSearch',
+  custom_blacklist: 'Tên miền chặn',
+  custom_whitelist: 'Tên miền cho phép',
+  status: 'Trạng thái',
+  note: 'Lời nhắn',
+  events_count: 'Số sự kiện',
+  unlock_requests_count: 'Số yêu cầu',
+};
+const AUDIT_HIDDEN_FIELDS = new Set([
+  'policy_id', 'child_id', 'version', 'permanent_whitelist_nt6', 'hmac_signature', 'updated_at', 'request_id',
+  'request_type', 'subject', 'payload',
+]);
+
+const auditValue = (value) => {
+  if (value === undefined || value === null || value === '') return '(trống)';
+  if (value === true) return 'Bật';
+  if (value === false) return 'Tắt';
+  if (Array.isArray(value)) return value.length ? value.join(', ') : '(trống)';
+  return String(value);
+};
+
+// Giá trị cũ -> mới của 1 dòng nhật ký (NT5). Các trường lớn được tóm tắt thay vì in nguyên JSON.
+const auditChanges = (log) => {
+  const oldValue = log.old_value && typeof log.old_value === 'object' ? log.old_value : {};
+  const newValue = log.new_value && typeof log.new_value === 'object' ? log.new_value : {};
+  // Lệnh khẩn không có giá trị cũ thật sự: chỉ hiển thị nội dung lệnh
+  if (log.action?.startsWith('URGENT_')) {
+    const minutes = newValue.payload?.minutes;
+    return [{ label: 'Nội dung lệnh', from: '', to: newValue.payload?.reason || (minutes ? `+${minutes} phút` : newValue.command) }];
+  }
+  const changes = [];
+  [...new Set([...Object.keys(oldValue), ...Object.keys(newValue)])].forEach((key) => {
+    if (AUDIT_HIDDEN_FIELDS.has(key)) return;
+    const before = oldValue[key];
+    const after = newValue[key];
+    if (JSON.stringify(before) === JSON.stringify(after)) return;
+    if (key === 'weekly_schedule') {
+      let slots = 0;
+      (after || []).forEach((row, d) => row.forEach((cell, i) => {
+        if (before?.[d]?.[i] !== cell) slots += 1;
+      }));
+      changes.push({ label: 'Lịch tuần 7×48', from: '', to: `đổi ${slots} ô 30 phút` });
+    } else if (key === 'active_categories') {
+      Object.keys(after || {}).forEach((cat) => {
+        if (before?.[cat] !== after[cat]) {
+          changes.push({
+            label: CATEGORY_META[cat]?.name || cat,
+            from: before?.[cat] ? 'Chặn' : 'Cho phép',
+            to: after[cat] ? 'Chặn' : 'Cho phép',
+          });
+        }
+      });
+    } else if (key === 'app_rules') {
+      const names = (rules) => (rules || []).map((r) => `${r.process_name} (${r.action})`);
+      changes.push({ label: 'Quy tắc ứng dụng', from: auditValue(names(before)), to: auditValue(names(after)) });
+    } else if (key === 'app_budgets') {
+      changes.push({ label: 'Ngân sách theo nhóm', from: JSON.stringify(before), to: JSON.stringify(after) });
+    } else {
+      changes.push({ label: AUDIT_FIELD_LABELS[key] || key, from: auditValue(before), to: auditValue(after) });
+    }
+  });
+  return changes;
+};
+
 // Mô tả 1 dòng nhật ký kiểm toán (audit_logs) thành câu tiếng Việt cho trang "Nhật ký thay đổi"
 const describeAudit = (log) => {
   const nv = log.new_value || {};
@@ -102,6 +196,10 @@ const describeAudit = (log) => {
         changes.push('danh sách tên miền chặn');
       if (JSON.stringify(ov.custom_whitelist) !== JSON.stringify(nv.custom_whitelist))
         changes.push('danh sách tên miền cho phép');
+      if (JSON.stringify(ov.weekly_schedule) !== JSON.stringify(nv.weekly_schedule))
+        changes.push('lịch tuần 7×48');
+      if (JSON.stringify(ov.app_rules) !== JSON.stringify(nv.app_rules))
+        changes.push('quy tắc ứng dụng');
       return `Cập nhật chính sách (v${nv.version})${changes.length ? ': ' + changes.join(', ') : ''}`;
     }
     case 'APPROVE_REQUEST':
@@ -327,6 +425,14 @@ export function buildDashboardData({ profile, policy, daySummary, weekSummary, a
       safeSearch: policy ? policy.safesearch_enabled : true,
       blockAdultGambling: Boolean(categories.inappropriate),
       blockSocialStudyHours: Boolean(categories.social),
+      weeklyScheduleConfig: policy
+        ? {
+            weekdayLimit: policy.weekday_limit_minutes,
+            weekendLimit: policy.weekend_limit_minutes,
+            weeklySchedule: policy.weekly_schedule,
+          }
+        : null,
+      appRules: (policy?.app_rules || []).map(toUiAppRule),
       whitelistProtected: (policy?.permanent_whitelist_nt6 || emptyData.policies.whitelistProtected).map(
         toUiWhitelistRule
       ),
@@ -335,7 +441,9 @@ export function buildDashboardData({ profile, policy, daySummary, weekSummary, a
       id: `log_${log.id}`,
       time: formatLogTime(log.timestamp),
       actor: log.actor_name,
+      ip: log.ip_address,
       action: describeAudit(log),
+      changes: auditChanges(log),
     })),
     pairing: pairing || { otpCode: '', expiresInSeconds: 0 },
   };

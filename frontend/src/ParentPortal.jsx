@@ -1,5 +1,5 @@
 // File: src/ParentPortal.jsx
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import {
   Shield, LayoutDashboard, Bell, BarChart3, Sliders,
   Link2, LogIn, LogOut, Plus, Laptop, Lock, RefreshCw,
@@ -7,21 +7,22 @@ import {
   History, MessageSquare, CheckCircle2, XCircle, Globe,
   Menu, X, Smartphone, Monitor, Edit3, Check
 } from 'lucide-react';
-import {
-  Chart as ChartJS,
-  ArcElement,
-  Tooltip,
-  Legend,
-  CategoryScale,
-  LinearScale,
-  BarElement,
-} from 'chart.js';
-import { Doughnut, Bar } from 'react-chartjs-2';
 import WeeklyScheduleGrid from './components/WeeklyScheduleGrid';
 import AppRulesTable from './components/AppRulesTable';
-import { DEFAULT_APP_RULES } from './components/defaultAppRules';
 
-ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement);
+// FE-09: chart.js nặng, chỉ tải khi có biểu đồ cần vẽ
+const LazyDoughnut = lazy(() => import('./components/Charts').then((m) => ({ default: m.Doughnut })));
+const LazyBar = lazy(() => import('./components/Charts').then((m) => ({ default: m.Bar })));
+const Doughnut = (props) => (
+  <Suspense fallback={null}>
+    <LazyDoughnut {...props} />
+  </Suspense>
+);
+const Bar = (props) => (
+  <Suspense fallback={null}>
+    <LazyBar {...props} />
+  </Suspense>
+);
 
 const getInitials = (fullName = '') => {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
@@ -56,6 +57,8 @@ export default function ParentPortal({
   onAddCustomDomain,
   onUpdateDnsRule,
   onToggleDeviceLock,
+  onAddTime,
+  onWipeChildData,
   onGenerateOtp
 }) {
   const [selectedRoute, setActiveRoute] = useState('/dashboard');
@@ -128,6 +131,10 @@ export default function ParentPortal({
   const [editingReplyReqId, setEditingReplyReqId] = useState(null);
   const [editingReplyText, setEditingReplyText] = useState('');
 
+  // Xác nhận 2 bước trước khi xóa dữ liệu của con (F3) & checkbox đồng ý khi tạo mã ghép đôi (Nghị định 13/2023)
+  const [wipeConfirming, setWipeConfirming] = useState(false);
+  const [consentChecked, setConsentChecked] = useState(false);
+
   // State đếm ngược OTP (/devices/pair)
   const [countdown, setCountdown] = useState(data?.pairing?.expiresInSeconds ?? 600);
 
@@ -145,14 +152,6 @@ export default function ParentPortal({
     setPrevOtpCode(rawOtpCode);
     setCountdown(data?.pairing?.expiresInSeconds ?? 600);
   }
-
-  // Vào trang Kết nối thiết bị mà chưa có mã -> tự tạo mã 8 ký tự từ máy chủ
-  useEffect(() => {
-    if (isAuthenticated && activeRoute === '/devices/pair' && !data?.pairing?.otpCode && data?.child?.id) {
-      onGenerateOtp();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, activeRoute, data?.child?.id]);
 
   useEffect(() => {
     if (activeRoute !== '/devices/pair') return undefined;
@@ -431,40 +430,7 @@ export default function ParentPortal({
   const handleApplyPreset6To11 = (presetConfig) => {
     if (isSpamClick('preset-6-11', 800)) return;
 
-    (data?.webCategories || []).forEach((cat) => {
-      const nameLower = (cat.name || '').toLowerCase();
-      if (
-        nameLower.includes('xã hội') ||
-        nameLower.includes('trò chơi') ||
-        nameLower.includes('game') ||
-        nameLower.includes('cờ bạc') ||
-        nameLower.includes('người lớn') ||
-        nameLower.includes('bạo lực') ||
-        nameLower.includes('không phù hợp')
-      ) {
-        onUpdateWebCategory(
-          cat.id,
-          'BLOCK',
-          'Chính sách mặc định 6–11 tuổi: Chặn để bảo vệ trẻ'
-        );
-      } else if (
-        nameLower.includes('giáo dục') ||
-        nameLower.includes('học tập') ||
-        nameLower.includes('giải trí')
-      ) {
-        onUpdateWebCategory(
-          cat.id,
-          'ALLOW',
-          'Chính sách mặc định 6–11 tuổi: Mở cho học tập & giải trí lành mạnh'
-        );
-      }
-    });
-
-    onUpdatePolicyField(
-      'agePreset6To11',
-      presetConfig,
-      presetConfig.summaryText
-    );
+    onUpdatePolicyField('agePreset6To11', presetConfig.ageGroup);
 
     showPolicyBanner({
       type: 'success',
@@ -788,16 +754,24 @@ export default function ParentPortal({
                     <p className="text-xs text-slate-400">{data?.child?.name}</p>
                   </div>
                 </div>
-                <button
-                  onClick={onToggleDeviceLock}
-                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
-                    data?.child?.device?.isLocked
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                      : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
-                  }`}
-                >
-                  {data?.child?.device?.isLocked ? 'Mở khóa máy' : 'Khóa máy ngay'}
-                </button>
+                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                  <button
+                    onClick={onToggleDeviceLock}
+                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
+                      data?.child?.device?.isLocked
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                        : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                    }`}
+                  >
+                    {data?.child?.device?.isLocked ? 'Mở khóa máy' : 'Khóa máy ngay'}
+                  </button>
+                  <button
+                    onClick={() => onAddTime(15)}
+                    className="text-[11px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100"
+                  >
+                    +15 phút
+                  </button>
+                </div>
               </div>
 
               <div className="my-4 p-4 rounded-xl bg-white border border-slate-200/80">
@@ -1198,6 +1172,51 @@ export default function ParentPortal({
               </div>
             )}
           </div>
+
+          {/* F3: Xóa toàn bộ dữ liệu của con, xác nhận 2 bước */}
+          <div className="bg-white rounded-2xl p-5 md:p-6 border border-rose-200 shadow-2xs space-y-3">
+            <div>
+              <h3 className="font-bold text-sm text-slate-900">Xóa toàn bộ dữ liệu của con tôi</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Dữ liệu hoạt động tự xóa sau 90 ngày. Bạn có thể xóa sớm hơn bất cứ lúc nào; máy của con cũng nhận
+                lệnh xóa bộ đệm cục bộ. Chính sách và thiết bị đã ghép đôi được giữ nguyên.
+              </p>
+            </div>
+            {wipeConfirming ? (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-2.5">
+                <p className="text-xs font-semibold text-rose-800">
+                  Bạn chắc chắn chứ? Toàn bộ sự kiện và yêu cầu của {data?.child?.name} sẽ bị xóa và không khôi phục được.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onWipeChildData();
+                      setWipeConfirming(false);
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Xác nhận xóa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWipeConfirming(false)}
+                    className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setWipeConfirming(true)}
+                className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold cursor-pointer"
+              >
+                🗑️ Xóa toàn bộ dữ liệu của con tôi
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -1206,33 +1225,20 @@ export default function ParentPortal({
         <div className="space-y-5">
           {/* MỤC F1: Thanh trượt Ngày thường / Cuối tuần & Bảng lưới 7 ngày x 48 khung 30 phút */}
           <WeeklyScheduleGrid
-            weekdayLimit={
-              policies.weeklyScheduleConfig?.weekdayLimit ??
-              screenTime.entertainmentLimitMinutes
-            }
-            weekendLimit={policies.weeklyScheduleConfig?.weekendLimit ?? 180}
+            weekdayLimit={policies.weeklyScheduleConfig?.weekdayLimit}
+            weekendLimit={policies.weeklyScheduleConfig?.weekendLimit}
             weeklySchedule={policies.weeklyScheduleConfig?.weeklySchedule}
-            onChange={({
-              weekdayLimit,
-              weekendLimit,
-              weeklySchedule,
-              actionLog,
-            }) => {
-              onUpdateEntertainmentLimit(weekdayLimit);
-              onUpdatePolicyField(
-                'weeklyScheduleConfig',
-                { weekdayLimit, weekendLimit, weeklySchedule },
-                actionLog
-              );
+            onChange={({ weekdayLimit, weekendLimit, weeklySchedule }) => {
+              onUpdatePolicyField('weeklyScheduleConfig', { weekdayLimit, weekendLimit, weeklySchedule });
             }}
           />
 
           {/* MỤC F2: Nút Preset 6-11 tuổi & Bảng kiểm soát ứng dụng (.exe) kèm SHA-256 */}
           <AppRulesTable
-            appRules={policies.appRules || DEFAULT_APP_RULES}
+            appRules={policies.appRules || []}
             onApplyPreset6To11={handleApplyPreset6To11}
             onAddRule={(newRule) => {
-              const currentRules = policies.appRules || DEFAULT_APP_RULES;
+              const currentRules = (policies.appRules || []).filter((r) => r.exeName !== newRule.exeName);
               onUpdatePolicyField(
                 'appRules',
                 [newRule, ...currentRules],
@@ -1240,7 +1246,7 @@ export default function ParentPortal({
               );
             }}
             onRemoveRule={(ruleId, ruleObj) => {
-              const currentRules = policies.appRules || DEFAULT_APP_RULES;
+              const currentRules = policies.appRules || [];
               onUpdatePolicyField(
                 'appRules',
                 currentRules.filter((r) => r.id !== ruleId),
@@ -1676,8 +1682,24 @@ export default function ParentPortal({
                       {log.action}
                     </div>
                     <div className="text-xs text-slate-400">
-                      Thực hiện bởi: {log.actor}
+                      Thực hiện bởi: {log.actor} • IP: <span className="font-mono">{log.ip}</span>
                     </div>
+                    {log.changes?.length > 0 && (
+                      <ul className="mt-1.5 space-y-0.5 text-xs text-slate-600">
+                        {log.changes.map((change) => (
+                          <li key={change.label}>
+                            <span className="font-semibold">{change.label}:</span>{' '}
+                            {change.from && (
+                              <>
+                                <span className="text-slate-400 line-through break-all">{change.from}</span>
+                                {' → '}
+                              </>
+                            )}
+                            <span className="break-all">{change.to}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </div>
                 <span className="text-xs font-mono text-slate-400 pl-11 sm:pl-0">{log.time}</span>
@@ -1707,18 +1729,36 @@ export default function ParentPortal({
           </div>
 
           <p className="text-xs font-semibold text-amber-600">
-            {countdown > 0
+            {!rawOtpCode
+              ? 'Tích ô xác nhận bên dưới rồi bấm tạo mã.'
+              : countdown > 0
               ? `⏱ Mã dùng 1 lần, có hiệu lực trong: ${formatCountdown(countdown)}`
               : '⚠ Mã đã hết hạn, hãy tạo mã mới.'}
           </p>
           <p className="text-[11px] text-slate-400">
-            Bằng việc tạo mã, bạn xác nhận đã trao đổi và được con đồng ý cài đặt phần mềm.
             Đã ghép đôi: {data?.child?.deviceCount || 0} máy.
           </p>
 
+          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-left text-xs text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={consentChecked}
+              onChange={(e) => setConsentChecked(e.target.checked)}
+              className="w-4 h-4 mt-0.5 accent-blue-600 cursor-pointer shrink-0"
+            />
+            <span>
+              Tôi là phụ huynh/người giám hộ hợp pháp và đồng ý thiết lập công cụ đồng hành trên máy tính của con
+              (theo Nghị định 13/2023/NĐ-CP).
+            </span>
+          </label>
+
           <button
-            onClick={onGenerateOtp}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+            disabled={!consentChecked}
+            onClick={() => {
+              onGenerateOtp(consentChecked);
+              setConsentChecked(false); // mỗi mã mới cần xác nhận lại
+            }}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl transition cursor-pointer"
           >
             <RefreshCw className="w-4 h-4" /> Tạo mã kết nối mới
           </button>
