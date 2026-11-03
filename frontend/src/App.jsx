@@ -11,6 +11,7 @@ import {
 import ParentPortal from './ParentPortal';
 
 const POLL_INTERVAL_MS = 10000;
+const TOAST_COOLDOWN_MS = 800;
 
 export default function App() {
   const [accessToken, setAccessToken] = useState(() => localStorage.getItem('access_token') || '');
@@ -30,15 +31,40 @@ export default function App() {
   const patchTimerRef = useRef(null);
   const isSavingPolicyRef = useRef(false);
 
+  // Refs quản lý chống spam click & chống chồng chéo thông báo
+  const toastTimerRef = useRef(null);
+  const lastToastRef = useRef({ text: '', type: '', time: 0 });
+  const reviewingReqIdsRef = useRef(new Set());
+  const isTogglingLockRef = useRef(false);
+  const isGeneratingOtpRef = useRef(false);
+
+  const dismissToast = useCallback(() => {
+    clearTimeout(toastTimerRef.current);
+    setToast(null);
+  }, []);
+
   const showToast = useCallback((text, type = 'info') => {
-    setToast({ text, type, id: Date.now() });
+    if (!text) return;
+    const now = Date.now();
+    const last = lastToastRef.current;
+
+    // Bỏ qua nếu cùng một thông báo bị kích hoạt liên tục do spam click
+    if (last.text === text && last.type === type && now - last.time < TOAST_COOLDOWN_MS) {
+      return;
+    }
+
+    lastToastRef.current = { text, type, time: now };
+    clearTimeout(toastTimerRef.current);
+    setToast({ text, type, id: now });
+
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 3500);
   }, []);
 
   useEffect(() => {
-    if (!toast) return undefined;
-    const t = setTimeout(() => setToast(null), 4000);
-    return () => clearTimeout(t);
-  }, [toast]);
+    return () => clearTimeout(toastTimerRef.current);
+  }, []);
 
   const childId = raw.profile?.children?.[0]?.id ?? null;
 
@@ -46,6 +72,9 @@ export default function App() {
     clearTimeout(patchTimerRef.current);
     pendingPatchRef.current = {};
     isSavingPolicyRef.current = false;
+    reviewingReqIdsRef.current.clear();
+    isTogglingLockRef.current = false;
+    isGeneratingOtpRef.current = false;
     localStorage.removeItem('access_token');
     localStorage.removeItem('csrf_token');
     setAccessToken('');
@@ -67,7 +96,7 @@ export default function App() {
         api.get(`/policy/${child.id}`).then((r) => r.data),
         api.get(`/reports/${child.id}/summary`, { params: { period: 'day' } }).then((r) => r.data),
         api.get(`/reports/${child.id}/summary`, { params: { period: 'week' } }).then((r) => r.data),
-        api.get(`/audit/${child.id}`, { params: { page: 1, limit: 30 } }).then((r) => r.data),
+        api.get(`/audit/${child.id}`, { params: { page: 1, limit: 50 } }).then((r) => r.data),
       ]);
       setRaw((prev) => ({
         profile,
@@ -148,49 +177,73 @@ export default function App() {
       // Phiên có thể đã hết hạn, vẫn xóa token cục bộ
     }
     clearSession();
+    showToast('Đã đăng xuất tài khoản.', 'info');
   };
 
   // ===== POLICY (PUT /policy/{child_id}) =====
   const flushPolicyPatch = async (targetChildId) => {
     const activeChildId = targetChildId ?? childId;
+    if (!activeChildId) return;
+
+    // Nếu đang có request PUT chạy, đợi lượt đó xong sẽ tự xử lý tiếp
+    if (isSavingPolicyRef.current) return;
+
     const patch = pendingPatchRef.current;
+    if (!Object.keys(patch).length) return;
     pendingPatchRef.current = {};
-    if (!activeChildId || !Object.keys(patch).length) return;
 
     isSavingPolicyRef.current = true;
     try {
       const { data: updated } = await api.put(`/policy/${activeChildId}`, patch);
-      setRaw((prev) => ({ ...prev, policy: updated }));
+      setRaw((prev) => ({
+        ...prev,
+        policy: Object.keys(pendingPatchRef.current).length ? prev.policy : updated,
+      }));
       await loadAll();
     } catch (err) {
       showToast(getErrorMessage(err, 'Không thể lưu chính sách.'), 'error');
       await loadAll();
     } finally {
       isSavingPolicyRef.current = false;
+      // Nếu trong lúc đang lưu mà người dùng bấm tiếp, gộp lại và gửi 1 lần duy nhất
+      if (Object.keys(pendingPatchRef.current).length) {
+        clearTimeout(patchTimerRef.current);
+        patchTimerRef.current = setTimeout(() => flushPolicyPatch(activeChildId), 250);
+      }
     }
   };
 
   const updatePolicy = (patch, { debounce = false } = {}) => {
-    if (!childId) return;
+    if (!childId) {
+      showToast('Vui lòng đăng nhập để thay đổi chính sách.', 'error');
+      return;
+    }
     const { web_categories, ...rest } = patch;
     setRaw((prev) => ({
       ...prev,
       policy: prev.policy
         ? {
-            ...prev.policy,
-            ...rest,
-            ...(web_categories ? { active_categories: web_categories } : {}),
-          }
+          ...prev.policy,
+          ...rest,
+          ...(web_categories ? { active_categories: web_categories } : {}),
+        }
         : prev.policy,
     }));
     pendingPatchRef.current = { ...pendingPatchRef.current, ...patch };
     clearTimeout(patchTimerRef.current);
     const currentChildId = childId;
-    patchTimerRef.current = setTimeout(() => flushPolicyPatch(currentChildId), debounce ? 700 : 0);
+    // Luôn có độ trễ tối thiểu 300ms để gom nhóm khi người dùng spam click
+    patchTimerRef.current = setTimeout(
+      () => flushPolicyPatch(currentChildId),
+      debounce ? 700 : 300
+    );
   };
 
   // 1-2. Duyệt / Từ chối yêu cầu của con (POST /requests/{id}/review)
   const reviewRequest = async (reqId, status, replyMessage) => {
+    if (!reqId || reviewingReqIdsRef.current.has(reqId)) return;
+    reviewingReqIdsRef.current.add(reqId);
+
     const targetReq =
       data.requestsHistory.find((r) => r.id === reqId) || data.child?.pendingRequest;
 
@@ -215,9 +268,11 @@ export default function App() {
         status === 'APPROVED' ? 'Đã duyệt yêu cầu của con.' : 'Đã từ chối yêu cầu.',
         'success'
       );
-      loadAll();
+      await loadAll();
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
+    } finally {
+      reviewingReqIdsRef.current.delete(reqId);
     }
   };
 
@@ -332,9 +387,9 @@ export default function App() {
     const finalReason = isProtected
       ? 'Danh sách miễn trừ cố định'
       : customReason.trim() ||
-        (finalAction === 'BLOCKED'
-          ? 'Phụ huynh chặn để đảm bảo an toàn và tập trung học tập'
-          : 'Phụ huynh cho phép truy cập phục vụ học tập');
+      (finalAction === 'BLOCKED'
+        ? 'Phụ huynh chặn để đảm bảo an toàn và tập trung học tập'
+        : 'Phụ huynh cho phép truy cập phục vụ học tập');
 
     updateOverlay((o) => {
       o.domains[domain] = finalReason;
@@ -352,9 +407,8 @@ export default function App() {
 
     return {
       type: 'success',
-      text: `Đã ${
-        finalAction === 'BLOCKED' ? 'chặn' : 'cho phép'
-      } "${domain}" với lý do: "${finalReason}".`,
+      text: `Đã ${finalAction === 'BLOCKED' ? 'chặn' : 'cho phép'
+        } "${domain}" với lý do: "${finalReason}".`,
     };
   };
 
@@ -364,7 +418,13 @@ export default function App() {
 
   // 9. Lệnh khẩn: Khóa máy / Mở khóa (POST /commands/{child_id}/urgent)
   const handleToggleDeviceLock = async () => {
-    if (!childId) return;
+    if (!childId) {
+      showToast('Vui lòng đăng nhập để thực hiện thao tác này.', 'error');
+      return;
+    }
+    if (isTogglingLockRef.current) return;
+    isTogglingLockRef.current = true;
+
     const nextLocked = !isLocked;
     const command = nextLocked ? 'LOCK_NOW' : 'UNLOCK';
     try {
@@ -379,15 +439,18 @@ export default function App() {
         command === 'LOCK_NOW' ? 'Đã gửi lệnh khóa máy.' : 'Đã gửi lệnh mở khóa.',
         'success'
       );
-      loadAll();
+      await loadAll();
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
+    } finally {
+      isTogglingLockRef.current = false;
     }
   };
 
   // 10. Tạo mã kết nối 8 ký tự (POST /enroll/generate-code)
   const handleGenerateOtp = async () => {
-    if (!childId) return;
+    if (!childId || isGeneratingOtpRef.current) return;
+    isGeneratingOtpRef.current = true;
     try {
       const { data: res } = await api.post('/enroll/generate-code', {
         child_id: childId,
@@ -398,8 +461,11 @@ export default function App() {
         expiresInSeconds: res.expires_in_seconds,
         generatedAt: Date.now(),
       });
+      showToast('Đã tạo mã kết nối mới.', 'success');
     } catch (err) {
       showToast(getErrorMessage(err, 'Không thể tạo mã kết nối.'), 'error');
+    } finally {
+      isGeneratingOtpRef.current = false;
     }
   };
 
@@ -414,13 +480,13 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-4 right-4 z-[100] max-w-sm px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold flex items-start gap-3 ${
-            toastStyles[toast.type] || toastStyles.info
-          }`}
+          className={`fixed bottom-4 right-4 z-[100] max-w-sm px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold flex items-start gap-3 transition-all ${toastStyles[toast.type] || toastStyles.info
+            }`}
         >
           <span className="flex-1">{toast.text}</span>
           <button
-            onClick={() => setToast(null)}
+            type="button"
+            onClick={dismissToast}
             className="opacity-60 hover:opacity-100 cursor-pointer"
           >
             ✕
@@ -431,6 +497,7 @@ export default function App() {
       <ParentPortal
         data={data}
         isAuthenticated={Boolean(accessToken)}
+        onNotify={showToast}
         onLogin={handleLogin}
         onRegister={handleRegister}
         onLogout={handleLogout}
