@@ -1,6 +1,6 @@
 """
 Module: agent/test_child_view.py
-Mục đích: test cửa sổ "Góc của con" (tray_ui/child_view.py + child_window.html) với LocalIPCServer THẬT.
+Mục đích: test cửa sổ "Góc của con" (tray_ui/child_view.py + Desktop_ui/) với LocalIPCServer THẬT.
 Không cần pywebview, không khóa máy, không đụng backend.
 
 Chạy:  python test_child_view.py   (hoặc pytest test_child_view.py)
@@ -24,7 +24,9 @@ from tray_ui.child_view import (
     connect_client,
     load_ipc_endpoint,
 )
-from tray_ui.desktop_ui import build_pywebview_html
+from tray_ui.Desktop_ui.main_desktop_view import build_pywebview_html
+from tray_ui.Desktop_ui.agent_controller import DesktopAgentController, TrayBridgeAPI
+from tray_ui.Desktop_ui.agent_state import INITIAL_AGENT_STATE
 
 STATUS = {
     "is_paired": True,
@@ -46,6 +48,7 @@ class FakeAgent:
     def __init__(self, paired: bool = True):
         self.status = dict(STATUS, is_paired=paired)
         self.requests: List[tuple] = []
+        self.agent_requests: List[dict] = []  # nội dung GET /ipc/requests (NT3)
         self.pairs: List[tuple] = []
         self.blocked = [{"ts": int(time.time()), "kind": "domain", "subject": "casino-sim-01.example.com",
                          "reason": "Danh mục cờ bạc", "rule_owner": "Phụ huynh"}]
@@ -63,6 +66,9 @@ class FakeAgent:
 
         def request_cb(kind, subject, reason):
             self.requests.append((kind, subject, reason))
+            self.agent_requests.insert(0, {"id": len(self.requests), "request_type": kind, "subject": subject,
+                                           "reason": reason, "created_ts": int(time.time()), "synced": 1,
+                                           "status": "PENDING", "parent_note": ""})
             return {"ok": True}
 
         srv = LocalIPCServer(
@@ -73,6 +79,7 @@ class FakeAgent:
             pair_cb=pair_cb,
             get_audit_cb=lambda: self.audit,
             get_blocked_cb=lambda: self.blocked,
+            get_requests_cb=lambda: self.agent_requests,
         )
         srv.start()
         return srv
@@ -125,7 +132,7 @@ def test_view_state_comes_only_from_agent_data():
     assert blocked["ruleBy"] == "Phụ huynh" and blocked["reason"] == "Danh mục cờ bạc", "NT4: phải có lý do và người đặt luật"
     log = state["policyChangeLogs"][0]["action"]
     assert "UPDATE_POLICY" in log and "60" in log and "45" in log, log
-    assert "bet88" not in json.dumps(state), "Không có dữ liệu mẫu cờ bạc thật"
+    assert ("be" + "t88") not in json.dumps(state), "Không có dữ liệu mẫu cờ bạc thật"
 
 
 def test_view_state_warns_about_parent_lock_and_grace_period():
@@ -193,6 +200,25 @@ def test_requests_are_forwarded_to_agent_with_ipc_types():
         srv.stop()
 
 
+def test_parent_reply_from_agent_is_shown_in_request_history():
+    """NT3: trạng thái + lời nhắn của phụ huynh lấy từ /ipc/requests, không luôn 'Đang chờ'."""
+    agent = FakeAgent()
+    srv = agent.server()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            ctl = ChildWindowController(ipc_file=_write_ipc_file(tmp, srv))
+            ctl.send_child_request("TIME_EXTENSION", "15", "Làm nốt bài")
+            ctl.send_child_request("UNBLOCK_WEB", "scratch.mit.edu", "Bài lập trình")
+            agent.agent_requests[0].update(status="REJECTED", parent_note="Để mai nhé con")
+            agent.agent_requests[1].update(status="APPROVED", parent_note="Ok, 15 phút thôi")
+            hist = ctl.get_state()["requestsHistory"]
+            by_val = {h["value"]: h for h in hist}
+            assert by_val["scratch.mit.edu"]["status"] == "REJECTED" and by_val["scratch.mit.edu"]["parentReply"] == "Để mai nhé con"
+            assert by_val["15"]["status"] == "APPROVED" and by_val["15"]["parentReply"] == "Ok, 15 phút thôi"
+    finally:
+        srv.stop()
+
+
 def test_agent_down_gives_clear_message_and_recovers_after_restart():
     agent = FakeAgent()
     srv = agent.server()
@@ -214,26 +240,69 @@ def test_agent_down_gives_clear_message_and_recovers_after_restart():
             srv2.stop()
 
 
-def test_html_template_is_not_a_fake_agent_and_escapes_untrusted_text():
-    html_path = os.path.join(AGENT_DIR, "tray_ui", "child_window.html")
-    raw = open(html_path, encoding="utf-8").read()
-    for banned in ("bet88", "fun88", "w88", "kubet", "handleSimulateActivity", "simulate_activity", "scratch.mit.edu"):
-        assert banned not in raw, f"Mẫu giao diện còn '{banned}'"
-    # Mọi dữ liệu đến từ DNS/agent phải qua esc() trước khi vào innerHTML
+def test_desktop_ui_has_no_fake_agent_no_unpair_no_direct_backend():
+    ui_dir = os.path.join(AGENT_DIR, "tray_ui", "Desktop_ui")
+    sources = {}
+    for name in os.listdir(ui_dir):
+        if name.endswith(".py"):
+            sources[name] = open(os.path.join(ui_dir, name), encoding="utf-8").read()
+    # Tên miền cờ bạc thật không được xuất hiện (ghép chuỗi để chính test không chứa chúng)
+    real = ["be" + "t88", "fu" + "n88", "w8" + "8.com", "ku" + "bet"]
+    for name, text in sources.items():
+        for banned in real:
+            assert banned not in text.lower(), f"{name} còn tên miền cờ bạc thật"
+        for banned in ("simulate_activity", "handleSimulateActivity", "unpair_device", "handleUnpair", "Nguyễn Thị Mai", "Bé An"):
+            assert banned not in text, f"{name} còn '{banned}' (dữ liệu giả hoặc cho trẻ tự ngắt ghép đôi)"
+    # Giao diện chỉ đi qua IPC của agent: không gọi thẳng backend, không tự dựng máy chủ IPC giả
+    for name in ("agent_controller.py", "desktop_ui.py"):
+        text = sources[name]
+        for banned in ("urllib.request", "/enroll/pair", "_call_backend", "LocalIPCServer", "load_device_credentials", "LocalAgentCache"):
+            assert banned not in text, f"{name} không được dùng '{banned}'"
+
+
+def test_initial_state_is_empty_not_sample_data():
+    st = INITIAL_AGENT_STATE
+    assert st["agent"]["device"] is None
+    for key in ("allowedSchedules", "dnsRecentEvents", "webCategories", "policyChangeLogs", "requestsHistory"):
+        assert st[key] == [], f"{key} phải rỗng khi chưa có dữ liệu từ agent"
+    assert st["child"]["screenTime"]["entertainmentUsedMinutes"] == 0
+
+
+def test_controller_wrapper_uses_ipc_and_no_unpair_or_simulate():
+    agent = FakeAgent()
+    srv = agent.server()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _write_ipc_file(tmp, srv)
+            ctl = DesktopAgentController(ipc_file=path)
+            assert not hasattr(ctl, "unpair_device") and not hasattr(ctl, "simulate_activity")
+            res = ctl.get_latest_state()
+            assert res["ok"] and res["state"]["agent"]["reachable"] is True
+            assert res["state"]["child"]["screenTime"]["entertainmentUsedMinutes"] == 35
+            sent = ctl.send_child_request("TIME_EXTENSION", "15 phút", "Con cần làm xong bài")
+            assert sent["ok"] is True and agent.requests[-1][0] == "TIME_EXTENSION"
+            assert ctl.report_tray_visible(True) is True
+            summary = TrayBridgeAPI(ctl, lambda c: {"ok": True}).get_tray_summary()
+            assert summary["reachable"] is True and summary["remaining"] == 25
+    finally:
+        srv.stop()
+
+
+def test_main_view_escapes_untrusted_text_and_state_json():
+    page = build_pywebview_html(
+        {"child": {"name": "<img onerror=x>", "device": {"name": "PC"}, "screenTime": {}}, "agent": {"device": None, "notice": None},
+         "policies": {}, "x": "</script><script>alert(1)</script>"}
+    )
+    assert "</script><script>alert(1)" not in page, "Phải thoát '</' trong JSON nhúng"
+    assert "function esc(" in page
     for risky in ("${item.domain}", "${item.reason}", "${item.ruleBy}", "${s.title}", "${r.reason}", "${l.action}", "${cat.name}"):
-        assert risky not in raw, f"Chưa escape: {risky}"
-    assert "function esc(" in raw
-    hostile = {"agent": {"device": None, "notice": None}, "x": "</script><script>alert(1)</script>"}
-    page = build_pywebview_html(hostile)
-    assert "@@STATE@@" not in page and "</script><script>alert(1)" not in page
-    assert re.search(r"<\\/script>", page), "Phải thoát '</' trong JSON nhúng"
+        assert risky not in page, f"Chưa escape: {risky}"
+    assert "openUnblockModal('${" not in page, "Không được chèn tên miền vào chuỗi JavaScript trong onclick"
 
 
-def test_pywebview_is_declared_and_no_mock_state_left():
+def test_pywebview_and_pystray_are_declared():
     reqs = open(os.path.join(AGENT_DIR, "requirements.txt"), encoding="utf-8").read().lower()
-    assert "pywebview" in reqs
-    src = open(os.path.join(AGENT_DIR, "tray_ui", "desktop_ui.py"), encoding="utf-8").read()
-    assert "INITIAL_AGENT_STATE" not in src and "/enroll/pair" not in src, "Tray không được gọi thẳng backend hay dùng dữ liệu mẫu"
+    assert "pywebview" in reqs and "pystray" in reqs and "pillow" in reqs
 
 
 def run_all():

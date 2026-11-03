@@ -316,7 +316,8 @@ def test_gambling_sim_domains_are_neutral_and_blocked():
     path = os.path.join(AGENT_DIR, "dns_proxy", "rules.py")
     with open(path, encoding="utf-8") as fh:
         text = fh.read().lower()
-    for real in ("bet88", "fun88", "w88.com", "kubet"):
+    # ghép chuỗi để chính tệp test không chứa tên miền cờ bạc thật
+    for real in ("be" + "t88", "fu" + "n88", "w8" + "8.com", "ku" + "bet"):
         assert real not in text, f"Không được dùng tên miền cờ bạc thật: {real} (AG-13)"
     eng = PolicyRuleEngine()
     assert eng.evaluate_domain("betting-sim-01.example.com")[0] == "BLOCKED"
@@ -1243,8 +1244,191 @@ def test_orchestrator_starts_block_server_and_restores_dns_on_stop():
         assert not os.path.exists(os.path.join(tmp, "public", "ipc.json")), "ipc.json phải được xóa khi dừng"
 
 
+def test_nt3_parent_reply_updates_request_history_and_ipc():
+    """NT3: phụ huynh duyệt/từ chối -> trạng thái + lời nhắn hiện qua GET /ipc/requests (không còn luôn 'Đang chờ')."""
+    with tempfile.TemporaryDirectory() as tmp:
+        agent = OGKAgentOrchestrator(db_path=os.path.join(tmp, "r.db"), tracker=FakeTracker(), enable_websocket=False,
+                                     lock_fn=lambda: True)
+        cache = agent.cache
+        cache.save_device_credentials(device_id="dev_n3", child_id=3, device_name="pc", access_token="a",
+                                      refresh_token="r", hmac_secret="s")
+        r1 = cache.enqueue_unlock_request("TIME_EXTENSION", "15", "Con làm bài")
+        r2 = cache.enqueue_unlock_request("TIME_EXTENSION", "10", "Thêm chút nữa")
+        r3 = cache.enqueue_unlock_request("UNBLOCK_DOMAIN", "https://www.khanacademy.org/x", "Học toán")
+        cache.mark_request_synced(r1["local_id"], 101)
+        cache.mark_request_synced(r2["local_id"], 102)
+        cache.mark_request_synced(r3["local_id"], 103)
+        assert all(r["status"] == "PENDING" for r in cache.list_requests())
+
+        sc = agent.sync_client
+        sc.handle_remote_command({"command_id": "n3a", "type": "ADD_TIME",
+                                  "payload": {"minutes": 15, "request_id": 101, "parent_note": "Làm bài đi con"}})
+        sc.handle_remote_command({"command_id": "n3b", "type": "REQUEST_REJECTED",
+                                  "payload": {"request_id": 102, "parent_note": "Đủ giờ hôm nay rồi"}})
+        # Duyệt mở web: server chỉ gửi SYNC_POLICY kèm domain (không có request_id)
+        sc.fetch_and_apply_latest_policy = lambda: None
+        sc.fetch_and_cache_audit_logs = lambda: None
+        sc.handle_remote_command({"command_id": "n3c", "type": "SYNC_POLICY",
+                                  "payload": {"reason": "UNBLOCK_DOMAIN_APPROVED", "domain": "khanacademy.org",
+                                              "parent_note": "Ok"}})
+        by_id = {r["id"]: r for r in cache.list_requests()}
+        assert by_id[r1["local_id"]]["status"] == "APPROVED" and by_id[r1["local_id"]]["parent_note"] == "Làm bài đi con"
+        assert by_id[r2["local_id"]]["status"] == "REJECTED" and by_id[r2["local_id"]]["parent_note"] == "Đủ giờ hôm nay rồi"
+        assert by_id[r3["local_id"]]["status"] == "APPROVED"
+
+        # Duyệt lần 2 cùng request_id không ghi đè kết quả cũ
+        sc.handle_remote_command({"command_id": "n3d", "type": "REQUEST_REJECTED",
+                                  "payload": {"request_id": 101, "parent_note": "đổi ý"}})
+        assert {r["id"]: r for r in cache.list_requests()}[r1["local_id"]]["status"] == "APPROVED"
+
+        agent.ipc_server.port = 0
+        port = agent.ipc_server.start()
+        try:
+            client = LocalIPCClient(port=port, ipc_token=agent.ipc_server.ipc_token)
+            items = client.get_requests()
+            assert len(items) == 3 and {i["status"] for i in items} == {"APPROVED", "REJECTED"}
+            from tray_ui.child_view import map_agent_requests
+
+            rows = map_agent_requests(items)
+            rej = [r for r in rows if r["status"] == "REJECTED"][0]
+            assert rej["parentReply"] == "Đủ giờ hôm nay rồi"
+        finally:
+            agent.ipc_server.stop()
+
+
+def test_nt3_old_database_is_migrated_and_submit_in_background_returns_fast():
+    import sqlite3
+    from local_cache.cache_manager import LocalAgentCache
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db = os.path.join(tmp, "old.db")
+        conn = sqlite3.connect(db)
+        conn.execute("CREATE TABLE offline_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT NOT NULL, "
+                     "child_id INTEGER NOT NULL, request_type TEXT NOT NULL, subject TEXT NOT NULL, reason TEXT NOT NULL, "
+                     "created_ts INTEGER NOT NULL, synced INTEGER NOT NULL DEFAULT 0);")
+        conn.execute("INSERT INTO offline_requests (device_id, child_id, request_type, subject, reason, created_ts) "
+                     "VALUES ('d', 1, 'TIME_EXTENSION', '15', 'x', 1);")
+        conn.commit()
+        conn.close()
+        cache = LocalAgentCache(db_path=db)
+        rows = cache.list_requests()
+        assert rows and rows[0]["status"] == "PENDING" and rows[0]["parent_note"] == ""
+
+    # Gửi nền: server chậm không làm nút bấm đứng hình; yêu cầu vẫn nằm trong hàng đợi cục bộ
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        agent = OGKAgentOrchestrator(db_path=os.path.join(tmp, "b.db"), tracker=FakeTracker(), enable_websocket=False,
+                                     lock_fn=lambda: True)
+        agent.cache.save_device_credentials(device_id="dev_b", child_id=2, device_name="pc", access_token="a",
+                                            refresh_token="r", hmac_secret="s")
+        gate = threading.Event()
+        sent: List[Dict[str, Any]] = []
+
+        def slow_request(method, path, payload=None, headers=None, **kw):
+            gate.wait(3.0)
+            if path == "/api/v1/requests":
+                sent.append(payload)
+                return 201, {"id": 555}
+            return 200, {}
+
+        agent.sync_client._request_json = slow_request
+        agent.sync_client.get_valid_auth_headers = lambda: {}
+        t0 = time.time()
+        res = agent._handle_ipc_child_request("TIME_EXTENSION", "15", "Con xin")
+        assert time.time() - t0 < 0.5, "Gửi nền: nút bấm phải trả về ngay dù server chậm"
+        assert res["subject"] == "15" and agent.cache.list_requests()[0]["synced"] == 0
+        gate.set()
+        assert wait_until(lambda: agent.cache.list_requests()[0]["synced"] == 1), "Luồng nền phải gửi xong"
+        assert sent and agent.cache.list_requests()[0]["server_id"] == 555
+
+
+def test_nt4_notification_watcher_shows_startup_and_new_blocks_once():
+    from tray_ui.child_view import NotificationWatcher
+
+    class FakeClient:
+        def __init__(self):
+            self.items: List[Dict[str, Any]] = []
+
+        def get_notifications(self, since=0):
+            return [dict(i) for i in self.items if i["ts"] > since]
+
+    c = FakeClient()
+    c.items = [
+        {"ts": 100, "title": "old", "message": "cũ", "category": "QUOTA_WARNING_NT1"},
+        {"ts": 101, "title": "start", "message": "khởi động", "category": "STARTUP_NT1"},
+    ]
+    w = NotificationWatcher(front_cooldown_sec=20)
+    first = w.poll(c, now=1000.0)
+    assert [n["category"] for n in first] == ["STARTUP_NT1"] and not first[0]["front"], "Lần đầu: chỉ báo khởi động"
+    assert w.poll(c, now=1001.0) == [], "Không báo lại thông báo đã thấy"
+
+    c.items.append({"ts": 102, "title": "chặn", "message": "lý do", "category": "EXPLAINABLE_BLOCK_NT4"})
+    c.items.append({"ts": 102, "title": "chặn 2", "message": "lý do", "category": "EXPLAINABLE_BLOCK_NT4"})
+    got = w.poll(c, now=1002.0)
+    assert len(got) == 2, "Hai thông báo cùng giây đều phải hiện"
+    assert got[0]["front"] and got[1]["front"], "Chặn (NT4) phải đưa cửa sổ lên"
+
+    c.items.append({"ts": 103, "title": "chặn 3", "message": "x", "category": "EXPLAINABLE_BLOCK_NT4"})
+    got = w.poll(c, now=1003.0)
+    assert len(got) == 1 and not got[0]["front"], "Trong thời gian nghỉ 20 giây chỉ toast, không giật cửa sổ"
+    assert w.poll(None) == []
+
+
+def test_f3_event_schema_exactly_7_fields_and_9_types_everywhere():
+    """4.8: lược đồ sự kiện chỉ 7 trường + idempotency_key, đúng 9 loại; mọi chỗ phát sự kiện dùng loại hợp lệ."""
+    import ast
+    import dataclasses
+    import glob
+    from local_cache.cache_manager import VALID_F3_EVENT_TYPES
+    from process_monitor.models import EventType, TelemetryEvent
+
+    seven = ["ts", "device_id", "child_id", "type", "subject", "duration_sec", "policy_id"]
+    assert [f.name for f in dataclasses.fields(TelemetryEvent)] == seven
+    nine = {"app_start", "app_stop", "domain_query", "blocked_app", "blocked_domain",
+            "quota_warning", "locked", "unlock_request", "override_granted"}
+    assert {e.value for e in EventType} == nine and set(VALID_F3_EVENT_TYPES) == nine
+
+    # Quét mã: mọi lời gọi truyền loại sự kiện bằng chuỗi cố định phải thuộc 9 loại
+    emitted = set()
+    for path in glob.glob(os.path.join(AGENT_DIR, "**", "*.py"), recursive=True):
+        if (os.sep + ".venv" + os.sep) in path or os.path.basename(path).startswith("test_"):
+            continue
+        tree = ast.parse(open(path, encoding="utf-8").read())
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+            lit = None
+            if name == "enqueue_f3_event":
+                kw = {k.arg: k.value for k in node.keywords}
+                lit = kw.get("event_type") or (node.args[0] if node.args else None)
+            elif name == "put" and isinstance(node.func, ast.Attribute) and "event_writer" in ast.dump(node.func.value):
+                lit = node.args[0] if node.args else None
+            if isinstance(lit, ast.Constant) and isinstance(lit.value, str):
+                emitted.add(lit.value)
+    assert emitted and emitted <= nine, f"Loại sự kiện ngoài 9 giá trị chuẩn: {emitted - nine}"
+
+    # Chạy thật: sự kiện trong SQLite chỉ có 8 khóa (7 trường F3 + idempotency_key) và subject sạch
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        agent = OGKAgentOrchestrator(db_path=os.path.join(tmp, "s.db"), tracker=FakeTracker(), enable_websocket=False,
+                                     lock_fn=lambda: True)
+        agent.cache.save_device_credentials(device_id="dev_s", child_id=5, device_name="pc", access_token="a",
+                                            refresh_token="r", hmac_secret="s")
+        for et in sorted(nine):
+            agent.cache.enqueue_f3_event(et, "Chrome.exe" if "app" in et else "https://www.Example.com/a?q=1", 3, "p1")
+        events = agent.cache.get_unsynced_events(100)
+        assert len(events) == 9
+        for ev in events:
+            assert set(ev) == set(seven) | {"idempotency_key"}, set(ev)
+            assert "/" not in ev["subject"] and "?" not in ev["subject"] and "http" not in ev["subject"], ev["subject"]
+        try:
+            agent.cache.enqueue_f3_event("screenshot", "x", 0, "p1")
+            raise AssertionError("Loại sự kiện ngoài 9 giá trị phải bị từ chối")
+        except ValueError:
+            pass
+
+
 def run_all():
-    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    tests =[(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     print("=" * 72)
     print("🧪 TEST HỒI QUY CÁC LỖI AGENT ĐÃ SỬA (AG-01 … AG-22)")
     print("=" * 72)

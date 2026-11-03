@@ -75,7 +75,7 @@ Dưới đây là toàn bộ các kỹ thuật được áp dụng trong `agent/
 
 ### 🔹 Kỹ thuật 1: DNS Proxy Nội Bộ (UDP Cổng 53) & Chuyển Hướng Trang Giải Thích (`127.0.0.1:8080`)
 - **1. Hiểu bản chất kỹ thuật:**
-  - Mọi trình duyệt web muốn vào một trang (như `youtube.com` hay `bet88.com`) đều phải thực hiện bước đầu tiên là hỏi **DNS (Domain Name System)** xem tên miền đó có địa chỉ IP là bao nhiêu.
+  - Mọi trình duyệt web muốn vào một trang (như `youtube.com` hay `casino-sim-01.example.com`) đều phải thực hiện bước đầu tiên là hỏi **DNS (Domain Name System)** xem tên miền đó có địa chỉ IP là bao nhiêu.
   - **DNS Proxy nội bộ** là kỹ thuật dựng một trạm phân giải DNS nhỏ ngay trên máy của trẻ (`127.0.0.1:53`). Thay vì để máy tính hỏi thẳng DNS của nhà mạng, mọi câu hỏi tên miền đều đi qua trạm kiểm soát của `OGK-Agent` trước.
 - **2. Tại sao chọn kỹ thuật này cho đồ án?**
   - **Tuân thủ Danh mục Cấm của thầy:** Đề bài nghiêm cấm bẻ khóa HTTPS (MITM TLS) và nghiêm cấm đọc nội dung trang web (`NT2`). Lọc ở tầng DNS chỉ nhìn thấy **tên miền**, không đụng vào nội dung bên trong gói HTTPS, rất nhẹ (độ trễ $< 5\text{ms}$) và áp dụng được cho mọi trình duyệt trên máy.
@@ -84,7 +84,7 @@ Dưới đây là toàn bộ các kỹ thuật được áp dụng trong `agent/
   - **Bước 1:** Nhận gói tin UDP DNS từ hệ điều hành, bóc tách lấy tên miền câu hỏi (`qname`) và loại bản ghi (`A`, `AAAA`, `CNAME`).
   - **Bước 2 (Tầng 1 - Miễn trừ vĩnh viễn `NT6`):** Kiểm tra xem tên miền có nằm trong danh sách Giáo dục & Cứu hộ trẻ em (`111.vn`, `*.edu.vn`, `*.gov.vn`, `khanacademy.org`, `scratch.mit.edu`...) không. Nếu có $\rightarrow$ **Cho qua ngay lập tức**, không bao giờ bị chặn dù phụ huynh có lỡ tay cấu hình nhầm!
   - **Bước 3 (Tầng 2 - Chống vượt rào DoH):** Kiểm tra xem có phải tên miền dò DoH (`use-application-dns.net`) hay máy chủ DoH (`dns.google`, `cloudflare-dns.com`) không. Nếu có $\rightarrow$ Chặn ngay để trình duyệt không lách qua cổng 53.
-  - **Bước 4 (Tầng 3 - Danh sách Trắng/Đen tùy chỉnh & Danh mục cấm của Phụ huynh):** Kiểm tra tên miền gốc và mọi tên miền con (ví dụ chặn `bet88.com` thì tự động chặn luôn `m.sub.bet88.com`). Nếu bị chặn $\rightarrow$ Trả về IP `127.0.0.1` và ghi sự kiện `blocked_domain`.
+  - **Bước 4 (Tầng 3 - Danh sách Trắng/Đen tùy chỉnh & Danh mục cấm của Phụ huynh):** Kiểm tra tên miền gốc và mọi tên miền con (ví dụ chặn `casino-sim-01.example.com` thì tự động chặn luôn `m.sub.casino-sim-01.example.com`). Nếu bị chặn $\rightarrow$ Trả về IP `127.0.0.1` và ghi sự kiện `blocked_domain`.
   - **Bước 5 (Tầng 4 - Ép SafeSearch VIP):** Nếu là `google.com`, `youtube.com`, `bing.com` và phụ huynh đang bật SafeSearch $\rightarrow$ Trả về IP SafeSearch chuyên dụng.
   - **Bước 6 (Tầng 5 - Chuyển tiếp Upstream):** Nếu hợp lệ hoàn toàn $\rightarrow$ Chuyển gói tin hỏi DNS thật bên ngoài (`1.1.1.1:53`), nhận câu trả lời trả về cho trình duyệt và ghi sự kiện `domain_query`.
 - **4. Vị trí trong code:**

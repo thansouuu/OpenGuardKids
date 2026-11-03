@@ -203,6 +203,31 @@ def main() -> int:
             # ---------------- Yêu cầu của trẻ + sự kiện ----------------
             rst, _ = ipc.send_child_request("TIME_EXTENSION", "15", "Làm nốt bài")
             check("Trẻ xin thêm giờ qua /ipc/request", rst == 201, str(rst))
+
+            # NT3: phụ huynh trả lời -> trẻ thấy trạng thái + lời nhắn qua /ipc/requests (không còn luôn 'Đang chờ')
+            def first_req() -> Optional[Dict[str, Any]]:
+                items = ipc.get_requests()
+                return items[0] if items else None
+
+            check("Yêu cầu của trẻ được gửi lên server (có id phía server)",
+                  wait_until(lambda: (first_req() or {}).get("server_id") is not None, 8) is not None)
+            req1 = first_req() or {}
+            st, _ = http("POST", f"{base}/api/v1/requests/{req1.get('server_id')}/review",
+                         {"status": "REJECTED", "parent_response_note": "Để mai nhé con"}, parent)
+            lat = wait_until(lambda: (first_req() or {}).get("status") == "REJECTED", 5)
+            check("Phụ huynh TỪ CHỐI -> trẻ thấy trạng thái + lời nhắn < 5 giây (NT3)",
+                  st == 200 and lat is not None and (first_req() or {}).get("parent_note") == "Để mai nhé con",
+                  f"HTTP {st} {first_req()}")
+            ipc.send_child_request("TIME_EXTENSION", "10", "Thêm chút")
+            check("Yêu cầu thứ hai có id phía server",
+                  wait_until(lambda: (first_req() or {}).get("server_id") not in (None, req1.get("server_id")), 8) is not None)
+            req2 = first_req() or {}
+            st, _ = http("POST", f"{base}/api/v1/requests/{req2.get('server_id')}/review",
+                         {"status": "APPROVED", "parent_response_note": "Ok 10 phút", "extra_minutes": 10}, parent)
+            lat = wait_until(lambda: (first_req() or {}).get("status") == "APPROVED", 5)
+            check("Phụ huynh DUYỆT -> trẻ thấy 'Đã duyệt' + lời nhắn < 5 giây (NT3)",
+                  st == 200 and lat is not None and (first_req() or {}).get("parent_note") == "Ok 10 phút",
+                  f"HTTP {st} {first_req()}")
             # Tạo sự kiện thật: truy vấn DNS tên miền bị chặn -> sự kiện blocked_domain đi qua bộ ghi nền -> lô lên server
             DNSRecord.question("casino-sim-09.example.com").send("127.0.0.1", dns_port, timeout=3)
             agent.event_writer.flush()
@@ -220,7 +245,7 @@ def main() -> int:
             check("Đẩy lại không gửi trùng sự kiện", pushed2 == 0 and server_blocked() == count_before == 2, f"đẩy lại {pushed2}, server {count_before} -> {server_blocked()}")
             st, summary = http("GET", f"{base}/api/v1/reports/{child_id}/summary?period=day", None, parent)
             reqs = summary.get("unlock_requests", []) if st == 200 else []
-            check("Parent thấy yêu cầu xin giờ của trẻ trên server", any(r["request_type"] == "TIME_EXTENSION" and r["status"] == "PENDING" for r in reqs), f"{len(reqs)} yêu cầu")
+            check("Parent thấy yêu cầu xin giờ của trẻ trên server", {r["status"] for r in reqs if r["request_type"] == "TIME_EXTENSION"} == {"REJECTED", "APPROVED"}, f"{len(reqs)} yêu cầu: {[r['status'] for r in reqs]}")
 
             # ---------------- Thu hồi thiết bị ----------------
             st, _ = http("POST", f"{base}/api/v1/enroll/revoke/{device_id}", None, parent)

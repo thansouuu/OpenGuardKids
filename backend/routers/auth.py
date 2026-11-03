@@ -12,6 +12,7 @@ Mục đích: Xác thực Phụ huynh & Quản lý hồ sơ Gia đình (Mục F4
 import datetime
 import os
 import secrets
+import time
 from typing import Dict, Optional, Tuple
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
@@ -29,6 +30,8 @@ from schemas import (
     ParentLoginRequest,
     ParentProfileResponse,
     ParentRegisterRequest,
+    TotpCodeRequest,
+    TotpDisableRequest,
 )
 from security import (
     LOGIN_LOCKOUT_MINUTES,
@@ -40,6 +43,7 @@ from security import (
     encrypt_secret,
     generate_totp_secret,
     get_current_parent,
+    get_session_csrf_token,
     hash_password,
     revoke_session_token,
     totp_provisioning_uri,
@@ -272,6 +276,7 @@ def logout_parent(
 def get_current_parent_profile(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_parent),
+    csrf_token: Optional[str] = Depends(get_session_csrf_token),
 ):
     """
     Trả về hồ sơ Phụ huynh hiện tại cùng danh sách các con (`children`)
@@ -304,12 +309,80 @@ def get_current_parent_profile(
         )
 
     return ParentProfileResponse(
+        csrf_token=csrf_token,
         id=current_user.id,
         email=current_user.email,
         full_name=current_user.full_name,
         role=current_user.role,
         children=children_out,
+        totp_enabled=bool(current_user.totp_secret),
     )
+
+
+# ------------------------------------------------------------------------------
+# TOTP 2 lớp cho tài khoản ĐÃ có (F5, điểm cộng): thiết lập -> xác nhận mã đầu tiên -> bật; tắt cần mật khẩu + mã
+# ------------------------------------------------------------------------------
+_TOTP_SETUP_TTL_SECONDS = 600
+_PENDING_TOTP: Dict[int, Tuple[str, float]] = {}  # user_id -> (khóa chưa kích hoạt, hạn). RAM, mất khi restart (chấp nhận được)
+
+
+@router.post("/totp/setup", dependencies=[Depends(rate_limit("totp", LOGIN_LIMIT))])
+def totp_setup(current_user: User = Depends(get_current_parent)):
+    """Sinh khóa TOTP mới (CHƯA bật) và trả URI `otpauth://` để quét mã QR. Chỉ bật sau khi xác nhận mã đầu tiên."""
+    if current_user.totp_secret:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Tài khoản đã bật xác thực 2 lớp.")
+    secret = generate_totp_secret()
+    _PENDING_TOTP[current_user.id] = (secret, time.time() + _TOTP_SETUP_TTL_SECONDS)
+    return {
+        "totp_secret": secret,
+        "totp_uri": totp_provisioning_uri(secret, current_user.email),
+        "expires_in_seconds": _TOTP_SETUP_TTL_SECONDS,
+    }
+
+
+@router.post("/totp/enable", dependencies=[Depends(rate_limit("totp", LOGIN_LIMIT))])
+def totp_enable(
+    payload: TotpCodeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_parent),
+):
+    """Xác nhận mã 6 số đầu tiên từ app Authenticator rồi mới lưu khóa (mã hóa AES-GCM) và bật TOTP."""
+    pending = _PENDING_TOTP.get(current_user.id)
+    if not pending or pending[1] < time.time():
+        _PENDING_TOTP.pop(current_user.id, None)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Hãy bấm thiết lập TOTP trước (khóa chỉ có hiệu lực 10 phút).")
+    step = verify_totp(pending[0], payload.code)
+    if step is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=TOTP_INVALID_MESSAGE)
+    current_user.totp_secret = encrypt_secret(pending[0])
+    _LAST_TOTP_STEP[current_user.id] = step  # mã vừa dùng để xác nhận không được dùng lại khi đăng nhập
+    db.commit()
+    _PENDING_TOTP.pop(current_user.id, None)
+    return {"totp_enabled": True}
+
+
+@router.post("/totp/disable", dependencies=[Depends(rate_limit("totp", LOGIN_LIMIT))])
+def totp_disable(
+    payload: TotpDisableRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_parent),
+):
+    """Tắt TOTP: bắt buộc nhập lại mật khẩu và mã hiện tại."""
+    if not current_user.totp_secret:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Tài khoản chưa bật xác thực 2 lớp.")
+    if not verify_password(payload.password, current_user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Mật khẩu không đúng.")
+    try:
+        secret_plain = decrypt_secret(current_user.totp_secret)
+    except Exception:
+        secret_plain = ""
+    step = verify_totp(secret_plain, payload.code)
+    if step is None or step <= _LAST_TOTP_STEP.get(current_user.id, -1):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=TOTP_INVALID_MESSAGE)
+    current_user.totp_secret = None
+    db.commit()
+    _LAST_TOTP_STEP.pop(current_user.id, None)
+    return {"totp_enabled": False}
 
 
 @router.post("/children", response_model=ChildSummaryOut, status_code=status.HTTP_201_CREATED)

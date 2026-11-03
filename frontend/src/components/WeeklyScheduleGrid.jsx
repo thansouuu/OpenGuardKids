@@ -1,5 +1,5 @@
 // File: frontend/src/components/WeeklyScheduleGrid.jsx
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Clock,
   Calendar,
@@ -9,16 +9,7 @@ import {
   Sparkles,
   Copy,
 } from 'lucide-react';
-
-const DAYS = [
-  { key: 'MON', label: 'Thứ 2', short: 'T2', isWeekend: false },
-  { key: 'TUE', label: 'Thứ 3', short: 'T3', isWeekend: false },
-  { key: 'WED', label: 'Thứ 4', short: 'T4', isWeekend: false },
-  { key: 'THU', label: 'Thứ 5', short: 'T5', isWeekend: false },
-  { key: 'FRI', label: 'Thứ 6', short: 'T6', isWeekend: false },
-  { key: 'SAT', label: 'Thứ 7', short: 'T7', isWeekend: true },
-  { key: 'SUN', label: 'Chủ nhật', short: 'CN', isWeekend: true },
-];
+import { DAYS, createDefaultWeeklySchedule } from './scheduleUtils';
 
 // Khởi tạo 48 khung 30 phút (00:00 -> 23:30)
 const TIME_SLOTS = Array.from({ length: 48 }, (_, idx) => {
@@ -37,23 +28,6 @@ const TIME_SLOTS = Array.from({ length: 48 }, (_, idx) => {
     label: `${hour}:${minute} - ${idx === 47 ? '24:00' : `${nextHour}:${nextMinute}`}`,
   };
 });
-
-// Tạo lịch mặc định nếu prop weeklySchedule chưa truyền vào hoặc truyền rỗng
-// true = Cho phép (Xanh), false = Khóa máy (Đỏ)
-export const createDefaultWeeklySchedule = () => {
-  const schedule = {};
-  DAYS.forEach((day) => {
-    schedule[day.key] = Array.from({ length: 48 }, (_, slotIdx) => {
-      if (day.isWeekend) {
-        // Cuối tuần: Mở từ 08:00 (slot 16) đến 21:30 (slot 42)
-        return slotIdx >= 16 && slotIdx <= 42;
-      }
-      // Ngày thường: Mở từ 07:00 - 11:30 (slot 14..22) và 14:00 - 21:00 (slot 28..41)
-      return (slotIdx >= 14 && slotIdx <= 22) || (slotIdx >= 28 && slotIdx <= 41);
-    });
-  });
-  return schedule;
-};
 
 // Chuẩn hóa dữ liệu weeklySchedule (hỗ trợ cả Object { MON: [...] } hoặc Array 7x48)
 const normalizeSchedule = (rawSchedule) => {
@@ -91,21 +65,20 @@ export default function WeeklyScheduleGrid({
   const [brushMode, setBrushMode] = useState('AUTO'); // 'AUTO' | 'ALLOW' | 'LOCK'
   const gridRef = useRef(grid);
 
-  useEffect(() => {
+  // Dữ liệu từ server đổi (tải lại 10 giây, lưu xong, thiết bị khác sửa) -> đồng bộ, trừ lúc đang kéo chuột tô.
+  // Điều chỉnh state ngay khi render thay vì trong effect để không render 2 lần (FE-01).
+  const incomingSignature = JSON.stringify([weekdayLimit, weekendLimit, weeklySchedule ?? null]);
+  const [syncedSignature, setSyncedSignature] = useState(incomingSignature);
+  if (incomingSignature !== syncedSignature && !isDragging) {
+    setSyncedSignature(incomingSignature);
     setLocalWeekdayLimit(weekdayLimit);
-  }, [weekdayLimit]);
-
-  useEffect(() => {
     setLocalWeekendLimit(weekendLimit);
-  }, [weekendLimit]);
+    setGrid(normalizeSchedule(weeklySchedule));
+  }
 
   useEffect(() => {
-    if (weeklySchedule) {
-      const nextGrid = normalizeSchedule(weeklySchedule);
-      setGrid(nextGrid);
-      gridRef.current = nextGrid;
-    }
-  }, [weeklySchedule]);
+    gridRef.current = grid;
+  }, [grid]);
 
   // Kết thúc kéo chuột khi nhả chuột ở bất kỳ đâu trên cửa sổ
   useEffect(() => {

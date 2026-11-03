@@ -59,6 +59,7 @@ class LocalIPCServer:
       GET  /ipc/notifications?since=<ts>     thông báo cho trẻ (cảnh báo 10/5/1 phút, lý do bị chặn, lệnh từ phụ huynh)
       GET  /ipc/audit                        nhật ký thay đổi luật của phụ huynh (NT5)
       GET  /ipc/blocked                      các mục vừa bị chặn kèm lý do và người đặt luật (NT4)
+      GET  /ipc/requests                     yêu cầu của trẻ + trạng thái + lời nhắn của phụ huynh (NT3)
       POST /ipc/tray-status                  tray báo biểu tượng đã hiển thị hay không (F5 chống chạy ẩn)
     """
 
@@ -77,6 +78,7 @@ class LocalIPCServer:
         get_notifications_cb: Optional[Callable[[int], List[Dict[str, Any]]]] = None,
         get_audit_cb: Optional[Callable[[], List[Dict[str, Any]]]] = None,
         get_blocked_cb: Optional[Callable[[], List[Dict[str, Any]]]] = None,
+        get_requests_cb: Optional[Callable[[], List[Dict[str, Any]]]] = None,
         tray_status_cb: Optional[Callable[[bool], Dict[str, Any]]] = None,
         static_dir: Optional[str] = None,
     ):
@@ -90,6 +92,7 @@ class LocalIPCServer:
         self.get_notifications_cb = get_notifications_cb
         self.get_audit_cb = get_audit_cb
         self.get_blocked_cb = get_blocked_cb
+        self.get_requests_cb = get_requests_cb
         self.tray_status_cb = tray_status_cb
         self.static_dir = static_dir
 
@@ -232,6 +235,9 @@ class LocalIPCServer:
                 elif path == "/ipc/blocked":
                     items = parent_server.get_blocked_cb() if parent_server.get_blocked_cb else []
                     self._send_json(200, {"items": items})
+                elif path == "/ipc/requests":
+                    items = parent_server.get_requests_cb() if parent_server.get_requests_cb else []
+                    self._send_json(200, {"items": items})
                 else:
                     self._send_json(404, {"error": "IPC Endpoint Not Found"})
 
@@ -351,6 +357,10 @@ class LocalIPCClient:
 
     def get_blocked(self) -> List[Dict[str, Any]]:
         code, data = self._call("GET", "/ipc/blocked")
+        return data.get("items", []) if code == 200 and isinstance(data, dict) else []
+
+    def get_requests(self) -> List[Dict[str, Any]]:
+        code, data = self._call("GET", "/ipc/requests")
         return data.get("items", []) if code == 200 and isinstance(data, dict) else []
 
     def pair(self, code: str, device_name: str = "") -> Tuple[int, Any]:

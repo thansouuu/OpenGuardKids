@@ -60,7 +60,7 @@ Mở http://localhost:5173. Đăng ký tài khoản (ghi lại email và mật k
 cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\agent"
 & ".\.venv\Scripts\Activate.ps1"
 $env:PYTHONUTF8 = 1
-python -m tray_ui.desktop_ui
+python -m tray_ui.Desktop_ui.desktop_ui
 ```
 
 ---
@@ -81,10 +81,16 @@ ipc "/ipc/audit"      # nhật ký đổi luật
 ## Test DNS (không dùng nslookup, vì nslookup trên Windows không ổn định với cổng khác 53)
 
 ```powershell
-cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\agent"
-& ".\.venv\Scripts\Activate.ps1"
-python dnsq.py casino-sim-01.example.com www.google.com mail.google.com wikipedia.org
+cd "E:\giáo trình\Mạng máy tính\OpenGuardKids"
+& ".\agent\.venv\Scripts\Activate.ps1"
+$env:PYTHONUTF8 = 1
+python tools\acceptance\dnsq.py casino-sim-01.example.com www.google.com mail.google.com wikipedia.org
 # Kỳ vọng: tên miền bị chặn -> 127.0.0.1 | www.google.com -> 216.239.38.120 | còn lại -> IP thật
+# Cổng khác 10053: python tools\acceptance\dnsq.py 10054 <tên miền>...
+
+# Đo nghiệm thu DNS (50 tên miền chặn + 20 tên miền giáo dục + DoH + SafeSearch + HMAC), kết quả ghi vào tools\acceptance\results\
+python tools\acceptance\dns_acceptance.py --mode engine              # không cần agent
+python tools\acceptance\dns_acceptance.py --mode proxy --port 10053  # hỏi DNS proxy của agent đang chạy
 ```
 
 Tên miền chặn chỉ có hiệu lực sau khi bạn thêm nó vào danh sách chặn trên web phụ huynh và chính sách đã đồng bộ.
@@ -109,8 +115,8 @@ cmd "ADD_TIME" @{minutes=15}
 cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\agent"
 & ".\.venv\Scripts\Activate.ps1"
 $env:PYTHONUTF8 = 1
-python test_agent_fixes.py        # 35 test
-python test_child_view.py         # 9 test
+python test_agent_fixes.py        # 39 test
+python test_child_view.py         # 13 test
 python test_agent_full.py
 python e2e_with_backend.py        # agent thật + backend thật, DB tạm
 
@@ -154,5 +160,5 @@ Sau đó chạy lại từ bước A, đăng ký tài khoản mới và ghép đ
 | Backend lỗi `No module named ...` | Chưa kích hoạt `.venv` hoặc thiếu thư viện: chạy mục 0 |
 | Backend báo thiếu khóa bí mật | `$env:OGK_ENV = "lab"` trước lệnh uvicorn |
 | Console in lỗi tiếng Việt (`UnicodeEncodeError`) | `$env:PYTHONUTF8 = 1` |
-| Agent báo `Không thể bind cổng UDP` | Cổng 10053 bị chiếm: thêm `--dns-port 10054` và dùng cổng đó trong `dnsq.py` |
+| Agent báo `Không thể bind cổng UDP` | Cổng 10053 bị chiếm: thêm `--dns-port 10054` và dùng cổng đó khi chạy `tools\acceptance\dnsq.py` |
 | Đã xóa DB mà agent vẫn "đã ghép đôi" | Xóa thư mục `agent\data` rồi chạy lại agent |

@@ -1,0 +1,5 @@
+dns.google
+dns.google.com
+8888.google
+cloudflare-dns.com
+mozilla.cloudflare-dns.com

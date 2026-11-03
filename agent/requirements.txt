@@ -5,7 +5,7 @@ pywin32>=306            # Windows Service (win32serviceutil), DPAPI dự phòng
 cryptography>=42        # AES-256-GCM cho token lưu cục bộ
 websockets>=12          # WebSocket client nhận lệnh khẩn < 5 giây (API đồng bộ websockets.sync)
 
-# Tray UI (tray_app.py do TV3; cửa sổ trẻ: tray_ui/desktop_ui.py)
+# Giao diện máy con + biểu tượng khay (TV3: tray_ui/Desktop_ui/)
 pystray>=0.19
 Pillow>=10
-pywebview>=5.0        # cửa sổ "Góc của con" (tray_ui/desktop_ui.py)
+pywebview>=5.0        # cửa sổ giao diện máy con (tray_ui/Desktop_ui/)

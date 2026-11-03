@@ -380,7 +380,11 @@ class LocalAgentCache:
                     subject TEXT NOT NULL,
                     reason TEXT NOT NULL,
                     created_ts INTEGER NOT NULL,
-                    synced INTEGER NOT NULL DEFAULT 0
+                    synced INTEGER NOT NULL DEFAULT 0,
+                    server_id INTEGER,
+                    status TEXT NOT NULL DEFAULT 'PENDING',
+                    parent_note TEXT NOT NULL DEFAULT '',
+                    resolved_ts INTEGER
                 );
 
                 CREATE TABLE IF NOT EXISTS usage_state (
@@ -400,6 +404,16 @@ class LocalAgentCache:
                 );
                 """
             )
+            # Nâng cấp CSDL cũ (tạo trước khi có phản hồi của phụ huynh - NT3): thêm cột còn thiếu
+            existing = {row[1] for row in conn.execute("PRAGMA table_info(offline_requests);").fetchall()}
+            for col, ddl in (
+                ("server_id", "INTEGER"),
+                ("status", "TEXT NOT NULL DEFAULT 'PENDING'"),
+                ("parent_note", "TEXT NOT NULL DEFAULT ''"),
+                ("resolved_ts", "INTEGER"),
+            ):
+                if col not in existing:
+                    conn.execute(f"ALTER TABLE offline_requests ADD COLUMN {col} {ddl};")
             conn.commit()
 
     # --------------------------------------------------------------------------
@@ -561,6 +575,10 @@ class LocalAgentCache:
             return extract_registered_domain(cleaned)
         if event_type in ("app_start", "app_stop", "blocked_app") or cleaned.lower().endswith(".exe"):
             return cleaned.replace("\\", "/").split("/")[-1].strip().lower()
+        # quota_warning / locked / unlock_request / override_granted: chỉ nhận mã ngắn ("remaining_5m", "+15m"),
+        # tên miền cấp hai hoặc tên .exe. Nếu lỡ nhận URL/đường dẫn thì rút về tên miền cấp hai (NT2).
+        if "://" in cleaned or "/" in cleaned or "?" in cleaned:
+            return extract_registered_domain(cleaned)[:64]
         return cleaned[:64]
 
     def enqueue_f3_event(
@@ -777,10 +795,62 @@ class LocalAgentCache:
             ).fetchall()
             return [dict(r) for r in rows]
 
-    def mark_request_synced(self, local_id: int) -> None:
+    def mark_request_synced(self, local_id: int, server_id: Optional[int] = None) -> None:
         with self._connect() as conn:
-            conn.execute("UPDATE offline_requests SET synced = 1 WHERE id = ?;", (local_id,))
+            conn.execute(
+                "UPDATE offline_requests SET synced = 1, server_id = COALESCE(?, server_id) WHERE id = ?;",
+                (server_id, local_id),
+            )
             conn.commit()
+
+    def resolve_request(
+        self,
+        status: str,
+        note: str = "",
+        server_id: Optional[int] = None,
+        request_type: Optional[str] = None,
+        subject: Optional[str] = None,
+    ) -> bool:
+        """
+        Ghi phản hồi của phụ huynh (NT3) vào yêu cầu của trẻ. status: APPROVED | REJECTED.
+        Khớp theo `server_id` (id server trả khi gửi); nếu server không kèm id (duyệt mở web gửi SYNC_POLICY)
+        thì khớp yêu cầu ĐANG CHỜ cũ nhất cùng `request_type` + `subject`.
+        """
+        if status not in ("APPROVED", "REJECTED"):
+            return False
+        now_ts = int(time.time())
+        with self._connect() as conn:
+            row = None
+            if server_id is not None:
+                row = conn.execute(
+                    "SELECT id FROM offline_requests WHERE server_id = ? AND status = 'PENDING';",
+                    (int(server_id),),
+                ).fetchone()
+            if row is None and request_type and subject:
+                clean_subj = extract_registered_domain(subject) if request_type == "UNBLOCK_DOMAIN" else str(subject).strip()
+                row = conn.execute(
+                    "SELECT id FROM offline_requests WHERE status = 'PENDING' AND request_type = ? AND subject = ? "
+                    "ORDER BY created_ts ASC LIMIT 1;",
+                    (request_type, clean_subj),
+                ).fetchone()
+            if row is None:
+                return False
+            conn.execute(
+                "UPDATE offline_requests SET status = ?, parent_note = ?, resolved_ts = ? WHERE id = ?;",
+                (status, str(note or "").strip()[:500], now_ts, row["id"]),
+            )
+            conn.commit()
+            return True
+
+    def list_requests(self, limit: int = 50) -> List[Dict[str, Any]]:
+        """Lịch sử yêu cầu của trẻ kèm trạng thái và lời nhắn của phụ huynh (mới nhất trước)."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, server_id, request_type, subject, reason, created_ts, synced, status, parent_note, resolved_ts "
+                "FROM offline_requests ORDER BY created_ts DESC, id DESC LIMIT ?;",
+                (max(1, min(int(limit), 200)),),
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     def save_audit_logs_snapshot(self, audit_items: List[Dict[str, Any]]) -> None:
         """Lưu bản sao nhật ký thay đổi luật của phụ huynh để trẻ xem minh bạch (NT5)."""

@@ -1,4 +1,13 @@
-<!DOCTYPE html>
+# File: main_desktop_view.py
+"""Giao diện HTML của cửa sổ chính OpenGuard Kids (chuẩn ChildAgent.jsx)."""
+
+import json
+from typing import Any, Dict
+
+
+def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
+    state_json = json.dumps(initial_state, ensure_ascii=False).replace("</", "<\\/")  # không thoát khỏi thẻ <script>
+    return f"""<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
@@ -7,7 +16,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="min-h-screen bg-[#f8fafc] text-slate-800 flex font-sans select-none overflow-x-hidden">
-  <!-- SIDEBAR DỌC BÊN TRÁI (ĐỒNG BỘ CHILDAGENT.JSX) -->
+  <!-- SIDEBAR DỌC BÊN TRÁI -->
   <aside id="sidebar" class="w-64 bg-white border-r border-slate-200 flex flex-col justify-between transition-all duration-200 shrink-0">
     <div>
       <div class="h-16 px-4 flex items-center gap-3 border-b border-slate-100">
@@ -21,7 +30,6 @@
       </div>
 
       <div class="p-3 space-y-5">
-        <!-- NHÓM 1 -->
         <div>
           <div class="sidebar-label px-3 mb-2 text-[10px] font-bold tracking-wider uppercase text-slate-400">CHỨC NĂNG CHÍNH</div>
           <div class="space-y-1">
@@ -62,7 +70,6 @@
           </div>
         </div>
 
-        <!-- NHÓM 2 -->
         <div>
           <div class="sidebar-label px-3 mb-2 text-[10px] font-bold tracking-wider uppercase text-slate-400">GỬI YÊU CẦU TỚI BỐ MẸ</div>
           <div class="space-y-1">
@@ -73,7 +80,7 @@
                 <div class="text-[10px] text-slate-400 truncate">Gửi yêu cầu kèm lý do</div>
               </div>
             </button>
-            <button onclick="openUnblockModal('')" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-slate-600 hover:bg-slate-50 transition cursor-pointer">
+            <button onclick="openUnblockModal('scratch.mit.edu')" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-slate-600 hover:bg-slate-50 transition cursor-pointer">
               <div class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">🚩</div>
               <div class="sidebar-label overflow-hidden">
                 <div class="text-xs font-bold leading-snug truncate">Báo trang chặn nhầm</div>
@@ -83,7 +90,6 @@
           </div>
         </div>
 
-        <!-- NHÓM 3 -->
         <div>
           <div class="sidebar-label px-3 mb-2 text-[10px] font-bold tracking-wider uppercase text-slate-400">TÌNH HUỐNG DEMO</div>
           <div class="space-y-1">
@@ -111,15 +117,15 @@
     <div id="sidebar-footer" class="sidebar-label p-4 m-3 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-500 space-y-1">
       <div class="font-semibold text-slate-700 flex items-center gap-1.5">
         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-        <span id="sb-device-name">PC-PhongHoc</span>
+        <span id="sb-device-name">Máy này</span>
       </div>
-      <div>Hồ sơ: <span id="sb-child-name">Bé An (Lớp 8)</span></div>
+      <div>Hồ sơ: <span id="sb-child-name">Con</span></div>
     </div>
   </aside>
 
   <!-- KHU VỰC NỘI DUNG BÊN PHẢI -->
   <div class="flex-1 flex flex-col min-w-0 justify-between">
-    <!-- HEADER TRẮNG CỦA MÁY CON -->
+    <!-- HEADER -->
     <header class="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
       <div class="flex items-center gap-3">
         <button onclick="toggleSidebar()" class="w-7 h-7 rounded-full border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 cursor-pointer" title="Thu gọn / Mở rộng menu">
@@ -127,15 +133,22 @@
         </button>
         <div>
           <div class="font-bold text-sm md:text-base text-slate-900">
-            Người Bạn Đồng Hành — Máy của <span id="hdr-child-name">Bé An (Lớp 8)</span>
+            Người Bạn Đồng Hành — Máy của <span id="hdr-child-name">Con</span>
           </div>
           <div class="text-[11px] text-slate-400 hidden sm:block">
-            Thiết bị: <span id="hdr-device-name">PC-PhongHoc</span> • Đang hoạt động công khai cùng gia đình
+            Thiết bị: <span id="hdr-device-name">Máy này</span> • Đang hoạt động công khai cùng gia đình
           </div>
         </div>
       </div>
 
       <div class="flex items-center gap-3">
+        <button
+          onclick="minimizeToMiniTray()"
+          class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition"
+          title="Ẩn giao diện chính và quay về ô nhỏ ở góc trái trên"
+        >
+          ↖ Thu về ô nhỏ
+        </button>
         <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-200 text-teal-700 text-xs font-bold">
           <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
           Đang chạy công khai (NT1)
@@ -152,18 +165,14 @@
 
     <!-- MAIN CONTENT -->
     <main class="max-w-4xl w-full mx-auto p-6 space-y-5 flex-1">
-      <!-- KHUNG GHÉP ĐÔI 8 KÝ TỰ HOẶC TRẠNG THÁI WEBSOCKET -->
       <div id="pairing-container"></div>
-
-      <!-- THÔNG BÁO TỪ HỆ THỐNG / BỐ MẸ -->
       <div id="notice-container" class="hidden"></div>
 
-      <!-- BANNER KHỞI ĐỘNG MINH BẠCH (NT1) -->
       <div id="startup-notice" class="bg-white border border-teal-200 rounded-2xl p-4 flex items-center justify-between gap-4 shadow-sm">
         <div class="flex items-center gap-3">
           <div class="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0">✨</div>
           <div class="text-xs text-slate-600">
-            <strong class="text-slate-800">Xin chào <span id="welcome-name">Bé An (Lớp 8)</span>!</strong> Phần mềm Người Bạn Đồng Hành đang chạy công khai để hỗ trợ con giữ thói quen dùng máy lành mạnh. Không chụp màn hình, không đọc tin nhắn riêng tư.
+            <strong class="text-slate-800">Xin chào <span id="welcome-name">Con</span>!</strong> Phần mềm Người Bạn Đồng Hành đang chạy công khai để hỗ trợ con giữ thói quen dùng máy lành mạnh. Không chụp màn hình, không đọc tin nhắn riêng tư.
           </div>
         </div>
         <button onclick="document.getElementById('startup-notice').classList.add('hidden')" class="text-xs font-semibold text-slate-400 hover:text-slate-600 cursor-pointer shrink-0">Đã hiểu</button>
@@ -195,33 +204,6 @@
         <div>
           <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Hôm nay con được dùng</h3>
           <div id="schedules-list" class="space-y-2.5"></div>
-        </div>
-
-        <div class="flex flex-wrap gap-3 pt-2">
-          <button onclick="openRequestModal()" class="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition cursor-pointer">
-            ✋ Xin thêm giờ
-          </button>
-          <button onclick="openUnblockModal('')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer">
-            🚩 Con nghĩ trang này bị chặn nhầm
-          </button>
-          <button onclick="setTab('blocked_websites')" class="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer">
-            🌐 Xem website bị chặn (<span id="btn-blocked-count">0</span>)
-          </button>
-          <button onclick="setTab('logs')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
-            📊 Xem báo cáo của con
-          </button>
-        </div>
-
-        <div class="pt-4 border-t border-slate-100">
-          <div class="text-[11px] font-bold uppercase text-slate-400 mb-2">↓ Tình huống Demo cho sinh viên (Bấm thử)</div>
-          <div class="flex flex-wrap gap-2">
-            <button onclick="setTab('blocked')" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 cursor-pointer">
-              Mở 1 trang/app ngoài giờ →
-            </button>
-            <button onclick="setTab('lockscreen')" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 cursor-pointer">
-              Hết giờ dùng máy →
-            </button>
-          </div>
         </div>
       </div>
 
@@ -255,15 +237,15 @@
       <!-- TAB 3: EXPLAINABLE BLOCK (NT4) -->
       <div id="panel-blocked" class="hidden bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
         <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl">🛑</div>
-        <h2 class="text-lg font-bold text-slate-900">Trang web "<span id="blk-domain">—</span>" tạm thời không mở được</h2>
+        <h2 class="text-lg font-bold text-slate-900">Trang web "<span id="blk-domain">casino-sim-01.example.com</span>" tạm thời không mở được</h2>
         <p class="text-xs text-slate-600">Đây không phải lỗi mạng. Trang này đang được hạn chế để bảo vệ con trên môi trường internet.</p>
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
           <div><span class="text-slate-400">Lý do:</span> <strong id="blk-reason" class="text-slate-800">Danh mục Cờ bạc độc hại</strong></div>
-          <div><span class="text-slate-400">Người thiết lập quy tắc:</span> <strong id="blk-ruleby" class="text-slate-800">Nguyễn Thị Mai</strong></div>
-          <div><span class="text-slate-400">Thời gian ghi nhận:</span> <span id="blk-time" class="font-mono text-slate-600">14:20:15</span></div>
+          <div><span class="text-slate-400">Người thiết lập quy tắc:</span> <strong id="blk-ruleby" class="text-slate-800">—</strong></div>
+          <div><span class="text-slate-400">Thời gian ghi nhận:</span> <span id="blk-time" class="font-mono text-slate-600">—</span></div>
         </div>
         <div class="flex flex-wrap gap-2">
-          <button onclick="openUnblockModal(selectedBlocked ? selectedBlocked.domain : '')" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer">
+          <button onclick="openUnblockModal(selectedBlocked ? selectedBlocked.domain : 'casino-sim-01.example.com')" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer">
             Con nghĩ trang này bị chặn nhầm
           </button>
           <button onclick="setTab('blocked_websites')" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer">
@@ -309,7 +291,7 @@
       </div>
     </main>
 
-    <!-- FOOTER KHAY HỆ THỐNG -->
+    <!-- FOOTER -->
     <footer class="h-10 bg-white border-t border-slate-200 px-6 flex items-center justify-between text-xs text-slate-500">
       <div class="flex items-center gap-2">
         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -326,7 +308,7 @@
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
       <h3 class="font-bold text-base text-slate-900">Xin thêm giờ</h3>
       <p class="text-xs text-slate-500">Yêu cầu sẽ gửi tới Bố/Mẹ kèm lý do. Bố/Mẹ duyệt thì con có thêm giờ ngay.</p>
-      <div class="flex gap-2" id="time-Presets">
+      <div class="flex gap-2">
         <button type="button" onclick="selectMinutes('15 phút')" id="minbtn-15" class="flex-1 py-2 rounded-xl text-xs font-bold border cursor-pointer bg-teal-50 border-teal-600 text-teal-800">+15 phút</button>
         <button type="button" onclick="selectMinutes('30 phút')" id="minbtn-30" class="flex-1 py-2 rounded-xl text-xs font-bold border cursor-pointer border-slate-200 text-slate-600 bg-slate-50">+30 phút</button>
         <button type="button" onclick="selectMinutes('45 phút')" id="minbtn-45" class="flex-1 py-2 rounded-xl text-xs font-bold border cursor-pointer border-slate-200 text-slate-600 bg-slate-50">+45 phút</button>
@@ -348,7 +330,7 @@
       <h3 class="font-bold text-base text-slate-900">Con nghĩ trang này bị chặn nhầm</h3>
       <div>
         <label class="block text-xs font-semibold text-slate-600 mb-1">Tên miền / Ứng dụng cần mở:</label>
-        <input id="req-unblock-domain" type="text" placeholder="ví dụ: ten-trang-web.vn" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+        <input id="req-unblock-domain" type="text" value="scratch.mit.edu" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
       </div>
       <div>
         <label class="block text-xs font-semibold text-slate-600 mb-1">Lý do gửi Bố/Mẹ:</label>
@@ -362,113 +344,135 @@
   </div>
 
   <script>
-    let appState = @@STATE@@;
+    let appState = {state_json};
     let currentTab = 'overview';
     let sidebarCollapsed = false;
     let selectedMinutes = '15 phút';
     let selectedBlocked = null;
     const TABS = ['overview', 'blocked_websites', 'blocked', 'logs', 'lockscreen'];
 
-    function toggleSidebar() {
+    function minimizeToMiniTray() {{
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.minimize_to_mini_tray) {{
+        window.pywebview.api.minimize_to_mini_tray();
+      }}
+    }}
+
+    function toggleSidebar() {{
       sidebarCollapsed = !sidebarCollapsed;
       const sb = document.getElementById('sidebar');
       sb.className = (sidebarCollapsed ? 'w-20' : 'w-64') + ' bg-white border-r border-slate-200 flex flex-col justify-between transition-all duration-200 shrink-0';
       document.querySelectorAll('.sidebar-label').forEach(el => el.classList.toggle('hidden', sidebarCollapsed));
       document.getElementById('collapse-arrow').textContent = sidebarCollapsed ? '▶' : '◀';
-    }
+    }}
 
-    function setTab(tabId) {
+    function setTab(tabId) {{
       currentTab = tabId;
-      TABS.forEach(t => {
+      TABS.forEach(t => {{
         document.getElementById('panel-' + t).classList.toggle('hidden', t !== tabId);
         const btn = document.getElementById('tabbtn-' + t);
         const bar = document.getElementById('bar-' + t);
-        if (btn && bar) {
+        if (btn && bar) {{
           btn.className = 'w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition cursor-pointer relative ' +
             (t === tabId ? 'bg-slate-100 text-slate-900 font-semibold' : 'text-slate-600 hover:bg-slate-50');
           bar.classList.toggle('hidden', t !== tabId);
-        }
-      });
+        }}
+      }});
       renderAll();
-    }
+    }}
 
-    function esc(v) {
-      return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    }
-
-    function selectMinutes(val) {
+    function selectMinutes(val) {{
       selectedMinutes = val;
-      ['15', '30', '45'].forEach(num => {
+      ['15', '30', '45'].forEach(num => {{
         const active = val.startsWith(num);
         document.getElementById('minbtn-' + num).className =
           'flex-1 py-2 rounded-xl text-xs font-bold border cursor-pointer ' +
           (active ? 'bg-teal-50 border-teal-600 text-teal-800' : 'border-slate-200 text-slate-600 bg-slate-50');
-      });
-    }
+      }});
+    }}
 
-    function openRequestModal() { document.getElementById('modal-time').classList.remove('hidden'); }
-    function openUnblockModal(domain) {
+    function openRequestModal() {{ document.getElementById('modal-time').classList.remove('hidden'); }}
+    function openUnblockModal(domain) {{
       if (domain) document.getElementById('req-unblock-domain').value = domain;
       document.getElementById('modal-unblock').classList.remove('hidden');
-    }
-    function closeModals() {
+    }}
+    function closeModals() {{
       document.getElementById('modal-time').classList.add('hidden');
       document.getElementById('modal-unblock').classList.add('hidden');
-    }
+    }}
 
-    function inspectBlockedDomain(idx) {
+    function inspectBlockedDomain(idx) {{
       const blockedList = (appState.dnsRecentEvents || []).filter(e => e.action === 'BLOCKED');
       selectedBlocked = blockedList[idx] || blockedList[0];
       setTab('blocked');
-    }
+    }}
 
-    async function handlePairSubmit(e) {
+    async function handlePairSubmit(e) {{
       e.preventDefault();
       const code = document.getElementById('pair-code-input').value;
       const devName = document.getElementById('pair-name-input').value;
-      if (window.pywebview && window.pywebview.api) {
+      if (window.pywebview && window.pywebview.api) {{
         const res = await window.pywebview.api.pair_device(code, devName);
-        if (res.state) appState = res.state;
-        if (!res.ok) alert(res.message);
-        renderAll();
-      }
-    }
+        if (res.ok) {{ appState = res.state; renderAll(); }}
+        else {{ alert(res.message); }}
+      }}
+    }}
 
-
-
-    async function handleDismissNotice() {
-      if (window.pywebview && window.pywebview.api) {
+    async function handleDismissNotice() {{
+      if (window.pywebview && window.pywebview.api) {{
         const res = await window.pywebview.api.dismiss_notice();
-        if (res.ok) { appState = res.state; renderAll(); }
-      }
-    }
+        if (res.ok) {{ appState = res.state; renderAll(); }}
+      }}
+    }}
 
-    async function submitTimeExtension() {
-      const reason = document.getElementById('req-time-reason').value;
-      if (window.pywebview && window.pywebview.api) {
-        const res = await window.pywebview.api.send_child_request('TIME_EXTENSION', selectedMinutes, reason);
-        if (res.state) appState = res.state;
-        if (!res.ok) alert(res.message);
-      }
-      document.getElementById('req-time-reason').value = '';
-      closeModals();
-      renderAll();
-    }
+    let isSubmitting = false;
 
-    async function submitUnblockRequest() {
-      const domain = document.getElementById('req-unblock-domain').value;
-      const reason = document.getElementById('req-unblock-reason').value;
-      if (window.pywebview && window.pywebview.api) {
-        const res = await window.pywebview.api.send_child_request('UNBLOCK_WEB', domain, reason);
-        if (res.state) appState = res.state;
-        if (!res.ok) alert(res.message);
-      }
-      document.getElementById('req-unblock-reason').value = '';
-      closeModals();
-      renderAll();
-    }
+    async function submitTimeExtension() {{
+      if (isSubmitting) return;
+      isSubmitting = true;
+      try {{
+        const reason = document.getElementById('req-time-reason').value;
+        if (window.pywebview && window.pywebview.api) {{
+          const res = await window.pywebview.api.send_child_request('TIME_EXTENSION', selectedMinutes, reason);
+          if (res.ok) appState = res.state;
+        }}
+        document.getElementById('req-time-reason').value = '';
+        closeModals();
+        renderAll();
+      }} finally {{
+        setTimeout(() => {{ isSubmitting = false; }}, 800);
+      }}
+    }}
 
-    function renderAll() {
+    async function submitUnblockRequest() {{
+      if (isSubmitting) return;
+      isSubmitting = true;
+      try {{
+        const domain = document.getElementById('req-unblock-domain').value;
+        const reason = document.getElementById('req-unblock-reason').value;
+        if (window.pywebview && window.pywebview.api) {{
+          const res = await window.pywebview.api.send_child_request('UNBLOCK_DOMAIN', domain, reason);
+          if (res.ok) appState = res.state;
+        }}
+        document.getElementById('req-unblock-reason').value = '';
+        closeModals();
+        renderAll();
+      }} finally {{
+        setTimeout(() => {{ isSubmitting = false; }}, 800);
+      }}
+    }}
+
+    function esc(v) {{
+      return String(v === null || v === undefined ? '' : v)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }}
+    function openUnblockByIdx(idx) {{
+      const list = (appState.dnsRecentEvents || []).filter(e => e.action === 'BLOCKED');
+      const item = list[idx];
+      openUnblockModal(item ? item.domain : '');
+    }}
+
+    function renderAll() {{
       const st = appState.child.screenTime;
       const remaining = Math.max(0, st.entertainmentLimitMinutes - st.entertainmentUsedMinutes);
       const blockedList = (appState.dnsRecentEvents || []).filter(e => e.action === 'BLOCKED');
@@ -478,118 +482,116 @@
       document.getElementById('sb-device-name').textContent = appState.child.device.name;
       document.getElementById('sb-child-name').textContent = appState.child.name;
       document.getElementById('hdr-child-name').textContent = appState.child.name;
+      if (document.getElementById('welcome-name')) document.getElementById('welcome-name').textContent = appState.child.name;
       document.getElementById('hdr-device-name').textContent = appState.child.device.name;
       document.getElementById('hdr-remaining').textContent = remaining;
       document.getElementById('ov-remaining').textContent = remaining;
       document.getElementById('ov-used').textContent = st.entertainmentUsedMinutes + 'p';
       document.getElementById('ov-limit').textContent = st.entertainmentLimitMinutes + 'p';
       document.getElementById('ftr-remaining').textContent = remaining;
-      document.getElementById('ftr-curfew').textContent = appState.policies.curfewStart || '—';
+      document.getElementById('ftr-curfew').textContent = appState.policies.curfewStart;
 
       const circumference = 2 * Math.PI * 36;
       const offset = circumference * (1 - remaining / Math.max(1, st.entertainmentLimitMinutes));
       document.getElementById('svg-progress').setAttribute('stroke-dashoffset', offset);
 
       document.getElementById('badge-blocked').textContent = blockedList.length;
-      document.getElementById('btn-blocked-count').textContent = blockedList.length;
+      if (document.getElementById('btn-blocked-count')) document.getElementById('btn-blocked-count').textContent = blockedList.length;
       document.getElementById('title-blocked-count').textContent = blockedList.length;
       document.getElementById('badge-pending').textContent = pendingReqs.length;
 
       const pairBox = document.getElementById('pairing-container');
-      const pairKey = appState.agent.device ? 'paired:' + appState.agent.wsConnected : 'unpaired';
-      if (pairBox.dataset.key === pairKey) {
-        /* giữ nguyên ô nhập mã khi làm mới định kỳ */
-      } else if (!appState.agent.device) {
+      if (!appState.agent.device) {{
         pairBox.innerHTML = `
           <form onsubmit="handlePairSubmit(event)" class="bg-white border border-blue-200 rounded-2xl p-4 shadow-sm space-y-3">
             <div class="text-sm font-bold text-slate-800">Ghép đôi máy này với Bố/Mẹ</div>
             <p class="text-xs text-slate-500">Nhập mã 8 ký tự hiển thị ở mục "Kết nối thiết bị" trên ứng dụng của Bố/Mẹ.</p>
             <div class="flex flex-wrap gap-2">
               <input id="pair-code-input" type="text" maxlength="8" minlength="8" required placeholder="OGK8249A" class="w-40 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-mono uppercase tracking-widest" />
-              <input id="pair-name-input" type="text" value="${esc(appState.child.device.name)}" placeholder="Tên máy tính" class="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+              <input id="pair-name-input" type="text" value="${{esc(appState.child.device.name)}}" placeholder="Tên máy tính" class="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
               <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">Kết nối</button>
             </div>
           </form>`;
-      } else {
+      }} else {{
         pairBox.innerHTML = `
           <div class="bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
             <div class="flex items-center gap-2 text-slate-600">
               <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <strong class="text-slate-800">${esc(appState.agent.device.deviceName)}</strong>
-              <span>${appState.agent.wsConnected ? '• Đang kết nối với Bố/Mẹ' : '• Chưa kết nối được máy chủ — vẫn áp dụng luật đã lưu'}</span>
+              <strong class="text-slate-800">${{esc(appState.agent.device.deviceName)}}</strong>
+              <span>• ${{appState.agent.wsConnected ? 'Đang nhận lệnh từ Bố/Mẹ' : 'Chưa kết nối tới máy chủ của Bố/Mẹ'}}</span>
             </div>
-
           </div>`;
-      }
-
-      pairBox.dataset.key = pairKey;
+      }}
 
       const noticeBox = document.getElementById('notice-container');
-      if (appState.agent.notice) {
-        const tone = { warning: 'bg-amber-50 border-amber-200 text-amber-800', error: 'bg-rose-50 border-rose-200 text-rose-800' }[appState.agent.notice.type] || 'bg-emerald-50 border-emerald-200 text-emerald-800';
+      if (appState.agent.notice) {{
+        const nt = appState.agent.notice.type;
+        const tone = nt === 'error' ? 'bg-amber-50 border-amber-300 text-amber-900'
+          : nt === 'warning' ? 'bg-orange-50 border-orange-200 text-orange-800'
+          : 'bg-emerald-50 border-emerald-200 text-emerald-800';
         noticeBox.className = 'rounded-2xl px-4 py-3 border text-xs font-semibold flex items-start justify-between gap-3 ' + tone;
-        noticeBox.innerHTML = `<span>${esc(appState.agent.notice.text)}</span><button onclick="handleDismissNotice()" class="cursor-pointer">✕</button>`;
-      } else {
+        noticeBox.innerHTML = `<span>${{esc(appState.agent.notice.text)}}</span><button onclick="handleDismissNotice()" class="cursor-pointer">✕</button>`;
+      }} else {{
         noticeBox.className = 'hidden';
-      }
+      }}
 
       document.getElementById('schedules-list').innerHTML = (appState.allowedSchedules || []).map(s => `
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
           <div>
-            <div class="font-bold text-sm text-slate-800">${esc(s.title)}</div>
-            <div class="text-xs text-slate-400">${esc(s.timeRange)}</div>
+            <div class="font-bold text-sm text-slate-800">${{esc(s.title)}}</div>
+            <div class="text-xs text-slate-400">${{esc(s.timeRange)}}</div>
           </div>
-          <span class="text-xs font-bold px-3 py-1 rounded-full ${
+          <span class="text-xs font-bold px-3 py-1 rounded-full ${{
             s.status === 'Đang mở' ? 'bg-emerald-50 text-emerald-700' :
             s.status === 'Sắp hết' ? 'bg-amber-50 text-amber-700' : 'bg-slate-200 text-slate-600'
-          }">${esc(s.status)}</span>
+          }}">${{esc(s.status)}}</span>
         </div>
       `).join('');
 
       const q = (document.getElementById('search-blocked')?.value || '').toLowerCase();
       const filteredBlocked = blockedList.filter(item =>
-        String(item.domain || '').toLowerCase().includes(q) || (item.reason || '').toLowerCase().includes(q)
+        item.domain.toLowerCase().includes(q) || (item.reason || '').toLowerCase().includes(q)
       );
       document.getElementById('blocked-websites-list').innerHTML = filteredBlocked.map((item, idx) => `
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-4">
           <div>
             <div class="flex items-center gap-2">
-              <span class="font-bold text-sm text-slate-900">${esc(item.domain)}</span>
+              <span class="font-bold text-sm text-slate-900">${{esc(item.domain)}}</span>
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">Đã chặn</span>
-              <span class="text-[11px] font-mono text-slate-400">${esc(item.time)}</span>
+              <span class="text-[11px] font-mono text-slate-400">${{esc(item.time)}}</span>
             </div>
-            <div class="text-xs text-slate-700 mt-1"><span class="text-slate-400">Lý do: </span><strong>${esc(item.reason)}</strong></div>
-            <div class="text-[11px] text-slate-400 mt-0.5">Người đặt quy tắc: <strong class="text-slate-600">${esc(item.ruleBy)}</strong></div>
+            <div class="text-xs text-slate-700 mt-1"><span class="text-slate-400">Lý do: </span><strong>${{esc(item.reason)}}</strong></div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Người đặt quy tắc: <strong class="text-slate-600">${{esc(item.ruleBy)}}</strong></div>
           </div>
           <div class="flex items-center gap-2">
-            <button onclick="inspectBlockedDomain(${idx})" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer">Xem giải thích</button>
-            <button data-domain="${esc(item.domain)}" onclick="openUnblockModal(this.dataset.domain)" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">🚩 Xin mở trang</button>
+            <button onclick="inspectBlockedDomain(${{idx}})" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer">Xem giải thích</button>
+            <button onclick="openUnblockByIdx(${{idx}})" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">🚩 Xin mở trang</button>
           </div>
         </div>
       `).join('');
 
-      document.getElementById('restricted-categories-grid').innerHTML = (appState.webCategories || []).length === 0 ? '<div class="text-xs text-slate-400 italic">Chưa có thông tin danh mục. Khi Bố/Mẹ đặt luật, lý do sẽ hiện ở mục "Trang đã chặn".</div>' : (appState.webCategories || []).map(cat => `
+      document.getElementById('restricted-categories-grid').innerHTML = (appState.webCategories || []).map(cat => `
         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
           <div>
-            <div class="font-bold text-xs text-slate-800">${esc(cat.name)}</div>
-            <div class="text-[11px] text-slate-500 mt-0.5 italic">Lý do: "${esc(cat.reason)}"</div>
+            <div class="font-bold text-xs text-slate-800">${{esc(cat.name)}}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5 italic">Lý do: "${{esc(cat.reason)}}"</div>
           </div>
           <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-            ${cat.status === 'BLOCK' ? 'Chặn hoàn toàn' : 'Giới hạn giờ'}
+            ${{cat.status === 'BLOCK' ? 'Chặn hoàn toàn' : 'Giới hạn giờ'}}
           </span>
         </div>
       `).join('');
 
       document.getElementById('allowed-websites-list').innerHTML = allowedList.map(item => `
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
-          <div><span class="font-bold text-slate-800">${esc(item.domain)}</span> <span class="text-slate-500">— ${esc(item.reason)}</span></div>
+          <div><span class="font-bold text-slate-800">${{esc(item.domain)}}</span> <span class="text-slate-500">— ${{esc(item.reason)}}</span></div>
           <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-            ${item.action === 'SAFESEARCH' ? 'SafeSearch' : 'Cho phép'}
+            ${{item.action === 'SAFESEARCH' ? 'SafeSearch' : 'Cho phép'}}
           </span>
         </div>
       `).join('');
 
-      const blk = selectedBlocked || blockedList[0] || { domain: '—', reason: 'Chưa có trang nào bị chặn gần đây', ruleBy: '—', time: '—' };
+      const blk = selectedBlocked || blockedList[0] || {{ domain: 'Chưa có trang nào bị chặn', reason: '', ruleBy: '', time: '' }};
       document.getElementById('blk-domain').textContent = blk.domain;
       document.getElementById('blk-reason').textContent = blk.reason;
       document.getElementById('blk-ruleby').textContent = blk.ruleBy;
@@ -597,36 +599,52 @@
 
       document.getElementById('policy-logs-list').innerHTML = (appState.policyChangeLogs || []).map(l => `
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
-          <span class="font-semibold text-slate-700">${esc(l.action)}</span>
-          <span class="text-slate-400">${esc(l.time)}</span>
+          <span class="font-semibold text-slate-700">${{esc(l.action)}}</span>
+          <span class="text-slate-400">${{esc(l.time)}}</span>
         </div>
       `).join('');
 
       document.getElementById('requests-history-list').innerHTML = (appState.requestsHistory || []).map(r => `
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
           <div>
-            <div><span class="font-bold text-slate-800">${esc(r.title)}: </span><span class="text-slate-600">"${esc(r.reason)}"</span></div>
-            ${r.parentReply ? `<div class="text-[11px] text-teal-700 mt-0.5 font-medium">💬 Phản hồi của Bố/Mẹ: "${esc(r.parentReply)}"</div>` : ''}
+            <div><span class="font-bold text-slate-800">${{esc(r.title)}}: </span><span class="text-slate-600">"${{esc(r.reason)}}"</span></div>
+            ${{r.parentReply ? `<div class="text-[11px] text-teal-700 mt-0.5 font-medium">💬 Phản hồi của Bố/Mẹ: "${{esc(r.parentReply)}}"</div>` : ''}}
           </div>
-          <span class="font-bold px-2.5 py-0.5 rounded-full ${
+          <span class="font-bold px-2.5 py-0.5 rounded-full ${{
             r.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' :
             r.status === 'REJECTED' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'
-          }">${r.status === 'APPROVED' ? 'Đã duyệt' : r.status === 'REJECTED' ? 'Từ chối' : 'Đang chờ'}</span>
+          }}">${{r.status === 'APPROVED' ? 'Đã duyệt' : r.status === 'REJECTED' ? 'Từ chối' : 'Đang chờ'}}</span>
         </div>
       `).join('');
-    }
+    }}
 
-    async function refreshState() {
-      if (!(window.pywebview && window.pywebview.api)) return;
-      const tag = document.activeElement && document.activeElement.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return; // đang gõ: không vẽ lại
-      try {
-        const res = await window.pywebview.api.refresh_state();
-        if (res && res.state) { appState = res.state; renderAll(); }
-      } catch (e) { /* cửa sổ đang đóng */ }
-    }
+    window.addEventListener('DOMContentLoaded', renderAll);
 
-    window.addEventListener('DOMContentLoaded', () => { renderAll(); setInterval(refreshState, 3000); });
+    // D?ng b? t?c thi khi pywebview da k?t n?i xong API
+    window.addEventListener('pywebviewready', async () => {{
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.get_latest_state) {{
+        try {{
+          const res = await window.pywebview.api.get_latest_state();
+          if (res && res.ok && res.state) {{
+            appState = res.state;
+            renderAll();
+          }}
+        }} catch (e) {{}}
+      }}
+    }});
+
+    // D?nh k? 3 giy t? d?ng l?y d? li?u m?i nh?t t? my tnh v Backend
+    setInterval(async () => {{
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.get_latest_state) {{
+        try {{
+          const res = await window.pywebview.api.get_latest_state();
+          if (res && res.ok && res.state) {{
+            appState = res.state;
+            renderAll();
+          }}
+        }} catch (e) {{}}
+      }}
+    }}, 3000);
   </script>
 </body>
-</html>
+</html>"""

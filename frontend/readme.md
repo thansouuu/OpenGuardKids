@@ -1,172 +1,168 @@
-# 🎨 OpenGuard Kids – Frontend, giao diện trẻ (tray UI) & Kiểm thử nghiệm thu
+# 🎨 OpenGuard Kids: Frontend, giao diện trẻ (tray UI) & kiểm thử nghiệm thu (TV3): việc còn lại
 
-> **Phụ trách:** Thành viên 3 (Frontend). Phần *sửa lỗi và tái cấu trúc web* thuộc Thành viên 2 (xem mục 4).
-> **Nền tảng:** React + Vite + TailwindCSS + Chart.js + Lucide Icons
-> **Tài liệu gốc bắt buộc bám sát:** `MoTa_Doan_QLyViecSuDungPCCuaTre.docx`
-> **Cập nhật:** 31/10/2026 — kế hoạch đến Thứ Hai 2/11 và danh sách lỗi **chưa sửa** (từ lần chạy thử 30/10).
->
-> ⚠️ **Làm theo đúng thứ tự ưu tiên trong readme này.** Xong việc đứng trên mới chuyển sang việc đứng dưới; các hạn cứng vẫn giữ nguyên. Chỉ được nhảy sang việc phía dưới khi bị chặn bởi người khác (và phải báo nhóm).
+> **Hạn chót cả nhóm: 22:00 Thứ Sáu 06/11/2026.** Sau giờ này chỉ sửa lỗi nhỏ và nộp, không thêm tính năng.
+> **Người phụ trách:** TV3 (giao diện trẻ, tray, kiểm thử, báo cáo). Web phụ huynh (`frontend/src/`) do TV2 sửa lỗi, TV3 rà soát.
+> **Tài liệu gốc để đối chiếu:** `MoTa_Doan_QLyViecSuDungPCCuaTre.docx`. **Cách chạy dự án:** xem [start_project.md](../start_project.md).
+> Nội dung cũ của file này (kế hoạch M0–M3, bảng lỗi FE-01…FE-11, bảng 17 tiêu chí nghiệm thu) còn trong lịch sử git: `git log -- frontend/readme.md`. Bảng 17 tiêu chí được giữ lại ở mục 3. **Chỉ liệt kê việc chưa xong**; đã xong: ESLint 0 lỗi + build sạch, gỡ hoạt động mẫu/ngắt ghép đôi/dữ liệu mẫu/gọi thẳng backend khỏi giao diện trẻ, rà tên miền cấm.
 
----
+Ký hiệu: ☐ chưa làm · 🔍 đã có mã, cần kiểm tra/đo · 🔴 bắt buộc theo đề · 🟡 nên có · ⚪ tùy chọn.
 
-## 1. Kế hoạch chung của nhóm đến Thứ Hai 2/11 (giống nhau ở 3 readme)
-
-| Mốc | Thời điểm | Nội dung |
-|---|---|---|
-| **M0** | Thứ Bảy 31/10 (tối) | Cả nhóm chốt **hợp đồng giao thức** (xem `backend/readme.md` mục 3). **TV3 gắn tag git `child-simulator-v1` rồi đẩy commit gỡ "agent giả" khỏi web.** |
-| **M1** | Chủ Nhật 1/11, 12:00 (mốc nội bộ) | TV2 xong BE-01/02/03 (xác thực thiết bị). |
-| **M2** | **Chủ Nhật 1/11, 22:00 — HẠN CỨNG** | TV2 xong toàn bộ lỗi backend. **TV1 cung cấp đủ endpoint IPC cho tray UI** (`agent/readme.md` mục 4); trước hạn này TV3 dùng IPC giả. Ngay sau đó cả nhóm chạy **E2E lần đầu**: agent thật + backend đã sửa + web. |
-| **M3** | Thứ Hai 2/11, tối | TV1: tập tối thiểu của agent chạy thật. **TV3: giao diện trẻ + tray bản đầu, bộ đo nghiệm thu + số đo đợt 1, sườn báo cáo.** TV2: lỗi frontend, tái cấu trúc, thiết kế lại web. |
-
-**Phân vai ngắn gọn**
-- **TV1 (Lead / Agent):** viết nốt agent và nối với backend.
-- **TV2 (Backend):** sửa lỗi backend (hạn cứng M2) → lỗi frontend → tái cấu trúc → thiết kế lại web.
-- **TV3 (Frontend — bạn đang đọc file này):** ưu tiên **(1) gỡ "agent giả" khỏi web, (2) tray UI / giao diện trẻ, (3) kiểm thử và đo đạc**, song song viết **sườn** báo cáo. Tray UI và giao diện trẻ là việc của TV3; TV1 chỉ cung cấp endpoint IPC.
+**Hiện trạng (đối chiếu code ngày 03/11):** `ChildAgent.jsx` và `mockData.js` đã được gỡ khỏi web (agent giả không còn); các lỗi FE-01…FE-07, FE-09, FE-10 đã sửa; web có lưới lịch 7×48, biểu đồ (`Charts.jsx`), top 10, duyệt yêu cầu, lệnh khóa/mở khóa/`ADD_TIME`, nút xóa dữ liệu, chế độ mobile. Giao diện trẻ nằm ở `agent/tray_ui/Desktop_ui/` (pywebview). Phần dưới liệt kê **chỉ những gì còn thiếu hoặc chưa kiểm chứng**.
 
 ---
 
-## 2. Việc của TV3 — làm lần lượt 2.1 → 2.2 → 2.3 (2.4 chạy song song)
+## 0. Việc cấp bách nhất (hạn gợi ý: tối Thứ Tư 04/11)
 
-> **Thứ tự ưu tiên:** 2.1 gỡ agent giả → 2.2 tray UI và giao diện trẻ → 2.3 kiểm thử và đo đạc. Mục 2.4 (sườn báo cáo) viết xen kẽ, không chặn các mục trên.
+| # | Trạng thái | Việc | Ghi chú |
+|:-:|:-:|---|---|
+| 0.1 | ☐ | Phối hợp TV1 **hoàn tất gộp git** (xung đột `main_desktop_view.py` đã giải quyết, chưa commit gộp) | Xem `agent/readme.md` mục 0.1, **có lưu ý về `ogk_storage.key` trước khi push** |
+| 0.3 | ☐ | `BaoCao_OpenGuardKids.tex` là tệp **chưa theo dõi** trong git (`??`). Xác nhận ai viết, có đưa vào repo không | Tránh hai người viết hai báo cáo khác nhau; sườn chung là `BaoCao_Suon.md` |
 
-### 2.1 Gỡ "agent giả" khỏi web (làm trước, hạn **M0 — tối Thứ Bảy**)
-Giao diện "trẻ" hiện tại là **agent giả chạy trong trình duyệt** (ghép đôi, heartbeat, WebSocket, "hoạt động mẫu"), dùng chung phiên đăng nhập của phụ huynh. Nó sẽ bị thay bằng giao diện chạy trên máy trẻ.
+## 1. Giao diện trẻ và biểu tượng khay (`agent/tray_ui/Desktop_ui/`)
 
-1. `git tag child-simulator-v1` (để còn quay lại nếu cần demo khi agent thật chưa ổn).
-2. Gỡ khỏi `App.jsx`: state `agentDevice`, `agentWsConnected`, `agentLocked`, `agentNotice`; các hàm ghép đôi/heartbeat/hoạt động mẫu và `WebSocket` (khoảng dòng 36–44 và 367–541); nhánh `viewMode === 'AGENT'`.
-3. Gỡ nút chuyển sang máy trẻ (`onSwitchToAgent`) trong `ParentPortal.jsx`.
-4. **Giữ lại** các phần giao diện của `ChildAgent.jsx` có thể dùng cho giao diện trẻ mới (chuyển sang `frontend/child/`), sau đó xóa file.
-5. Chạy `npx vite build` để chắc chắn không vỡ. **Ghi rõ trong commit** các file đã sửa/xóa và báo nhóm qua Zalo, vì TV2 cần `git pull` trước khi động vào `frontend/src/`.
+Ngày 03/11 TV1 đã sửa các điểm vi phạm trong thư mục của TV3 (chi tiết ở `agent/readme.md` mục 3). **TV3 cần đọc lại mã mới trước khi sửa tiếp** để không ghi đè.
 
-### 2.2 Tray UI + giao diện trẻ (thuộc TV3 hoàn toàn — làm ngay sau 2.1)
+| # | Mức | Trạng thái | Việc | Ghi chú |
+|:-:|:-:|:-:|---|---|
+| 1.1 | 🔴 | 🔍 mã đã có, chưa chạy thật | **Biểu tượng khay thật, luôn hiển thị (NT1)** và báo `POST /ipc/tray-status` (F5) | `window_manager.start_optional_windows_tray_icon` dùng `pystray` (đã bắt buộc trong `requirements.txt`), báo mỗi 30 giây chỉ khi biểu tượng thật sự chạy. **Cần chạy thử trên máy có màn hình**; sau đó TV1 bật watchdog F5 (`agent/readme.md` 1.5) |
+| 1.2 | 🔴 | 🔍 | **Thông báo khi agent khởi động (NT1)** | TV1 đã nối: `start_notification_watcher` hiện toast `STARTUP_NT1` khi giao diện mở. Cần xem trên màn hình thật; chỉnh câu chữ/giọng thân thiện nếu cần |
+| 1.3 | 🔴 | 🔍 | **Cửa sổ giải thích khi chặn ứng dụng/trang web (NT4):** lý do + ai đặt luật, hiện **ngay lúc chặn** | TV1 đã nối: poll `/ipc/notifications`, có chặn mới thì toast + đưa cửa sổ lên (tối đa 1 lần / 20 giây). **Việc của TV3:** kiểm tra bằng mắt (vào tên miền bị chặn, xem toast và danh sách lý do/người đặt luật); nếu muốn một hộp thoại riêng thay vì đưa cửa sổ lên thì sửa trong `window_manager.start_notification_watcher` |
+| 1.7 | 🔴 | 🔍 | **Nhật ký thay đổi luật (NT5)** và **"Hôm nay con đã dùng gì"** bằng ngôn ngữ đơn giản + hình minh họa | Dữ liệu thật từ `/ipc/audit`, `/ipc/my-day` (đã nối). Cần xem bằng mắt: trạng thái rỗng thân thiện, có hình minh họa |
+| 1.8 | 🔴 | 🔍 | **Hiển thị phản hồi của phụ huynh với yêu cầu của trẻ (NT3)** | TV1 đã thêm `GET /ipc/requests`; `requestsHistory` nay có `status` (PENDING/APPROVED/REJECTED) và `parentReply`. Có test đầu-cuối với backend thật. Cần xem bằng mắt: dòng yêu cầu đổi sang "Đã duyệt"/"Từ chối" kèm lời nhắn |
+| 1.9 | 🟡 | 🔍 | Phong cách: tông xanh ngọc / cam ấm, lời khích lệ; **không dùng đỏ cảnh báo kiểu phần mềm gián điệp** | Thông báo lỗi/cảnh báo đã đổi sang cam/vàng. Rà lại toàn giao diện |
+| 1.10 | 🔍 | 🔍 | Chạy `python -m tray_ui.Desktop_ui.desktop_ui` (từ thư mục `agent`) với agent thật đã ghép đôi; kiểm tra đồng hồ, khóa, xin thêm giờ, báo chặn nhầm, thông báo | Chưa mở cửa sổ thật; ảnh chụp cho báo cáo |
+| 1.11 | ☐ | ☐ | Cập nhật `Desktop_ui/Readme.md` (của TV3): lệnh chạy mới, ghi chú giao diện không còn dữ liệu mẫu | |
 
-Đây cũng là lỗi **AG-04** (`agent/readme.md`): máy trẻ chưa có biểu tượng khay, toast và cửa sổ giải thích chặn thật (NT1, NT4, F5). TV1 **chỉ cung cấp endpoint IPC** (`agent/readme.md` mục 4, hạn **22:00 Chủ Nhật**); toàn bộ phần hiển thị là của TV3.
+## 2. Web phụ huynh (`frontend/src/`): cần kiểm tra và bổ sung
 
-**Ngôn ngữ và công nghệ (đã đối chiếu file mô tả).** Đề **không ràng buộc ngôn ngữ cho Tray UI**: dòng "Công nghệ" chỉ liệt kê Python/FastAPI/SQLite/pywin32/psutil cho hệ thống; mục 2.2 chỉ yêu cầu Tray UI *chạy trong phiên người dùng* và *giao tiếp với service qua named pipe hoặc HTTP 127.0.0.1 có token cục bộ*; dashboard cho phép "Jinja2 + HTMX hoặc React nhẹ". Nên **dùng React cho cửa sổ giao diện trẻ là hợp lệ**. Riêng *biểu tượng ở khay hệ thống* (NT1) phải do mã gốc Windows tạo — React không tự làm được — nên tiến trình khay viết bằng Python. Không dùng Electron/Tauri vì nặng và thêm runtime.
+| # | Mức | Việc | Ghi chú |
+|:-:|:-:|---|---|
+| 2.1 | 🔍 mã đã có, chưa thử trên trình duyệt | **Giao diện TOTP (điểm cộng):** bật/tắt 2 lớp, hiện khóa thiết lập, xác nhận mã; ô nhập mã 6 số ở form đăng nhập | `components/TotpSettings.jsx` (trang "Kết nối Thiết bị"), `ParentPortal.jsx`, `App.jsx`, `ogkAdapter.js` (`totpEnabled`). ESLint và build sạch. **Chưa có mã QR** (không có thư viện QR): hiển thị khóa để nhập thủ công vào Authenticator. Cần thử đủ luồng trên trình duyệt: bật → đăng xuất → đăng nhập có mã → tắt |
+| 2.2 | 🔍 | **Biểu đồ dùng dữ liệu thật** (đề: biểu đồ thời lượng **theo ngày và theo tuần**) | Chạy web với backend + agent có dữ liệu, kiểm tra từng biểu đồ trong `ParentPortal.jsx`, `Charts.jsx`; chuyển được ngày/tuần (`period=day|week`) |
+| 2.3 | 🔍 | **Dashboard đủ 5 thành phần (F3 BẮT BUỘC):** biểu đồ ngày + tuần, top 10 ứng dụng, top 10 tên miền, số lần bị chặn, danh sách yêu cầu của trẻ | Ảnh chụp từng thành phần |
+| 2.4 | 🔍 | **Nhật ký kiểm toán hiển thị cột `ip_address` và giá trị cũ → mới (F4)**; **checkbox bắt buộc** cho sự đồng ý theo Nghị định 13/2023 khi ghép đôi; nút **"Xóa toàn bộ dữ liệu của con tôi"** (xác nhận 2 bước); nút **+15 phút** | Các mục này được ghi "đã sửa" ở FE-03; **xác nhận lại bằng mắt trên giao diện** |
+| 2.5 | 🔍 | Lưới lịch 7×48 và bảng quy tắc ứng dụng thật sự **lưu được** (`PUT /policy/{child_id}`) và agent áp dụng | Đổi một ô, chờ ≤ 60 giây, kiểm tra `policy_version` ở `/ipc/status` |
+| 2.6 | 🔍 | Quy tắc ứng dụng có mã băm thật (`Get-FileHash game.exe -Algorithm SHA256`); preset 6–11 tuổi dùng đúng khóa danh mục của backend (`social`, `games`, `entertainment`) | Lỗi FE-06, FE-07 đã sửa; thử thật |
+| 2.7 | 🔍 | **Giao diện điện thoại** (đề: dashboard phải dùng được trên trình duyệt điện thoại) | Chế độ giả lập thiết bị trong Chrome DevTools; chụp ảnh |
+| 2.8 | 🔍 | WebSocket phía phụ huynh (nếu có) và hiển thị trạng thái thiết bị trực tuyến/ngoại tuyến | Kiểm tra khi tắt agent |
+| 2.10 | 🔴 | **NT2 trên màn hình báo cáo:** chỉ hiện tên miền cấp hai và tên `.exe`, không URL đầy đủ, không tiêu đề cửa sổ | |
+| 2.11 | 🟡 | FE-04 (JWT trong `localStorage`): khi backend chạy HTTPS thì chuyển sang cookie HttpOnly + `withCredentials`; nếu giữ nguyên thì ghi rõ rủi ro trong báo cáo | |
+| 2.12 | 🟡 | FE-11: web phụ huynh tự làm mới mỗi 10 giây (polling) | Chấp nhận được; ghi rõ trong báo cáo |
+| 2.13 | 🟡 | **Tái cấu trúc** (đề nhóm chọn backend **hoặc** frontend): tách `ParentPortal.jsx` (~2300 dòng) thành trang và component; gom lời gọi API vào `services/` | Commit bắt đầu bằng `[REFACTOR-FE]` |
 
-| Phần | Công nghệ | Vị trí mã |
-|---|---|---|
-| Tiến trình khay: biểu tượng luôn hiển thị, menu, toast, mở cửa sổ giao diện, báo `POST /ipc/tray-status` để service thỏa F5 (không hiển thị được thì agent dừng) | Python `pystray` + `Pillow` + toast Windows; chạy trong phiên người dùng, khởi động lúc đăng nhập | `agent/tray_ui/tray_app.py` (file **mới**) |
-| Cửa sổ "Góc của con" | **React** (Vite, build tĩnh), mở bằng Edge `--app=` (có sẵn trên Windows 10/11) | `frontend/child/` → build ra `agent/tray_ui/web/` |
-| Biểu tượng `.ico` và nội dung thông báo (giọng thân thiện) | thiết kế tay | `agent/tray_ui/web/` hoặc `agent/tray_ui/assets/` |
+## 2B. Kiểm thử thủ công do TV3 làm (nhận từ readme Agent và Backend)
 
-**Thứ tự làm trong 2.2** (làm lần lượt):
-1. Dựng khung React trong `frontend/child/` (entry `child.html`, `vite.child.config.js`) và một **máy chủ IPC giả** trong `tools/` để làm giao diện trong lúc chờ TV1.
-2. Màn hình đồng hồ còn lại + trạng thái khóa + "Xin thêm 15 phút" + "Con nghĩ trang này bị chặn nhầm".
-3. Màn hình "Hôm nay con đã dùng gì" và "Nhật ký thay đổi luật của phụ huynh".
-4. `tray_app.py`: biểu tượng, menu, toast, mở cửa sổ.
-5. **Tích hợp IPC thật** — sau 22:00 Chủ Nhật, khi TV1 đã cung cấp endpoint (làm vào Thứ Hai).
-6. Trau chuốt để giao diện **đẹp** (spacing, màu, hình minh họa, chuyển trạng thái).
+Các mục dưới đây là việc **chạy tay rồi ghi kết quả**, không thể kiểm bằng test tự động. TV3 làm thay vai tester; người viết (TV1/TV2) hỗ trợ khi cần bật cờ hoặc đọc log. Ghi kết quả (đạt/không đạt, số đo, ảnh chụp) vào `tools/acceptance/results/` và bảng mục 3. **Chi tiết cách làm từng mục nằm ở readme gốc** (cột "Mục" trỏ tới số mục đó). Trước khi test: lấy bản `main` mới nhất, chạy `start_project.md`, chụp snapshot máy ảo.
 
-**Cách nối:** trang đọc token từ `#token=` trên URL, giữ trong bộ nhớ, **không lưu `localStorage`**; gọi `/ipc/*` (xem `agent/readme.md` mục 4). Máy trẻ không có Node nên **commit bản build** vào `agent/tray_ui/web/`.
+### Từ `agent/readme.md`: chạy trên **máy ảo Windows 10/11** (cần Administrator; tài khoản trẻ là tài khoản thường)
 
-**Màn hình cần có** (đối chiếu file mô tả):
-- Đồng hồ thời gian còn lại, trạng thái bị khóa và ai đặt quy tắc (NT1, NT4).
-- Nút **"Xin thêm 15 phút"** và **"Con nghĩ trang này bị chặn nhầm"** (NT3).
-- **"Hôm nay con đã dùng gì"** bằng ngôn ngữ đơn giản và hình minh họa (F3, NT5).
-- **Nhật ký thay đổi luật của phụ huynh** (NT5).
-- Giải thích lý do bị chặn: lý do + ai đặt luật; không im lặng, không giả vờ lỗi mạng (NT4).
-- Phong cách: tông xanh ngọc / cam ấm, lời khích lệ; **không dùng đỏ cảnh báo kiểu phần mềm gián điệp**. Dùng chung bảng màu với web phụ huynh (Navy/Indigo) mà TV2 thiết kế lại.
+| Mục | Việc kiểm tra | Kết quả cần ghi |
+|:-:|---|---|
+| 2.1 | Cài/gỡ dịch vụ (`install_service.ps1`, `uninstall_service.ps1`) | `Get-Service OGKAgentService` = Running; gỡ xong DNS về DHCP |
+| 2.2 | Agent chạy trong phiên của trẻ, trẻ không tắt được | Ảnh Task Manager (SYSTEM, Session 1) |
+| 2.3 | Dịch vụ tự chạy lại sau khi bị kết thúc | Số giây (≤ 10) |
+| 2.4 | **Khóa theo hạn mức** (quota 3 phút) | Cảnh báo 1 phút → ân hạn 60 giây → khóa; ghi giờ |
+| 2.5 | **Khóa ngoài khung giờ** trong ≤ 5 giây | Số giây |
+| 2.6 | Lệnh khẩn `LOCK_NOW`, `UNLOCK`, `ADD_TIME` ≤ 5 giây | Số giây từng lệnh |
+| 2.7 | Đổi chính sách trên web có hiệu lực ≤ 60 giây | Số giây |
+| 2.8 | **Sai số đếm giờ ≤ ±30 giây/giờ** | So bấm giờ tay 1 giờ với `total_active_seconds` |
+| 2.9 | **Chống lùi đồng hồ 3 giờ** | Quota không tăng, có ghi sự kiện |
+| 2.10 | Đổi tên `notepad.exe` thành `game.exe` vẫn nhận diện | Ảnh log SHA-256 + cửa sổ giải thích |
+| 2.11 | **DNS card mạng thật + trang giải thích chặn** | Ảnh trang chặn; `mail.google.com` vẫn vào được (tắt DoH trong trình duyệt khi thử) |
+| 2.12 | **SafeSearch bằng trình duyệt** (đề: `nslookup` **và** trình duyệt) | Ảnh |
+| 2.13 | Dừng agent thì DNS card mạng về DHCP | Vào mạng bình thường |
+| 2.14 | ACL thư mục dữ liệu (`--strict-acl`) | Tài khoản trẻ bị từ chối ghi/đọc (trừ `public\ipc.json`) |
+| 2.15 | Ngoại tuyến rồi đồng bộ, không trùng sự kiện (thử với **web thật**) | Server đếm đúng một lần |
+| 2.16 | Nút "Xóa toàn bộ dữ liệu của con tôi" xóa cả server và bộ đệm agent | Hai phía rỗng (`/ipc/my-day`) |
+| 2.17 | HTTPS + ghim chứng chỉ với server thật (🟡) | Đúng thì chạy, sai chứng chỉ bị từ chối |
+| 2.18 | RAM agent < 40 MB (🟡) | Ảnh Task Manager |
+| 3.7 | **Chạy giao diện trẻ thật** (`python -m tray_ui.Desktop_ui.desktop_ui`, máy có màn hình): đồng hồ còn lại, khóa/mở khóa, xin thêm giờ, báo chặn nhầm, ô nhỏ ↔ cửa sổ chính, biểu tượng khay | Ảnh từng màn hình |
+| 3.6 | **Toast + cửa sổ nổi khi bị chặn (NT4) và khi khởi động (NT1)**; **phụ huynh duyệt/từ chối thì dòng yêu cầu đổi trạng thái kèm lời nhắn (NT3)** | Ảnh; ghi chỗ cần TV1 chỉnh |
+| 4.9 | Độ trễ DNS với agent thật (`dns_acceptance.py --mode proxy`) | Trung vị, p95 |
 
-### 2.3 Kiểm thử và đo đạc (làm sau 2.2; viết bộ đo dần, chạy khi agent sẵn sàng)
-Bộ đo đặt ở thư mục mới **`tools/acceptance/`** (script, bộ dữ liệu, `results/*.md`). Mục đích: có **bằng chứng số** cho báo cáo (phần thực nghiệm) và để cả nhóm biết mục nào chưa đạt.
+### Từ `backend/readme.md`: chạy trên máy phát triển với web thật
 
-- **Đo được ngay** (không cần agent chạy đủ): DNS (chặn ≥ 95% trong bộ 50, 0 dương tính giả trên 20 miền giáo dục, độ trễ), đếm bảng phân loại, SafeSearch, HMAC từ chối chính sách bị sửa, chống đổi tên `.exe`, chống lùi đồng hồ.
-- **Đo sau khi TV1 xong các hàng 1–8 trong bảng ưu tiên của agent (`agent/readme.md` mục 2):** khóa quota, khóa theo lịch tuần, độ trễ lệnh khẩn, chính sách tới agent ≤ 60 giây, sai số đếm giờ, offline và đồng bộ không trùng.
-- **Số đo ban đầu (30/10, chạy tay):** DNS bị chặn trung vị 7,5 ms (p95 10,9 ms); bảng phân loại 234 mục; lệnh `LOCK_NOW` chưa tới sau 12 giây (agent chưa có WebSocket).
-- **Quy tắc dữ liệu:** bộ tên miền kiểm thử chỉ dùng địa chỉ công khai, an toàn (miền `example`, miền trường học, báo điện tử). **Tuyệt đối không dùng hay đính kèm tên miền người lớn** (nộp danh sách như vậy bị trừ điểm). Bộ mẫu theo phụ lục: giáo dục 20, giải trí phù hợp lứa tuổi 10, mạng xã hội 8, trò chơi 7, điểm cuối DoH 5, miền mô phỏng cần chặn 10.
+| Mục | Việc kiểm tra | Kết quả cần ghi |
+|:-:|---|---|
+| 2.1 | **HTTPS + chứng chỉ tự ký + ghim chứng chỉ cho agent** (`gen_cert.py`, `OGK_PINNED_CERT_SHA256`) | Đúng chứng chỉ chạy, sai bị từ chối |
+| 2.2 | Cookie phiên khi chạy HTTPS: HttpOnly, **Secure**, SameSite=Lax; hết hạn 12 giờ; đăng xuất hủy phiên **phía server** | Ảnh DevTools; gọi lại API bằng cookie cũ phải 401 |
+| 2.3 | **Tự xóa dữ liệu > 90 ngày** | Sự kiện cũ bị xóa (tiêu chí 15) |
+| 2.4 | **`DELETE /children/{id}/data`** xóa server và agent nhận `WIPE_LOCAL_CACHE` | Hai phía rỗng (tiêu chí 14) |
+| 2.5 | **Chống IDOR:** phụ huynh A đụng dữ liệu trẻ của B ở mọi endpoint (policy, reports, audit, commands, requests, children/data) | Bảng endpoint ↔ mã trả về (phải 403/404) |
+| 2.6 | Vai trò `child-view` chỉ đọc (thử `PUT /policy`, `POST /commands/.../urgent` bằng `child_view_token`) | Phải bị từ chối |
+| 2.7 | **Thu hồi thiết bị** (`/enroll/revoke/{device_id}`) | Token cũ bị từ chối ở HTTP và WebSocket; agent dừng đồng bộ |
+| 2.9 | Độ trễ lệnh khẩn ≤ 5 giây, chính sách ≤ 60 giây (đo cùng mục Agent 2.6, 2.7) | Số đo |
+| 2.10 | **Tấn công tần suất:** 20 lần đăng nhập/phút/IP; 10 lần ghép đôi/phút; khóa 15 phút sau 5 lần sai | Số liệu "trước/sau" cho báo cáo |
+| 1.3 | Dữ liệu báo cáo đủ vẽ **biểu đồ theo ngày và theo tuần** (hay chỉ có tổng) | Báo TV2 nếu thiếu chuỗi theo ngày |
+| 1.4 | `ip_address` trong nhật ký kiểm toán không tin `X-Forwarded-For` do client gửi | Thử gửi header giả; IP ghi phải là IP thật |
 
-**Danh sách tiêu chí nghiệm thu cần đo** (nguồn: file mô tả):
+**Quy ước báo lỗi:** mỗi lỗi ghi *bước tái hiện – kết quả thực tế – kết quả mong đợi – ảnh/log* và gửi đúng người (Agent → TV1, Backend/giao diện web → TV2). Không tự sửa mã của người khác khi chưa báo.
+
+---
+
+## 3. Bộ đo nghiệm thu: `tools/acceptance/`
+
+**Đã có phần DNS** (TV1 dựng 03/11): `dns_acceptance.py`, `dnsq.py`, `data/` (50 + 20 + 5 tên miền), `results/`, `README.md`. Các tiêu chí còn lại (khóa, đếm giờ, lùi đồng hồ, độ trễ lệnh khẩn, ACL, RAM) cần **máy ảo Windows**, chạy cùng TV1 (hạn gợi ý: Thứ Năm 05/11); TV3 viết thêm script/bảng ghi kết quả cho các mục đó. Quy tắc dữ liệu: chỉ dùng địa chỉ công khai, an toàn (miền `example`, miền trường học, báo điện tử); **tuyệt đối không dùng tên miền người lớn**. Bộ mẫu theo phụ lục đề: giáo dục 20, giải trí phù hợp lứa tuổi 10, mạng xã hội 8, trò chơi 7, điểm cuối DoH 5, miền mô phỏng cần chặn 10.
 
 | # | Tiêu chí | Cách đo | Cần agent thật | Kết quả |
 |---|---|---|:-:|---|
-| 1 | F1 — Đặt quota 3 phút, máy khóa đúng hạn | Đặt `weekday_limit` = 3, dùng app giải trí, bấm giờ đến lúc khóa | ✔ | ☐ |
-| 2 | F1 — Ngoài khung lịch tuần, khóa trong 5 giây | Tắt ô 30 phút hiện tại trên lưới 7×48, đo thời gian | ✔ | ☐ |
-| 3 | F1 — Sai số đếm giờ ≤ ±30 giây/giờ | So với đồng hồ bấm tay (đo 1 giờ hoặc quy đổi) | ✔ | ☐ |
-| 4 | F1 — Cảnh báo 10/5/1 phút + ân hạn 60 giây | Quan sát toast và thời điểm khóa | ✔ | ☐ |
-| 5 | F1 — Lùi đồng hồ 3 giờ: quota không tăng, có ghi sự kiện | Chỉnh giờ Windows lùi 3 giờ; kiểm tra quota và sự kiện | ✔ | ☐ |
-| 6 | F2 — Đổi `notepad.exe` thành `game.exe` vẫn nhận diện đúng | Đổi tên, chạy, xem log nhận diện theo SHA-256 | ✔ | ☐ |
-| 7 | F2 — DNS chặn ≥ 95% trong bộ 50 miền; 0 dương tính giả trên 20 miền giáo dục | Script gửi truy vấn UDP tới proxy; có kiểm `mail/classroom/docs.google.com` | — | ☐ |
-| 8 | F2 — Bảng phân loại ≥ 200 mục, 6 nhóm | Script đếm | — | ☐ (hiện 234) |
-| 9 | F2 — Ép SafeSearch | `nslookup` + mở `google.com` trong trình duyệt | ✔ (trình duyệt) | ☐ |
-| 10 | 2.3/F4 — Đổi chính sách trên web tới agent ≤ 60 giây | Bấm lưu, đo đến khi agent áp dụng | ✔ | ☐ |
-| 11 | 2.3/F4 — Lệnh khẩn (khóa, +15 phút) ≤ 5 giây | Bấm nút, đo độ trễ | ✔ | ☐ |
-| 12 | F4 — Agent từ chối chính sách bị sửa | Sửa tay `cached_policy`/gói tin | — | ☐ |
-| 13 | 2.3 — Ngắt mạng: đệm sự kiện, đồng bộ lô không đếm hai lần | Ngắt mạng, tạo sự kiện, nối lại, đếm trên server | ✔ | ☐ |
-| 14 | F3 — Nút "Xóa toàn bộ dữ liệu của con tôi" xóa cả server và bộ đệm agent | Bấm nút, kiểm tra hai phía | ✔ | ☐ |
-| 15 | F3 — Tự xóa dữ liệu > 90 ngày | Chèn sự kiện cũ, chạy tác vụ dọn | — | ☐ |
-| 16 | F5 — Tài khoản trẻ không thuộc Administrators; thư mục agent chỉ SYSTEM/Administrators được ghi | `whoami /groups`, `icacls` | ✔ | ☐ |
-| 17 | Hiệu năng — độ trễ DNS, RAM agent, thời gian lệnh khẩn | Script đo, Task Manager | ✔ | ☐ |
+| 1 | F1: quota 3 phút, máy khóa đúng hạn | Đặt `weekday_limit` = 3, dùng ứng dụng giải trí, bấm giờ | ✔ | ☐ |
+| 2 | F1: ngoài khung lịch tuần, khóa trong 5 giây | Tắt ô 30 phút hiện tại, đo | ✔ | ☐ |
+| 3 | F1: sai số đếm giờ ≤ ±30 giây/giờ | So với đồng hồ bấm tay | ✔ | ☐ |
+| 4 | F1: cảnh báo 10/5/1 phút + ân hạn 60 giây | Quan sát toast và thời điểm khóa | ✔ | ☐ |
+| 5 | F1: lùi đồng hồ 3 giờ, quota không tăng, có ghi sự kiện | Chỉnh giờ Windows | ✔ | ☐ |
+| 6 | F2: đổi `notepad.exe` thành `game.exe` vẫn nhận diện | Đổi tên, chạy, xem log SHA-256 | ✔ | ☐ |
+| 9 | F2: ép SafeSearch | `nslookup` **và** mở `google.com` bằng trình duyệt | ✔ | ☐ |
+| 10 | F4: đổi chính sách trên web tới agent ≤ 60 giây | Đo từ lúc bấm lưu | ✔ | ☐ |
+| 11 | F4: lệnh khẩn (khóa, +15 phút) ≤ 5 giây | Bấm nút, đo | ✔ | ☐ |
+| 13 | 2.3: ngắt mạng, đệm sự kiện, đồng bộ lô không trùng | Ngắt backend, tạo sự kiện, nối lại, đếm trên server | ✔ | ☐ |
+| 14 | F3: nút "Xóa toàn bộ dữ liệu" xóa cả server và bộ đệm agent | Bấm nút, kiểm tra hai phía | ✔ | ☐ |
+| 15 | F3: tự xóa dữ liệu > 90 ngày | Chèn sự kiện cũ, chạy tác vụ dọn | — | ☐ |
+| 16 | F5: tài khoản trẻ không thuộc Administrators; thư mục agent chỉ SYSTEM/Administrators được ghi | `whoami /groups`, `icacls` | ✔ | ☐ |
+| 17 | Hiệu năng: độ trễ DNS, RAM agent (< 40 MB), thời gian lệnh khẩn | Script đo, Task Manager | ✔ | ☐ |
 
-### 2.4 Báo cáo — chỉ viết **sườn**, chạy song song
-Dựng khung file Word theo 4 chương và để các mục bullet; điền dần, **ảnh chụp màn hình để cuối** (sau khi web và tray đã xong):
-1. Tổng quan và triết lý minh bạch (bảng NT1–NT6 ↔ tính năng).
-2. Kiến trúc và giao thức (sơ đồ 3 thành phần; 5 luồng 2.3: ghép đôi, heartbeat 60 giây, lệnh khẩn qua WebSocket, chế độ ngoại tuyến, chính sách hết hạn Fail-Open/Fail-Closed).
-3. Quyền riêng tư (`PRIVACY.md`: 7 trường ↔ mục đích ↔ thời hạn 90 ngày ↔ ai xem).
-4. Thực nghiệm và đo đạc (lấy từ `tools/acceptance/results/`) và kết quả giao diện.
+Số đo DNS mới nhất nằm ở `tools/acceptance/results/` (ghi ngày giờ và tên máy). Độ trễ đo trên máy phát triển, **cần đo lại trên máy ảo** với agent thật; các số cũ ngày 30/10 không dùng nữa.
 
----
+## 4. Báo cáo: TV3 giữ sườn và tổng hợp
 
-## 3. Hướng dẫn chạy frontend
+| # | Mức | Việc |
+|:-:|:-:|---|
+| 4.1 | 🔴 | Hoàn thiện báo cáo từ `BaoCao_Suon.md`: mỗi chương có người viết; các chỗ `[ĐIỀN]` bổ sung số đo thật |
+| 4.2 | 🔴 | Bảng NT1…NT6 ↔ tính năng ↔ nơi hiện thực; bảng yêu cầu F1…F5 ↔ đã làm/chưa làm (lấy từ README ba phần) |
+| 4.3 | 🔴 | **Ảnh chụp màn hình (làm cuối, sau khi mã đóng băng):** dashboard (đủ 5 thành phần), lưới lịch, duyệt yêu cầu, nhật ký kiểm toán, giao diện trẻ, trang giải thích chặn, biểu tượng khay |
+| 4.4 | 🔴 | Kết quả đo ở mục 3 đưa vào chương "Kiểm thử và đánh giá" |
+| 4.5 | 🔴 | Phạm vi sử dụng hợp pháp, hạn chế đã biết, hướng phát triển |
+| 4.6 | 🔴 | Bảng phân công và đóng góp từng thành viên (khớp với vấn đáp cá nhân) |
 
-```powershell
-cd frontend
-npm install --legacy-peer-deps
-npm run dev          # http://localhost:5173 (proxy /api và /ws sang 127.0.0.1:8000)
-npx eslint .         # kiểm tra lint
-npx vite build       # build production
-```
-Cần chạy backend ở cổng 8000 (xem `backend/readme.md`). Không commit `node_modules/` hay `dist/`.
+## 5. Lịch gợi ý đến hạn chót (tự điều chỉnh)
 
----
-
-## 4. Lỗi frontend CHƯA SỬA
-
-Kết quả chạy thử 30/10: `vite build` thành công (559 kB JS); `eslint` báo **12 lỗi**; render `App` với backend thật: hiển thị đúng hồ sơ từ API, **0 lỗi console**, bấm 11 tab không crash (biểu đồ Chart.js chưa kiểm vì jsdom không có canvas). Ký hiệu: 🔴 nghiêm trọng · 🟠 cao · 🟡 trung bình · ⚪ thấp. "Đã xác nhận" = thấy khi chạy; "Từ mã" = chỉ đọc mã.
-
-**Người sửa:** FE-08 → **TV3 (hạn M0)**. Các mục còn lại → **TV2, sau 22:00 Chủ Nhật** (sau khi TV3 đã đẩy commit gỡ agent giả); tái cấu trúc frontend là tùy chọn (mục 5).
-
-| ID | Mức | Vị trí | Mô tả | Hướng sửa |
-|---|---|---|---|---|
-| FE-01 | 🟠 | `ParentPortal.jsx:88,92`; `components/WeeklyScheduleGrid.jsx:95,99,105`; `ChildAgent.jsx:2`; `ParentPortal.jsx:2`; `components/AppRulesTable.jsx:2,4,18`; `components/WeeklyScheduleGrid.jsx:2,43` | **`eslint` báo 12 lỗi** (đã xác nhận): 5 lần `react-hooks/set-state-in-effect`, 5 lần `no-unused-vars` (chủ yếu `import React` dư), 2 lần `react-refresh/only-export-components`. | Đồng bộ `props → state` bằng `key` hoặc tính trực tiếp từ props; bỏ import thừa; chuyển hằng xuất ra file riêng. |
-| FE-02 | 🟠 | `components/WeeklyScheduleGrid.jsx`, `components/AppRulesTable.jsx` | **Hai component đã viết nhưng không nơi nào import** (đã xác nhận): lưới 7×48 và bảng kiểm soát app không có trên Dashboard. F1 và F2 **không dùng được trên giao diện thật**. | Nhúng vào tab chính sách của `ParentPortal.jsx`; nối `onChange`/`onAddRule` với `PUT /policy/{child_id}`. |
-| FE-03 | 🟠 | `ParentPortal.jsx`, `App.jsx:359` | **Thiếu chức năng BẮT BUỘC** (đã xác nhận qua DOM): nút "Xóa toàn bộ dữ liệu của con tôi" (F3), nút "+15 phút" (`ADD_TIME`, F4). Mã đồng ý Nghị định 13/2023 bị **gán cứng `consent_confirmed: true`**; chỉ có dòng chữ ở `ParentPortal.jsx:1539`, không có checkbox bắt buộc; bảng nhật ký chưa hiển thị địa chỉ IP và giá trị cũ → mới. | Thêm nút + `DELETE /children/{id}/data` (xác nhận 2 bước); checkbox bắt buộc điều khiển `consent_confirmed`; cột `ip_address`, `old_value → new_value`. |
-| FE-04 | 🟠 | `services/api.js:11`, `App.jsx:130-131` | Access token JWT 12 giờ lưu trong `localStorage`, mọi XSS đều đọc được; `withCredentials` không bật. Nguyên nhân gốc là cookie `Secure` không dùng được qua HTTP (`backend/readme.md` BE-06). *(Từ mã)* | Sau khi backend có HTTPS thì chuyển sang cookie HttpOnly + `withCredentials: true`; tạm thời ghi rõ rủi ro trong báo cáo. |
-| FE-05 | 🟠 | `mockData.js`, `App.jsx`, `ChildAgent.jsx` | Dữ liệu mẫu còn **tên miền cờ bạc có thật** (`bet88.com`; cũng có trong `agent/dns_proxy/rules.py`). Phụ lục đề bài chỉ cho dùng tên miền trung tính; nộp danh sách khác có thể bị trừ điểm. *(Từ mã)* | Đổi sang `casino-sim-01.example.com`; `grep -rn "bet88\|fun88\|w88\|kubet"` phải rỗng. |
-| FE-06 | 🟡 | `components/AppRulesTable.jsx` (hàm tạo "SHA-256" quanh dòng 60) | Cột "Mã băm SHA-256" của dữ liệu mẫu **không phải SHA-256 thật** (chuỗi hex tạo từ mã ký tự). Nếu giao diện trình bày là hash của tệp thì sẽ bị hỏi khi vấn đáp. *(Từ mã)* | Ghi nhãn "dữ liệu mẫu", hoặc để phụ huynh dán hash thật / lấy hash từ máy trẻ qua agent. |
-| FE-07 | 🟡 | `components/AppRulesTable.jsx` (`presetConfig`) | Preset 6–11 tuổi trả khóa `SOCIAL`, `GAME`, `AGE_ENTERTAINMENT`, trong khi backend dùng `social`, `games`, `entertainment`. Khi nối vào sẽ không khớp. *(Từ mã)* | Hàm chuyển đổi, hoặc chỉ gửi `apply_age_preset: "6-11"` vì `PUT /policy` đã hỗ trợ. |
-| FE-08 | 🟡 | `App.jsx:36-44,367-541`, `ChildAgent.jsx` | **Agent giả trong trình duyệt** (xem mục 2.1). Dễ bị nhầm là agent thật khi chấm. | **TV3 gỡ ở M0**, chuyển phần giao diện sang `frontend/child/`. |
-| FE-09 | 🟡 | `vite build` | Một chunk JS 559 kB vượt ngưỡng cảnh báo 500 kB (đã xác nhận). | Tách `chart.js` và từng tab bằng `import()` động. |
-| FE-10 | ⚪ | `mockData.js:1` | Chú thích ghi `frontend/src/data/mockData.js` nhưng file nằm ở `frontend/src/mockData.js`. | Sửa chú thích. |
-| FE-11 | ⚪ | `App.jsx:16-17,104,534` | Phụ huynh tự làm mới mỗi 10 giây (polling); agent giả gửi heartbeat 30 giây (đặc tả là 60 giây). *(Từ mã)* | Chấp nhận được cho đồ án; ghi rõ trong báo cáo. (Phần agent giả sẽ biến mất cùng FE-08.) |
-
-**Phần đã hoạt động tốt (đã xác nhận):** build production sạch; đăng nhập thật và nạp hồ sơ, chính sách, báo cáo, nhật ký từ backend; không có `console.error`; chuyển tab không crash; `WeeklyScheduleGrid` và `AppRulesTable` đúng props như yêu cầu (`weekdayLimit`, `weekendLimit`, `weeklySchedule`, `onChange`; `appRules`, `onApplyPreset6To11`, `onAddRule`, `onRemoveRule`); không dùng `dangerouslySetInnerHTML`.
-
-**Chưa kiểm thử được:** biểu đồ Chart.js trên trình duyệt thật; giao diện điện thoại; kéo-thả trên lưới 7×48; WebSocket phía phụ huynh.
-
-**Đã sửa:** chưa có mục nào. *Khi sửa xong, ghi `✅ <commit>` vào cột ID tương ứng.*
-
----
-
-## 5. Việc của TV2 trên frontend (sau 22:00 Chủ Nhật)
-
-1. Sửa lỗi theo bảng ở mục 4 (ưu tiên FE-02, FE-03, FE-05, FE-01).
-2. **Tái cấu trúc**: nếu thiếu thời gian chỉ cần làm **một trong hai (backend hoặc frontend)** và ghi rõ trong commit bằng tiền tố `[REFACTOR-BE]` hoặc `[REFACTOR-FE]`, nêu phần đã làm/bỏ. Với frontend: tách `ParentPortal.jsx` (2082 dòng) thành trang và component; gom lời gọi API vào `services/`.
-3. **Thiết kế lại web:** một phần hoặc ý tưởng trước tối Thứ Hai, dùng chung bảng màu với giao diện trẻ.
-
----
+| Thời điểm | Việc |
+|---|---|
+| Thứ Tư 04/11, tối | Mục 0; bắt đầu 1.1, 1.2, 1.3; dựng khung `tools/acceptance/` |
+| Thứ Tư 04/11, sau 20:00 | Lấy bản `main` TV2 vừa đẩy (giao diện mới); bắt đầu kiểm thử thủ công mục 2B (phần Backend và web trước) |
+| Thứ Năm 05/11, cả ngày | Mục 1 xong; chạy bộ đo (mục 3) cùng TV1 trên máy ảo; mục 2 và 2B kiểm tra bằng mắt / chạy tay |
+| Thứ Sáu 06/11, 12:00 | **Đóng băng mã.** Bắt đầu chụp ảnh màn hình |
+| Thứ Sáu 06/11, 12:00 → 20:00 | Hoàn thiện báo cáo; rà checklist dưới đây; push |
+| Thứ Sáu 06/11, **22:00** | **Nộp** |
 
 ## 6. Rà soát trước khi nộp
 
 - [ ] Console trình duyệt sạch; `npx eslint .` không lỗi; không `console.log` debug.
 - [ ] Không `dangerouslySetInnerHTML` với lý do của trẻ hoặc tên miền (chống XSS).
-- [ ] Không có tên miền người lớn hay cờ bạc thật trong mã và dữ liệu mẫu.
-- [ ] Trang báo cáo chỉ hiển thị tên miền cấp hai và tên `.exe`; không URL đầy đủ hay tiêu đề cửa sổ (NT2).
+- [ ] Không có tên miền người lớn hay cờ bạc thật trong mã, dữ liệu mẫu và ảnh chụp.
+- [ ] Trang báo cáo chỉ hiển thị tên miền cấp hai và tên `.exe`.
 - [ ] Không lưu mật khẩu dạng rõ trong `localStorage`.
+- [ ] Giao diện trẻ không còn "hoạt động mẫu", "ngắt ghép đôi", số liệu giả.
+- [ ] Không commit `node_modules/`, `dist/`.
 
-## 7. Quy tắc Git và phân vùng file (đến 2/11)
+## 7. Cách chạy
 
-- Đẩy thẳng vào `main`, **`git pull` trước khi sửa**, commit nhỏ và mô tả rõ.
-- **TV3:** `frontend/child/` (mới), `tools/acceptance/` (mới), tài liệu báo cáo, commit gỡ agent giả ở M0, và các file *mới* ở phía agent: `agent/tray_ui/tray_app.py` (tiến trình khay) và `agent/tray_ui/web/` (bản build React). **TV2:** `backend/` và `frontend/src/` sau commit gỡ agent giả. **TV1:** `agent/` (trừ các file mới của TV3); riêng `agent/tray_ui/tray_manager.py` (máy chủ IPC) do TV1 sửa.
-- Commit tái cấu trúc bắt đầu bằng `[REFACTOR-BE]` hoặc `[REFACTOR-FE]`.
-- Sửa file ngoài phạm vi của mình: ghi trong commit và báo nhóm qua Zalo trước.
+```powershell
+cd frontend
+npm install --legacy-peer-deps
+npm run dev          # http://localhost:5173 (proxy /api và /ws sang 127.0.0.1:8000)
+npx eslint .
+npx vite build
+```
+
+Cần chạy backend ở cổng 8000. Cách chạy đầy đủ cả dự án: [start_project.md](../start_project.md).

@@ -58,3 +58,7 @@ Thumbs.db
 
 *.db-shm
 *.db-wal
+
+# Dữ liệu chạy của agent (khóa mã hóa, DB cục bộ, ipc.json) và tệp khóa tạm của Office
+agent/data/
+~$*

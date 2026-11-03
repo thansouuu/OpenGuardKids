@@ -1,73 +1,105 @@
 // File: src/App.jsx
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import api, { getErrorMessage } from './services/api';
+import api, { getErrorMessage, setCsrfToken } from './services/api';
 import {
   buildDashboardData,
   emptyData,
   loadOverlay,
   saveOverlay,
+  toApiAppRule,
   todayLimitField,
-  toApiRequestType,
 } from './services/ogkAdapter';
+import { scheduleToMatrix } from './components/scheduleUtils';
 import ParentPortal from './ParentPortal';
-import ChildAgent from './ChildAgent';
 
-const AGENT_STORAGE_KEY = 'ogk_agent_device';
 const POLL_INTERVAL_MS = 10000;
-const HEARTBEAT_INTERVAL_MS = 30000;
-
-const loadAgentDevice = () => {
-  try {
-    return JSON.parse(localStorage.getItem(AGENT_STORAGE_KEY) || 'null');
-  } catch {
-    return null;
-  }
-};
+// Chỉ là dấu hiệu "có thể còn phiên", không chứa bí mật: giúp người chưa đăng nhập không gọi /auth/me rồi nhận 401
+const SESSION_HINT_KEY = 'ogk_has_session';
+const TOAST_COOLDOWN_MS = 800;
 
 export default function App() {
-  const [viewMode, setViewMode] = useState('PARENT'); // 'PARENT' | 'AGENT'
-  const [accessToken, setAccessToken] = useState(() => localStorage.getItem('access_token') || '');
-  const [raw, setRaw] = useState({ profile: null, policy: null, daySummary: null, weekSummary: null, audit: null });
+  // FE-04: phiên nằm trong Cookie HttpOnly nên JavaScript không biết token; hỏi /auth/me để biết còn đăng nhập không
+  const [authStatus, setAuthStatus] = useState(() =>
+    localStorage.getItem(SESSION_HINT_KEY) ? 'checking' : 'anonymous'
+  ); // 'checking' | 'authenticated' | 'anonymous'
+  const [raw, setRaw] = useState({
+    profile: null,
+    policy: null,
+    daySummary: null,
+    weekSummary: null,
+    audit: null,
+  });
   const [pairing, setPairing] = useState(null);
   const [isLocked, setIsLocked] = useState(false);
   const [overlayTick, setOverlayTick] = useState(0);
   const [toast, setToast] = useState(null);
 
-  // State của máy con giả lập (OGK-Agent chạy trong trình duyệt)
-  const [agentDevice, setAgentDevice] = useState(loadAgentDevice);
-  const [agentWsConnected, setAgentWsConnected] = useState(false);
-  const [agentLocked, setAgentLocked] = useState(false);
-  const [agentNotice, setAgentNotice] = useState(null);
-
   const pendingPatchRef = useRef({});
   const patchTimerRef = useRef(null);
-  const agentDeviceRef = useRef(agentDevice);
+  const isSavingPolicyRef = useRef(false);
+
+  // Refs quản lý chống spam click & chống chồng chéo thông báo
+  const toastTimerRef = useRef(null);
+  const lastToastRef = useRef({ text: '', type: '', time: 0 });
+  const reviewingReqIdsRef = useRef(new Set());
+  const isTogglingLockRef = useRef(false);
+  const isGeneratingOtpRef = useRef(false);
+  const isAddingTimeRef = useRef(false);
+  const isWipingRef = useRef(false);
+
+  const dismissToast = useCallback(() => {
+    clearTimeout(toastTimerRef.current);
+    setToast(null);
+  }, []);
 
   const showToast = useCallback((text, type = 'info') => {
-    setToast({ text, type, id: Date.now() });
+    if (!text) return;
+    const now = Date.now();
+    const last = lastToastRef.current;
+
+    // Bỏ qua nếu cùng một thông báo bị kích hoạt liên tục do spam click
+    if (last.text === text && last.type === type && now - last.time < TOAST_COOLDOWN_MS) {
+      return;
+    }
+
+    lastToastRef.current = { text, type, time: now };
+    clearTimeout(toastTimerRef.current);
+    setToast({ text, type, id: now });
+
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 3500);
   }, []);
 
   useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4000);
-    return () => clearTimeout(t);
-  }, [toast]);
+    return () => clearTimeout(toastTimerRef.current);
+  }, []);
 
   const childId = raw.profile?.children?.[0]?.id ?? null;
 
   const clearSession = useCallback(() => {
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('csrf_token');
-    setAccessToken('');
+    clearTimeout(patchTimerRef.current);
+    pendingPatchRef.current = {};
+    isSavingPolicyRef.current = false;
+    reviewingReqIdsRef.current.clear();
+    isTogglingLockRef.current = false;
+    isGeneratingOtpRef.current = false;
+    isAddingTimeRef.current = false;
+    isWipingRef.current = false;
+    localStorage.removeItem(SESSION_HINT_KEY);
+    setCsrfToken(null);
+    setAuthStatus('anonymous');
     setRaw({ profile: null, policy: null, daySummary: null, weekSummary: null, audit: null });
     setPairing(null);
   }, []);
 
   // Tải toàn bộ dữ liệu của Phụ huynh & hồ sơ con đầu tiên từ OGK-Server
   const loadAll = useCallback(async () => {
-    if (!localStorage.getItem('access_token')) return;
+    if (!localStorage.getItem(SESSION_HINT_KEY)) return;
     try {
       const { data: profile } = await api.get('/auth/me');
+      setCsrfToken(profile.csrf_token);
+      setAuthStatus('authenticated');
       const child = profile.children?.[0];
       if (!child) {
         setRaw({ profile, policy: null, daySummary: null, weekSummary: null, audit: null });
@@ -77,12 +109,15 @@ export default function App() {
         api.get(`/policy/${child.id}`).then((r) => r.data),
         api.get(`/reports/${child.id}/summary`, { params: { period: 'day' } }).then((r) => r.data),
         api.get(`/reports/${child.id}/summary`, { params: { period: 'week' } }).then((r) => r.data),
-        api.get(`/audit/${child.id}`, { params: { page: 1, limit: 30 } }).then((r) => r.data),
+        api.get(`/audit/${child.id}`, { params: { page: 1, limit: 50 } }).then((r) => r.data),
       ]);
       setRaw((prev) => ({
         profile,
-        // Giữ bản nháp chính sách đang chờ lưu (debounce) để thanh trượt không bị nhảy ngược
-        policy: Object.keys(pendingPatchRef.current).length ? prev.policy : policy,
+        // Giữ bản nháp chính sách khi đang debounce hoặc đang gọi PUT để thanh trượt không bị nhảy ngược
+        policy:
+          Object.keys(pendingPatchRef.current).length || isSavingPolicyRef.current
+            ? prev.policy || policy
+            : policy,
         daySummary,
         weekSummary,
         audit,
@@ -92,44 +127,52 @@ export default function App() {
         clearSession();
         showToast('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.', 'error');
       } else {
+        // Máy chủ tạm lỗi lúc vừa mở trang: hiện form đăng nhập thay vì màn hình chờ mãi
+        setAuthStatus((status) => (status === 'checking' ? 'anonymous' : status));
         showToast(getErrorMessage(err), 'error');
       }
     }
   }, [clearSession, showToast]);
 
   useEffect(() => {
-    if (!accessToken) return undefined;
-    // Tải ngay lần đầu rồi làm mới định kỳ để thấy yêu cầu mới của con & trạng thái máy
+    if (authStatus === 'anonymous') return undefined;
     const firstLoad = setTimeout(loadAll, 0);
-    const timer = setInterval(loadAll, POLL_INTERVAL_MS);
+    const timer = authStatus === 'authenticated' ? setInterval(loadAll, POLL_INTERVAL_MS) : null;
     return () => {
       clearTimeout(firstLoad);
       clearInterval(timer);
     };
-  }, [accessToken, loadAll]);
+  }, [authStatus, loadAll]);
+
+  useEffect(() => () => clearTimeout(patchTimerRef.current), []);
 
   const data = useMemo(
     () => (raw.profile ? buildDashboardData({ ...raw, pairing, isLocked }) : emptyData),
-    // overlayTick: lý do Chặn/Cho phép lưu cục bộ vừa thay đổi
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [raw, pairing, isLocked, overlayTick]
   );
 
-  const updateOverlay = (mutator) => {
-    if (!childId) return;
-    const overlay = loadOverlay(childId);
-    mutator(overlay);
-    saveOverlay(childId, overlay);
-    setOverlayTick((n) => n + 1);
-  };
+  const updateOverlay = useCallback(
+    (mutator) => {
+      if (!childId) return;
+      const overlay = loadOverlay(childId);
+      mutator(overlay);
+      saveOverlay(childId, overlay);
+      setOverlayTick((n) => n + 1);
+    },
+    [childId]
+  );
 
   // ===== AUTH =====
-  const handleLogin = async (email, password) => {
+  const handleLogin = async (email, password, totpCode) => {
     try {
-      const { data: res } = await api.post('/auth/login', { email, password });
-      localStorage.setItem('access_token', res.access_token);
-      localStorage.setItem('csrf_token', res.csrf_token);
-      setAccessToken(res.access_token);
+      const body = { email, password };
+      if (totpCode) body.totp_code = totpCode; // chỉ gửi khi tài khoản bật xác thực 2 lớp
+      const { data: res } = await api.post('/auth/login', body);
+      // Không lưu res.access_token: trình duyệt đã nhận Cookie HttpOnly từ server
+      setCsrfToken(res.csrf_token);
+      localStorage.setItem(SESSION_HINT_KEY, '1');
+      setAuthStatus('authenticated');
       showToast(`Xin chào ${res.user.full_name}!`, 'success');
       return { ok: true };
     } catch (err) {
@@ -150,64 +193,105 @@ export default function App() {
     try {
       await api.post('/auth/logout');
     } catch {
-      // Phiên có thể đã hết hạn, vẫn xóa token cục bộ
+      // Phiên có thể đã hết hạn, vẫn xóa trạng thái cục bộ
     }
     clearSession();
+    showToast('Đã đăng xuất tài khoản.', 'info');
   };
 
   // ===== POLICY (PUT /policy/{child_id}) =====
-  const flushPolicyPatch = async () => {
+  const flushPolicyPatch = async (targetChildId) => {
+    const activeChildId = targetChildId ?? childId;
+    if (!activeChildId) return;
+
+    // Nếu đang có request PUT chạy, đợi lượt đó xong sẽ tự xử lý tiếp
+    if (isSavingPolicyRef.current) return;
+
     const patch = pendingPatchRef.current;
+    if (!Object.keys(patch).length) return;
     pendingPatchRef.current = {};
-    if (!childId || !Object.keys(patch).length) return;
+
+    isSavingPolicyRef.current = true;
     try {
-      const { data: updated } = await api.put(`/policy/${childId}`, patch);
-      setRaw((prev) => ({ ...prev, policy: updated }));
-      loadAll();
+      const { data: updated } = await api.put(`/policy/${activeChildId}`, patch);
+      setRaw((prev) => ({
+        ...prev,
+        policy: Object.keys(pendingPatchRef.current).length ? prev.policy : updated,
+      }));
+      await loadAll();
     } catch (err) {
       showToast(getErrorMessage(err, 'Không thể lưu chính sách.'), 'error');
-      loadAll();
+      await loadAll();
+    } finally {
+      isSavingPolicyRef.current = false;
+      // Nếu trong lúc đang lưu mà người dùng bấm tiếp, gộp lại và gửi 1 lần duy nhất
+      if (Object.keys(pendingPatchRef.current).length) {
+        clearTimeout(patchTimerRef.current);
+        patchTimerRef.current = setTimeout(() => flushPolicyPatch(activeChildId), 250);
+      }
     }
   };
 
   const updatePolicy = (patch, { debounce = false } = {}) => {
-    if (!childId) return;
-    // Cập nhật ngay trên giao diện; `web_categories` của request tương ứng `active_categories` của response
+    if (!childId) {
+      showToast('Vui lòng đăng nhập để thay đổi chính sách.', 'error');
+      return;
+    }
     const { web_categories, ...rest } = patch;
     setRaw((prev) => ({
       ...prev,
       policy: prev.policy
         ? {
-            ...prev.policy,
-            ...rest,
-            ...(web_categories ? { active_categories: web_categories } : {}),
-          }
+          ...prev.policy,
+          ...rest,
+          ...(web_categories ? { active_categories: web_categories } : {}),
+        }
         : prev.policy,
     }));
     pendingPatchRef.current = { ...pendingPatchRef.current, ...patch };
     clearTimeout(patchTimerRef.current);
-    patchTimerRef.current = setTimeout(flushPolicyPatch, debounce ? 700 : 0);
+    const currentChildId = childId;
+    // Luôn có độ trễ tối thiểu 300ms để gom nhóm khi người dùng spam click
+    patchTimerRef.current = setTimeout(
+      () => flushPolicyPatch(currentChildId),
+      debounce ? 700 : 300
+    );
   };
 
   // 1-2. Duyệt / Từ chối yêu cầu của con (POST /requests/{id}/review)
   const reviewRequest = async (reqId, status, replyMessage) => {
-    const targetReq = data.requestsHistory.find((r) => r.id === reqId);
-    const extraMinutes = Math.min(240, Math.max(1, parseInt(targetReq?.value, 10) || 15));
+    if (!reqId || reviewingReqIdsRef.current.has(reqId)) return;
+    reviewingReqIdsRef.current.add(reqId);
+
+    const targetReq =
+      data.requestsHistory.find((r) => r.id === reqId) || data.child?.pendingRequest;
+
+    const isTimeExtension = targetReq?.type === 'TIME_EXTENSION';
+    const extraMinutes =
+      status === 'APPROVED' && isTimeExtension
+        ? Math.min(240, Math.max(1, parseInt(targetReq?.value, 10) || 15))
+        : 0;
+
     try {
       await api.post(`/requests/${reqId}/review`, {
         status,
         parent_response_note: replyMessage,
         extra_minutes: extraMinutes,
       });
-      if (status === 'APPROVED' && targetReq?.type === 'UNBLOCK_WEB') {
+      if (status === 'APPROVED' && targetReq?.type === 'UNBLOCK_WEB' && targetReq?.value) {
         updateOverlay((o) => {
           o.domains[targetReq.value.toLowerCase()] = replyMessage;
         });
       }
-      showToast(status === 'APPROVED' ? 'Đã duyệt yêu cầu của con.' : 'Đã từ chối yêu cầu.', 'success');
-      loadAll();
+      showToast(
+        status === 'APPROVED' ? 'Đã duyệt yêu cầu của con.' : 'Đã từ chối yêu cầu.',
+        'success'
+      );
+      await loadAll();
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
+    } finally {
+      reviewingReqIdsRef.current.delete(reqId);
     }
   };
 
@@ -217,42 +301,22 @@ export default function App() {
   const handleRejectRequest = (reqId, customReply = '') =>
     reviewRequest(reqId, 'REJECTED', customReply.trim() || 'Hôm nay muộn rồi, mai con dùng tiếp nhé.');
 
-  // 3. Sửa lại lý do phản hồi (backend chưa có API sửa riêng lời nhắn -> lưu cục bộ)
+  // 3. Sửa lại lý do phản hồi
   const handleUpdateRequestReply = (reqId, newReply = '') => {
     const cleanReply = newReply.trim();
     if (!cleanReply) return;
     updateOverlay((o) => {
       o.replies[reqId] = cleanReply;
     });
+    showToast('Đã cập nhật lý do phản hồi.', 'success');
   };
 
-  // 4. Con gửi yêu cầu mới từ máy con (POST /requests)
-  const handleSendChildRequest = async ({ type, value, reason }) => {
-    if (!agentDevice) {
-      showToast('Máy của con chưa được ghép đôi. Hãy nhập mã kết nối trước.', 'error');
-      return;
-    }
-    try {
-      await api.post('/requests', {
-        device_id: agentDevice.deviceId,
-        child_id: agentDevice.childId,
-        request_type: toApiRequestType(type),
-        subject: value,
-        reason,
-      });
-      showToast('Đã gửi yêu cầu tới Bố/Mẹ.', 'success');
-      loadAll();
-    } catch (err) {
-      showToast(getErrorMessage(err), 'error');
-    }
-  };
-
-  // 5. Giới hạn giải trí của hôm nay (ngày thường / cuối tuần)
+  // 4. Giới hạn giải trí của hôm nay (ngày thường / cuối tuần)
   const handleUpdateEntertainmentLimit = (newMinutes) => {
     updatePolicy({ [todayLimitField()]: newMinutes }, { debounce: true });
   };
 
-  // 6. Các trường chính sách khác
+  // 5. Các trường chính sách khác (bao gồm cả lịch tuần F1 & quy tắc ứng dụng F2)
   const handleUpdatePolicyField = (field, value) => {
     const categories = raw.policy?.active_categories || {};
     switch (field) {
@@ -266,12 +330,26 @@ export default function App() {
         return updatePolicy({ web_categories: { ...categories, inappropriate: value } });
       case 'blockSocialStudyHours':
         return updatePolicy({ web_categories: { ...categories, social: value } });
+      case 'weeklyScheduleConfig':
+        return updatePolicy(
+          {
+            weekday_limit_minutes: value.weekdayLimit,
+            weekend_limit_minutes: value.weekendLimit,
+            weekly_schedule: scheduleToMatrix(value.weeklySchedule),
+          },
+          { debounce: true }
+        );
+      case 'appRules':
+        return updatePolicy({ app_rules: value.map(toApiAppRule) });
+      case 'agePreset6To11':
+        // Backend tự áp đúng bộ danh mục theo độ tuổi (FE-07), giao diện không tự ghép khóa danh mục
+        return updatePolicy({ apply_age_preset: value });
       default:
         return undefined;
     }
   };
 
-  // 7. Danh mục lọc web: Chặn -> true trên server; lý do hiển thị cho con lưu cục bộ
+  // 6. Danh mục lọc web: Chặn -> true trên server; lý do hiển thị cho con lưu cục bộ
   const handleUpdateWebCategory = (catId, newStatus, newReason) => {
     updateOverlay((o) => {
       o.categories[catId] = {
@@ -285,7 +363,7 @@ export default function App() {
     }
   };
 
-  // 8. Thêm hoặc cập nhật tên miền Chặn / Cho phép (custom_blacklist / custom_whitelist)
+  // 7. Thêm hoặc cập nhật tên miền Chặn / Cho phép (custom_blacklist / custom_whitelist)
   const handleAddCustomDomain = (rawDomain, customAction, customReason = '') => {
     const domain = (rawDomain || '').trim().toLowerCase();
     if (!domain) return null;
@@ -293,7 +371,7 @@ export default function App() {
       return { type: 'error', text: 'Vui lòng đăng nhập để quản lý tên miền.' };
     }
 
-    const whitelist = data.policies.whitelistProtected;
+    const whitelist = data.policies.whitelistProtected || ['chinhphu.vn', '111.vn', '.edu.vn'];
     const isProtected = whitelist.some((rule) =>
       rule.startsWith('.') ? domain.endsWith(rule) : domain === rule
     );
@@ -305,240 +383,143 @@ export default function App() {
       };
     }
 
+    // Nếu chỉ sửa lý do cho một tên miền đang ở chế độ SAFESEARCH thì giữ nguyên SAFESEARCH
+    if (customAction === 'SAFESEARCH') {
+      const safeReason = customReason.trim() || 'Ép IP VIP tìm kiếm an toàn';
+      updateOverlay((o) => {
+        o.domains[domain] = safeReason;
+      });
+      return {
+        type: 'success',
+        text: `Đã cập nhật lý do cho "${domain}": "${safeReason}".`,
+      };
+    }
+
     const finalAction = isProtected ? 'ALLOWED' : customAction;
     const finalReason = isProtected
       ? 'Danh sách miễn trừ cố định'
       : customReason.trim() ||
-        (finalAction === 'BLOCKED'
-          ? 'Phụ huynh chặn để đảm bảo an toàn và tập trung học tập'
-          : 'Phụ huynh cho phép truy cập phục vụ học tập');
+      (finalAction === 'BLOCKED'
+        ? 'Phụ huynh chặn để đảm bảo an toàn và tập trung học tập'
+        : 'Phụ huynh cho phép truy cập phục vụ học tập');
 
     updateOverlay((o) => {
       o.domains[domain] = finalReason;
     });
 
-    const blacklist = (raw.policy.custom_blacklist || []).filter((d) => d.toLowerCase() !== domain);
-    const allowlist = (raw.policy.custom_whitelist || []).filter((d) => d.toLowerCase() !== domain);
+    const blacklist = (raw.policy.custom_blacklist || []).filter(
+      (d) => d.toLowerCase() !== domain
+    );
+    const allowlist = (raw.policy.custom_whitelist || []).filter(
+      (d) => d.toLowerCase() !== domain
+    );
     if (finalAction === 'BLOCKED') blacklist.push(domain);
     else allowlist.push(domain);
     updatePolicy({ custom_blacklist: blacklist, custom_whitelist: allowlist });
 
     return {
       type: 'success',
-      text: `Đã ${finalAction === 'BLOCKED' ? 'chặn' : 'cho phép'} "${domain}" với lý do: "${finalReason}".`,
+      text: `Đã ${finalAction === 'BLOCKED' ? 'chặn' : 'cho phép'
+        } "${domain}" với lý do: "${finalReason}".`,
     };
   };
 
-  // 9. Sửa lý do hoặc trạng thái trực tiếp trên từng dòng DNS
+  // 8. Sửa lý do hoặc trạng thái trực tiếp trên từng dòng DNS
   const handleUpdateDnsRule = (domain, newAction, newReason) =>
     handleAddCustomDomain(domain, newAction, newReason);
 
-  // 10. Lệnh khẩn: Khóa máy / Mở khóa (POST /commands/{child_id}/urgent -> WebSocket < 5s)
+  // 9. Lệnh khẩn: Khóa máy / Mở khóa (POST /commands/{child_id}/urgent)
   const handleToggleDeviceLock = async () => {
-    if (!childId) return;
-    const command = isLocked ? 'UNLOCK' : 'LOCK_NOW';
+    if (!childId) {
+      showToast('Vui lòng đăng nhập để thực hiện thao tác này.', 'error');
+      return;
+    }
+    if (isTogglingLockRef.current) return;
+    isTogglingLockRef.current = true;
+
+    const nextLocked = !isLocked;
+    const command = nextLocked ? 'LOCK_NOW' : 'UNLOCK';
     try {
       await api.post(`/commands/${childId}/urgent`, {
         type: command,
-        payload: { reason: command === 'LOCK_NOW' ? 'Bố/Mẹ đã khóa máy' : 'Bố/Mẹ đã mở khóa máy' },
+        payload: {
+          reason: command === 'LOCK_NOW' ? 'Bố/Mẹ đã khóa máy' : 'Bố/Mẹ đã mở khóa máy',
+        },
       });
-      setIsLocked(!isLocked);
-      showToast(command === 'LOCK_NOW' ? 'Đã gửi lệnh khóa máy.' : 'Đã gửi lệnh mở khóa.', 'success');
-      loadAll();
+      setIsLocked(nextLocked);
+      showToast(
+        command === 'LOCK_NOW' ? 'Đã gửi lệnh khóa máy.' : 'Đã gửi lệnh mở khóa.',
+        'success'
+      );
+      await loadAll();
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
+    } finally {
+      isTogglingLockRef.current = false;
     }
   };
 
-  // 11. Tạo mã kết nối 8 ký tự (POST /enroll/generate-code)
-  const handleGenerateOtp = async () => {
-    if (!childId) return;
+  // Lệnh khẩn: Cộng thêm giờ ngay (F4)
+  const handleAddTime = async (minutes = 15) => {
+    if (!childId || isAddingTimeRef.current) return;
+    isAddingTimeRef.current = true;
+    try {
+      await api.post(`/commands/${childId}/urgent`, {
+        type: 'ADD_TIME',
+        payload: { minutes, reason: `Bố/Mẹ cộng thêm ${minutes} phút` },
+      });
+      showToast(`Đã gửi lệnh cộng thêm ${minutes} phút.`, 'success');
+      await loadAll();
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      isAddingTimeRef.current = false;
+    }
+  };
+
+  // Xóa toàn bộ dữ liệu hoạt động của con trên máy chủ (F3)
+  const handleWipeChildData = async () => {
+    if (!childId || isWipingRef.current) return;
+    isWipingRef.current = true;
+    try {
+      const { data: res } = await api.delete(`/children/${childId}/data`);
+      showToast(
+        `Đã xóa ${res.deleted_events_count} sự kiện và ${res.deleted_requests_count} yêu cầu của con.`,
+        'success'
+      );
+      await loadAll();
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Không thể xóa dữ liệu.'), 'error');
+    } finally {
+      isWipingRef.current = false;
+    }
+  };
+
+  // 10. Tạo mã kết nối 8 ký tự (POST /enroll/generate-code); phụ huynh phải tự tích đồng ý
+  const handleGenerateOtp = async (consentConfirmed) => {
+    if (!childId || isGeneratingOtpRef.current) return;
+    if (consentConfirmed !== true) {
+      showToast('Vui lòng tích ô xác nhận đồng ý trước khi tạo mã.', 'error');
+      return;
+    }
+    isGeneratingOtpRef.current = true;
     try {
       const { data: res } = await api.post('/enroll/generate-code', {
         child_id: childId,
-        consent_confirmed: true,
+        consent_confirmed: consentConfirmed,
       });
-      setPairing({ otpCode: res.code, expiresInSeconds: res.expires_in_seconds });
+      setPairing({
+        otpCode: res.code,
+        expiresInSeconds: res.expires_in_seconds,
+        generatedAt: Date.now(),
+      });
+      showToast('Đã tạo mã kết nối mới.', 'success');
     } catch (err) {
       showToast(getErrorMessage(err, 'Không thể tạo mã kết nối.'), 'error');
+    } finally {
+      isGeneratingOtpRef.current = false;
     }
   };
-
-  // ===== MÁY CON GIẢ LẬP (OGK-Agent) =====
-  const saveAgentDevice = (dev) => {
-    agentDeviceRef.current = dev;
-    setAgentDevice(dev);
-    if (dev) localStorage.setItem(AGENT_STORAGE_KEY, JSON.stringify(dev));
-    else localStorage.removeItem(AGENT_STORAGE_KEY);
-  };
-
-  const sendHeartbeat = useCallback(async () => {
-    const dev = agentDeviceRef.current;
-    if (!dev) return;
-    try {
-      const { data: hb } = await api.post('/heartbeat', {
-        device_id: dev.deviceId,
-        policy_version: dev.policyVersion || 1,
-        entertainment_used_sec: dev.entertainmentSec || 0,
-        study_used_sec: dev.studySec || 0,
-      });
-      if (hb.latest_policy_version !== dev.policyVersion) {
-        saveAgentDevice({ ...agentDeviceRef.current, policyVersion: hb.latest_policy_version });
-      }
-    } catch (err) {
-      const code = err?.response?.status;
-      if (code === 404 || code === 403) {
-        saveAgentDevice(null);
-        setAgentNotice({ type: 'error', text: 'Máy đã bị thu hồi hoặc không còn trên máy chủ. Hãy ghép đôi lại.' });
-      }
-    }
-  }, []);
-
-  const handlePairAgent = async (code, deviceName) => {
-    try {
-      const { data: res } = await api.post('/enroll/pair', {
-        code: code.trim().toUpperCase(),
-        device_name: deviceName.trim() || 'PC-PhongHoc',
-        device_fingerprint: `browser-${Date.now()}`,
-      });
-      saveAgentDevice({
-        deviceId: res.device_id,
-        childId: res.child_id,
-        deviceName: deviceName.trim() || 'PC-PhongHoc',
-        policyVersion: res.policy?.version || 1,
-        entertainmentSec: 0,
-        studySec: 0,
-      });
-      setAgentNotice({ type: 'success', text: 'Đã ghép đôi máy với Bố/Mẹ thành công.' });
-      setPairing(null);
-      setTimeout(() => {
-        sendHeartbeat();
-        loadAll();
-      }, 300);
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, message: getErrorMessage(err, 'Mã kết nối không hợp lệ.') };
-    }
-  };
-
-  const handleUnpairAgent = () => {
-    saveAgentDevice(null);
-    setAgentLocked(false);
-    setAgentNotice(null);
-  };
-
-  // Gửi hoạt động mẫu như Agent thật: heartbeat (số giây đã dùng) + lô sự kiện F3
-  const handleSimulateActivity = async () => {
-    const dev = agentDeviceRef.current;
-    if (!dev) return;
-    const updated = {
-      ...dev,
-      entertainmentSec: (dev.entertainmentSec || 0) + 15 * 60,
-      studySec: (dev.studySec || 0) + 30 * 60,
-    };
-    saveAgentDevice(updated);
-    const nowTs = Math.floor(Date.now() / 1000);
-    const rand = Math.random().toString(36).slice(2, 10);
-    const policyId = raw.policy?.policy_id || `pol_child${dev.childId}_v${dev.policyVersion || 1}`;
-    const blocked = raw.policy?.custom_blacklist?.[0] || 'bet88.com';
-    const event = (suffix, type, subject, duration, offset) => ({
-      idempotency_key: `sim-${rand}-${suffix}`,
-      ts: nowTs - offset,
-      device_id: dev.deviceId,
-      child_id: dev.childId,
-      type,
-      subject,
-      duration_sec: duration,
-      policy_id: policyId,
-    });
-    try {
-      await sendHeartbeat();
-      await api.post('/events/batch', [
-        event('study', 'app_stop', 'code.exe', 30 * 60, 120),
-        event('game', 'app_stop', 'valorant.exe', 15 * 60, 60),
-        event('web', 'domain_query', 'hcmus.edu.vn', 0, 30),
-        event('block', 'blocked_domain', blocked, 0, 10),
-      ]);
-      setAgentNotice({ type: 'info', text: 'Đã gửi hoạt động mẫu (+30 phút học, +15 phút giải trí) lên máy chủ.' });
-      loadAll();
-    } catch (err) {
-      setAgentNotice({ type: 'error', text: getErrorMessage(err) });
-    }
-  };
-
-  // Kênh WebSocket nhận lệnh khẩn từ Bố/Mẹ (< 5 giây)
-  useEffect(() => {
-    if (!agentDevice?.deviceId) return undefined;
-    let ws;
-    let retryTimer;
-    let closedByEffect = false;
-
-    const handleCommand = (msg) => {
-      const p = msg.payload || {};
-      switch (msg.type) {
-        case 'LOCK_NOW':
-          setAgentLocked(true);
-          setAgentNotice({ type: 'error', text: `🔒 ${p.reason || 'Bố/Mẹ đã khóa máy'}` });
-          break;
-        case 'UNLOCK':
-          setAgentLocked(false);
-          setAgentNotice({ type: 'success', text: `🟢 ${p.reason || 'Bố/Mẹ đã mở khóa máy'}` });
-          break;
-        case 'ADD_TIME':
-          setAgentLocked(false);
-          setAgentNotice({
-            type: 'success',
-            text: `⏱️ Bố/Mẹ cộng thêm ${p.minutes || 15} phút${p.parent_note ? `: "${p.parent_note}"` : ''}`,
-          });
-          break;
-        case 'REQUEST_REJECTED':
-          setAgentNotice({ type: 'error', text: `Bố/Mẹ từ chối yêu cầu${p.parent_note ? `: "${p.parent_note}"` : ''}` });
-          break;
-        case 'SYNC_POLICY':
-          setAgentNotice({
-            type: 'info',
-            text:
-              p.reason === 'UNBLOCK_DOMAIN_APPROVED'
-                ? `Bố/Mẹ đã mở trang "${p.domain}"${p.parent_note ? `: "${p.parent_note}"` : ''}`
-                : 'Đã cập nhật chính sách mới từ Bố/Mẹ.',
-          });
-          break;
-        case 'WIPE_LOCAL_CACHE':
-          setAgentNotice({ type: 'info', text: 'Bố/Mẹ đã xóa dữ liệu hoạt động. Bộ đệm trên máy đã được làm sạch.' });
-          break;
-        default:
-          return;
-      }
-      loadAll();
-    };
-
-    const connect = () => {
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      ws = new WebSocket(`${proto}//${window.location.host}/ws/device/${agentDevice.deviceId}`);
-      ws.onopen = () => setAgentWsConnected(true);
-      ws.onclose = () => {
-        setAgentWsConnected(false);
-        if (!closedByEffect) retryTimer = setTimeout(connect, 3000);
-      };
-      ws.onmessage = (ev) => {
-        try {
-          handleCommand(JSON.parse(ev.data));
-        } catch {
-          // Bỏ qua gói tin không phải JSON
-        }
-      };
-    };
-
-    connect();
-    sendHeartbeat();
-    const hbTimer = setInterval(sendHeartbeat, HEARTBEAT_INTERVAL_MS);
-    return () => {
-      closedByEffect = true;
-      clearTimeout(retryTimer);
-      clearInterval(hbTimer);
-      if (ws) ws.close();
-    };
-  }, [agentDevice?.deviceId, loadAll, sendHeartbeat]);
 
   const toastStyles = {
     success: 'bg-emerald-50 text-emerald-900 border-emerald-300',
@@ -551,52 +532,46 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-4 right-4 z-[100] max-w-sm px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold flex items-start gap-3 ${
-            toastStyles[toast.type] || toastStyles.info
-          }`}
+          className={`fixed bottom-4 right-4 z-[100] max-w-sm px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold flex items-start gap-3 transition-all ${toastStyles[toast.type] || toastStyles.info
+            }`}
         >
           <span className="flex-1">{toast.text}</span>
-          <button onClick={() => setToast(null)} className="opacity-60 hover:opacity-100 cursor-pointer">
+          <button
+            type="button"
+            onClick={dismissToast}
+            className="opacity-60 hover:opacity-100 cursor-pointer"
+          >
             ✕
           </button>
         </div>
       )}
 
-      {viewMode === 'PARENT' ? (
-        <ParentPortal
-          data={data}
-          isAuthenticated={Boolean(accessToken)}
-          onLogin={handleLogin}
-          onRegister={handleRegister}
-          onLogout={handleLogout}
-          onSwitchToAgent={() => setViewMode('AGENT')}
-          onApproveRequest={handleApproveRequest}
-          onRejectRequest={handleRejectRequest}
-          onUpdateRequestReply={handleUpdateRequestReply}
-          onUpdateEntertainmentLimit={handleUpdateEntertainmentLimit}
-          onUpdatePolicyField={handleUpdatePolicyField}
-          onUpdateWebCategory={handleUpdateWebCategory}
-          onAddCustomDomain={handleAddCustomDomain}
-          onUpdateDnsRule={handleUpdateDnsRule}
-          onToggleDeviceLock={handleToggleDeviceLock}
-          onGenerateOtp={handleGenerateOtp}
-        />
+      {authStatus === 'checking' ? (
+        <div className="min-h-screen flex items-center justify-center text-sm text-slate-400">
+          Đang kiểm tra phiên đăng nhập...
+        </div>
       ) : (
-        <ChildAgent
-          data={data}
-          agent={{
-            device: agentDevice,
-            wsConnected: agentWsConnected,
-            locked: agentLocked,
-            notice: agentNotice,
-          }}
-          onPairAgent={handlePairAgent}
-          onUnpairAgent={handleUnpairAgent}
-          onSimulateActivity={handleSimulateActivity}
-          onDismissNotice={() => setAgentNotice(null)}
-          onSwitchToParent={() => setViewMode('PARENT')}
-          onSendChildRequest={handleSendChildRequest}
-        />
+      <ParentPortal
+        data={data}
+        isAuthenticated={authStatus === 'authenticated'}
+        onNotify={showToast}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        onLogout={handleLogout}
+        onProfileChanged={loadAll}
+        onApproveRequest={handleApproveRequest}
+        onRejectRequest={handleRejectRequest}
+        onUpdateRequestReply={handleUpdateRequestReply}
+        onUpdateEntertainmentLimit={handleUpdateEntertainmentLimit}
+        onUpdatePolicyField={handleUpdatePolicyField}
+        onUpdateWebCategory={handleUpdateWebCategory}
+        onAddCustomDomain={handleAddCustomDomain}
+        onUpdateDnsRule={handleUpdateDnsRule}
+        onToggleDeviceLock={handleToggleDeviceLock}
+        onAddTime={handleAddTime}
+        onWipeChildData={handleWipeChildData}
+        onGenerateOtp={handleGenerateOtp}
+      />
       )}
     </>
   );

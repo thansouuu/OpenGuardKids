@@ -147,22 +147,23 @@ def ensure_default_policy_for_child(db: Session, child: Child) -> Policy:
 
     default_schedule = build_default_7x48_schedule()
     default_budgets = {"STUDY": None, "ENTERTAINMENT": 60, "GAMES": 45}
+    # Chưa có mã băm thật của file .exe nên để trống: agent khớp theo tên tiến trình (FE-06)
     default_app_rules = [
         {
             "process_name": "code.exe",
-            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sha256": "",
             "action": "ALLOW",
             "category": "STUDY",
         },
         {
             "process_name": "valorant.exe",
-            "sha256": "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
+            "sha256": "",
             "action": "TIME_LIMIT",
             "category": "GAMES",
         },
         {
             "process_name": "restricted-game-sim.exe",
-            "sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+            "sha256": "",
             "action": "BLOCK",
             "category": "INAPPROPRIATE",
         },

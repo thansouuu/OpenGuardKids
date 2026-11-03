@@ -186,6 +186,7 @@ class OGKAgentOrchestrator:
             get_notifications_cb=lambda since: self.tray_ui.get_notifications_since(since),
             get_audit_cb=self.get_audit_items,
             get_blocked_cb=self.get_recent_blocks,
+            get_requests_cb=self.get_child_requests,
             tray_status_cb=self.on_tray_status,
             static_dir=self.static_dir,
         )
@@ -376,11 +377,17 @@ class OGKAgentOrchestrator:
             self.tray_ui.notifications_history.clear()
 
     def _handle_ipc_child_request(self, request_type: str, subject: str, reason: str) -> Dict[str, Any]:
+        # background=True: nút bấm trả về ngay, việc gửi lên server chạy nền (đã ghi hàng đợi cục bộ trước)
         return self.sync_client.submit_child_unlock_request(
             request_type=request_type,
             subject=subject,
             reason=reason,
+            background=True,
         )
+
+    def get_child_requests(self) -> List[Dict[str, Any]]:
+        """Lịch sử yêu cầu của trẻ + phản hồi của phụ huynh (NT3), cho GET /ipc/requests."""
+        return self.cache.list_requests(limit=50)
 
     def _on_block_page_unblock(self, domain: str, note: str) -> None:
         """Trẻ bấm 'Con nghĩ trang này bị chặn nhầm' trên trang giải thích chặn (NT3)."""
@@ -388,6 +395,7 @@ class OGKAgentOrchestrator:
             request_type="UNBLOCK_DOMAIN",
             subject=domain,
             reason=note or "Con nghĩ trang này bị chặn nhầm.",
+            background=True,
         )
 
     # --------------------------------------------------------------------------

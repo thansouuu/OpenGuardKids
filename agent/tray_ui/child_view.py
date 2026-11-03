@@ -16,7 +16,10 @@ import socket
 import time
 from typing import Any, Dict, List, Optional
 
-from .tray_manager import LocalIPCClient
+try:
+    from .tray_manager import LocalIPCClient
+except ImportError:  # chạy trực tiếp: python agent/tray_ui/Desktop_ui/desktop_ui.py (không có package cha)
+    from tray_manager import LocalIPCClient  # type: ignore
 
 _AGENT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_IPC_PORT = 18153
@@ -114,6 +117,7 @@ def build_view_state(
     device_name: str,
     local_requests: List[Dict[str, Any]],
     notice: Optional[Dict[str, str]],
+    agent_requests: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Dữ liệu 100% từ agent (status, my-day, blocked, audit) - không có số liệu mẫu."""
     state = empty_state(device_name)
@@ -194,8 +198,100 @@ def build_view_state(
         }
         for row in (audit or [])
     ]
-    state["requestsHistory"] = list(local_requests)
+    # NT3: lịch sử yêu cầu LẤY TỪ AGENT (có trạng thái + lời nhắn của phụ huynh); chỉ dùng danh sách cục bộ khi không có
+    state["requestsHistory"] = (
+        map_agent_requests(agent_requests) if agent_requests is not None else list(local_requests)
+    )
     return state
+
+
+def map_agent_requests(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Chuyển `/ipc/requests` thành các dòng "Yêu cầu của con" (trạng thái PENDING/APPROVED/REJECTED + lời nhắn)."""
+    rows: List[Dict[str, Any]] = []
+    for item in items or []:
+        rtype = str(item.get("request_type", ""))
+        subject = str(item.get("subject", ""))
+        if rtype == "TIME_EXTENSION":
+            title = f"Xin thêm {subject} phút"
+        else:
+            title = f'Xin mở "{subject}"'
+        status = str(item.get("status", "PENDING")).upper()
+        if status not in ("PENDING", "APPROVED", "REJECTED"):
+            status = "PENDING"
+        if status == "PENDING" and not item.get("synced"):
+            title += " (chưa gửi được, sẽ gửi lại khi có mạng)"
+        rows.append(
+            {
+                "id": f"req_{item.get('id')}",
+                "type": rtype,
+                "title": title,
+                "value": subject,
+                "reason": str(item.get("reason", "")),
+                "createdAt": _fmt_time(item.get("created_ts"), with_date=True),
+                "status": status,
+                "parentReply": str(item.get("parent_note") or ""),
+            }
+        )
+    return rows
+
+
+# ------------------------------------------------------------------------------
+# Theo dõi thông báo mới của agent (NT1 khởi động, NT4 lý do chặn, NT3 phản hồi) để hiện toast / đưa cửa sổ lên
+# ------------------------------------------------------------------------------
+# Thông báo cần đưa cửa sổ lên tiền cảnh: chặn / khóa (NT4) và phụ huynh trả lời (NT3). Loại khác chỉ hiện toast.
+FRONT_CATEGORIES = frozenset(
+    {
+        "EXPLAINABLE_BLOCK_NT4",
+        "LOCKED_NT4",
+        "URGENT_LOCK_NT4",
+        "CLOCK_TAMPER_NT4",
+        "OFFLINE_EXPIRED_NT4",
+        "OVERRIDE_GRANTED_NT3",
+        "REQUEST_REJECTED_NT3",
+    }
+)
+
+
+class NotificationWatcher:
+    """
+    Hỏi `/ipc/notifications` định kỳ và trả về các thông báo MỚI, kèm cờ `front` (có nên đưa cửa sổ lên không).
+    - Lần đầu: chỉ hiện thông báo khởi động (`STARTUP_NT1`, NT1); phần còn lại coi là đã xem (tránh dồn thông báo cũ).
+    - Không hiện trùng (khử trùng theo ts + nội dung); đưa cửa sổ lên tối đa 1 lần / `front_cooldown_sec` giây để
+      không làm gián đoạn trẻ liên tục.
+    """
+
+    def __init__(self, front_cooldown_sec: float = 20.0):
+        self._since = 0
+        self._seen: set = set()
+        self._first = True
+        self._last_front = 0.0
+        self._cooldown = float(front_cooldown_sec)
+
+    def poll(self, client: Optional[LocalIPCClient], now: Optional[float] = None) -> List[Dict[str, Any]]:
+        if client is None:
+            return []
+        now = time.time() if now is None else now
+        items = client.get_notifications(max(0, self._since - 1))
+        fresh: List[Dict[str, Any]] = []
+        for item in items:
+            key = (int(item.get("ts", 0)), str(item.get("title", "")), str(item.get("message", "")))
+            if key in self._seen:
+                continue
+            self._seen.add(key)
+            self._since = max(self._since, key[0])
+            if self._first and item.get("category") != "STARTUP_NT1":
+                continue
+            fresh.append(dict(item))
+        self._first = False
+        if len(self._seen) > 500:
+            self._seen = set(list(self._seen)[-250:])
+        wants_front = any(n.get("category") in FRONT_CATEGORIES for n in fresh)
+        front_now = wants_front and (now - self._last_front) >= self._cooldown
+        if front_now:
+            self._last_front = now
+        for n in fresh:
+            n["front"] = bool(front_now and n.get("category") in FRONT_CATEGORIES)
+        return fresh
 
 
 # ------------------------------------------------------------------------------
@@ -211,6 +307,7 @@ class ChildWindowController:
         self._local_requests: List[Dict[str, Any]] = []
         self._notice: Optional[Dict[str, str]] = None
         self._state: Dict[str, Any] = empty_state(self._device_name)
+        self._watcher = NotificationWatcher()
 
     # -- nội bộ --
     def _ensure_client(self) -> Optional[LocalIPCClient]:
@@ -238,12 +335,20 @@ class ChildWindowController:
             device_name=self._device_name,
             local_requests=self._local_requests,
             notice=self._notice,
+            agent_requests=client.get_requests(),
         )
         return self._state
 
     # -- API cho JavaScript --
     def get_state(self) -> Dict[str, Any]:
         return self._rebuild()
+
+    def poll_notifications(self) -> List[Dict[str, Any]]:
+        """Thông báo mới của agent (NT1/NT3/NT4) để vỏ giao diện hiện toast / đưa cửa sổ lên. Không ném lỗi."""
+        try:
+            return self._watcher.poll(self._ensure_client())
+        except Exception:
+            return []
 
     def refresh_state(self) -> Dict[str, Any]:
         return {"ok": True, "state": self._rebuild()}

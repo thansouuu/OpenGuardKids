@@ -197,6 +197,7 @@ class AgentSyncClient:
         self.is_locked_by_parent: bool = False
         self.lock_reason: str = ""
         self._running = False
+        self._request_flush_lock = threading.Lock()  # tránh hai luồng cùng gửi một yêu cầu của trẻ
         self._hb_thread: Optional[threading.Thread] = None
 
         # Chống xử lý trùng một lệnh khẩn (có thể đến cả qua WebSocket lẫn heartbeat)
@@ -642,10 +643,14 @@ class AgentSyncClient:
             total_synced += self.cache.mark_events_synced(keys)
         return total_synced
 
-    def submit_child_unlock_request(self, request_type: str, subject: str, reason: str) -> Dict[str, Any]:
+    def submit_child_unlock_request(
+        self, request_type: str, subject: str, reason: str, background: bool = False
+    ) -> Dict[str, Any]:
         """
         Trẻ bấm nút 'Xin thêm giờ' (`TIME_EXTENSION`) hoặc 'Con nghĩ trang này bị chặn nhầm' (`UNBLOCK_DOMAIN`) (NT3).
-        Nếu có mạng thì gửi ngay tới `/api/v1/requests`; nếu mất mạng thì lưu vào `offline_requests` để gửi sau.
+        Luôn ghi hàng đợi cục bộ TRƯỚC. Nếu có mạng thì gửi tới `/api/v1/requests`; mất mạng thì để gửi sau.
+        `background=True`: việc gửi lên server chạy ở luồng nền để nút bấm trả về ngay (mạng chập chờn có thể
+        chờ vài giây mỗi lần gọi); heartbeat 60 giây sẽ thử lại nếu lần này thất bại.
         """
         queued = self.cache.enqueue_unlock_request(request_type=request_type, subject=subject, reason=reason)
         # Ghi nhận sự kiện unlock_request vào hàng đợi F3
@@ -655,17 +660,31 @@ class AgentSyncClient:
             duration_sec=0,
             policy_id=self.rule_engine.policy_id,
         )
-        self.flush_offline_requests()
-        self.flush_offline_events()
+        if background:
+            def _push() -> None:
+                try:
+                    self.flush_offline_requests()
+                    self.flush_offline_events()
+                except Exception:
+                    logger.exception("Gửi yêu cầu của trẻ ở luồng nền thất bại (sẽ thử lại ở heartbeat)")
+
+            threading.Thread(target=_push, name="ogk-child-request", daemon=True).start()
+        else:
+            self.flush_offline_requests()
+            self.flush_offline_events()
         return queued
 
     def flush_offline_requests(self) -> int:
         if not self.cache.load_device_credentials():
             return 0
+        with self._request_flush_lock:
+            return self._flush_offline_requests_locked()
+
+    def _flush_offline_requests_locked(self) -> int:
         unsynced = self.cache.get_unsynced_requests()
         synced_count = 0
         for req in unsynced:
-            status_code, _ = self._request_json(
+            status_code, resp = self._request_json(
                 "POST",
                 "/api/v1/requests",
                 payload={
@@ -678,7 +697,8 @@ class AgentSyncClient:
                 headers=self.get_valid_auth_headers(),
             )
             if status_code in (200, 201):
-                self.cache.mark_request_synced(req["id"])
+                server_id = resp.get("id") if isinstance(resp, dict) else None
+                self.cache.mark_request_synced(req["id"], int(server_id) if isinstance(server_id, int) else None)
                 synced_count += 1
         return synced_count
 
@@ -730,6 +750,10 @@ class AgentSyncClient:
             if self.screen_time_manager is not None:
                 self.screen_time_manager.grant_extension(minutes)
             self.is_locked_by_parent = False
+            # NT3: phụ huynh duyệt yêu cầu xin giờ -> cập nhật lịch sử yêu cầu của trẻ
+            req_id = payload.get("request_id")
+            if isinstance(req_id, int):
+                self.cache.resolve_request("APPROVED", str(payload.get("parent_note") or ""), server_id=req_id)
             self.cache.enqueue_f3_event(
                 event_type="override_granted",
                 subject=f"+{minutes}m",
@@ -737,7 +761,24 @@ class AgentSyncClient:
                 policy_id=self.rule_engine.policy_id,
             )
 
+        elif cmd_type == "REQUEST_REJECTED":
+            # NT3: phụ huynh từ chối, kèm lời nhắn -> cập nhật lịch sử yêu cầu của trẻ
+            req_id = payload.get("request_id")
+            self.cache.resolve_request(
+                "REJECTED",
+                str(payload.get("parent_note") or ""),
+                server_id=req_id if isinstance(req_id, int) else None,
+            )
+
         elif cmd_type == "SYNC_POLICY":
+            # Duyệt yêu cầu mở web: server gửi SYNC_POLICY kèm `domain` (không có request_id)
+            if str(payload.get("reason", "")) == "UNBLOCK_DOMAIN_APPROVED" and payload.get("domain"):
+                self.cache.resolve_request(
+                    "APPROVED",
+                    str(payload.get("parent_note") or ""),
+                    request_type="UNBLOCK_DOMAIN",
+                    subject=str(payload["domain"]),
+                )
             self.fetch_and_apply_latest_policy()
             self.fetch_and_cache_audit_logs()
 

@@ -1099,7 +1099,8 @@ def test_be10_server_runs_over_tls12_with_pinnable_cert():
     import gen_cert
 
     backend_dir = Path(__file__).resolve().parent
-    with tempfile.TemporaryDirectory() as tmp:
+    # Windows: tiến trình server có thể còn giữ tls.db lúc dọn thư mục tạm
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         fingerprint = gen_cert.generate_self_signed_cert(Path(tmp), ["localhost", "127.0.0.1"])
         cert_file, key_file = Path(tmp) / "cert.pem", Path(tmp) / "key.pem"
 
@@ -1236,6 +1237,52 @@ def test_be13_totp_is_enforced():
         assert client.post(
             "/api/v1/auth/login", json={"email": "no2fa@example.com", "password": "MatKhauAnToan@2026"}
         ).status_code == 200
+
+
+def test_totp_setup_enable_disable_for_existing_account():
+    """TOTP 2 lớp cho tài khoản ĐÃ đăng ký (F5, điểm cộng): thiết lập -> xác nhận mã -> bật; tắt cần mật khẩu + mã."""
+    import routers.auth as auth_router
+    from security import totp_now
+
+    reset_test_db()
+    with TestClient(app) as client:
+        creds = {"email": "totp-later@example.com", "password": "MatKhauAnToan@2026"}
+        client.post("/api/v1/auth/register", json={**creds, "full_name": "Bật TOTP sau"})
+        login = client.post("/api/v1/auth/login", json=creds).json()
+        headers = {"Authorization": f"Bearer {login['access_token']}", "X-CSRF-Token": login["csrf_token"]}
+        assert client.get("/api/v1/auth/me", headers=headers).json()["totp_enabled"] is False
+
+        # Chưa thiết lập mà bật -> 400
+        assert client.post("/api/v1/auth/totp/enable", json={"code": "123456"}, headers=headers).status_code == 400
+
+        setup = client.post("/api/v1/auth/totp/setup", headers=headers)
+        assert setup.status_code == 200
+        secret = setup.json()["totp_secret"]
+        assert setup.json()["totp_uri"].startswith("otpauth://totp/")
+        # Thiết lập CHƯA làm tài khoản bị yêu cầu mã: vẫn đăng nhập được bằng mật khẩu
+        assert client.post("/api/v1/auth/login", json=creds).status_code == 200
+
+        # Mã sai -> 401 và chưa bật; mã đúng -> bật
+        wrong = "000000" if totp_now(secret) != "000000" else "111111"
+        assert client.post("/api/v1/auth/totp/enable", json={"code": wrong}, headers=headers).status_code == 401
+        assert client.post("/api/v1/auth/totp/enable", json={"code": totp_now(secret)}, headers=headers).status_code == 200
+        assert client.get("/api/v1/auth/me", headers=headers).json()["totp_enabled"] is True
+        assert client.post("/api/v1/auth/totp/setup", headers=headers).status_code == 409, "Không thiết lập lại khi đã bật"
+
+        # Từ giờ đăng nhập bắt buộc có mã; mã vừa dùng để xác nhận không dùng lại được (chống phát lại)
+        assert client.post("/api/v1/auth/login", json=creds).status_code == 401
+        next_code = totp_now(secret, at=time.time() + 30)
+        assert client.post("/api/v1/auth/login", json={**creds, "totp_code": next_code}).status_code == 200
+
+        # Tắt TOTP: sai mật khẩu -> 401; đúng mật khẩu + mã -> tắt
+        auth_router._LAST_TOTP_STEP.clear()  # mô phỏng thời gian trôi qua
+        bad = client.post("/api/v1/auth/totp/disable", json={"password": "SaiMatKhau@2026x", "code": totp_now(secret)}, headers=headers)
+        assert bad.status_code == 401
+        ok = client.post("/api/v1/auth/totp/disable", json={"password": creds["password"], "code": totp_now(secret)}, headers=headers)
+        assert ok.status_code == 200
+        assert client.get("/api/v1/auth/me", headers=headers).json()["totp_enabled"] is False
+        assert client.post("/api/v1/auth/login", json=creds).status_code == 200
+
 
 
 def test_be15_policy_primary_key_is_stable():
@@ -1385,6 +1432,62 @@ def test_ws_reconnect_keeps_new_connection():
             assert new_ws.receive_json()["type"] == "LOCK_NOW"
 
 
+def test_policy_rejects_unknown_fields_and_saves_app_rules():
+    """
+    HỒI QUY FE-02/FE-06: `PUT /policy` từng nhận trường sai tên (`daily_limit_weekday_min`) với 200 và tăng version
+    mà không đổi gì. Quy tắc ứng dụng phải lưu được khi chưa có mã băm thật (agent khớp theo tên).
+    """
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "policy-strict@example.com")
+        url = f"/api/v1/policy/{a['child_id']}"
+        put = lambda body: client.put(url, json=body, headers=a["headers_parent"])
+        version = client.get(url, headers=a["headers_parent"]).json()["version"]
+
+        assert put({"daily_limit_weekday_min": 111}).status_code == 422
+        assert client.get(url, headers=a["headers_parent"]).json()["version"] == version
+
+        # Lịch 7x48 và 2 hạn mức lưu được, gửi xuống agent nguyên vẹn
+        schedule = [[slot >= 16 for slot in range(48)] for _ in range(7)]
+        saved = put({"weekday_limit_minutes": 75, "weekend_limit_minutes": 150, "weekly_schedule": schedule}).json()
+        assert saved["weekday_limit_minutes"] == 75 and saved["weekend_limit_minutes"] == 150
+        assert saved["weekly_schedule"] == schedule
+
+        # Quy tắc app: không có hash vẫn hợp lệ; hash sai định dạng hoặc nhóm lạ -> 422
+        rule = {"process_name": "Roblox.EXE", "action": "BLOCK", "category": "GAMES", "app_name": "Roblox", "reason": "Giờ học"}
+        res = put({"app_rules": [rule]})
+        assert res.status_code == 200
+        stored = res.json()["app_rules"][0]
+        assert stored["process_name"] == "roblox.exe" and stored["sha256"] == "" and stored["reason"] == "Giờ học"
+        assert put({"app_rules": [{**rule, "sha256": "abc"}]}).status_code == 422
+        assert put({"app_rules": [{**rule, "category": "GAME"}]}).status_code == 422
+        assert put({"app_rules": [{**rule, "sha256": "a" * 64}]}).status_code == 200
+
+        # Chính sách mặc định không còn mã băm giả
+        b = _register_and_pair_device(client, "policy-default@example.com")
+        defaults = client.get(f"/api/v1/policy/{b['child_id']}", headers=b["headers_parent"]).json()["app_rules"]
+        assert defaults and all(r["sha256"] == "" for r in defaults)
+
+
+def test_me_returns_csrf_for_cookie_only_session():
+    """HỒI QUY FE-04: web chỉ giữ Cookie HttpOnly; tải lại trang lấy lại CSRF token qua /auth/me rồi ghi được."""
+    reset_test_db()
+    with TestClient(app) as client:
+        creds = {"email": "fe04@example.com", "password": "MatKhauAnToan@2026"}
+        client.post("/api/v1/auth/register", json={**creds, "full_name": "Phụ huynh FE04"})
+        login = client.post("/api/v1/auth/login", json=creds).json()
+
+        me = client.get("/api/v1/auth/me")  # chỉ dùng Cookie, không có Authorization
+        assert me.status_code == 200
+        assert me.json()["csrf_token"] == login["csrf_token"]
+
+        new_child = {"child_name": "Bé Bình", "birth_year": 2014, "age_group": "12-15"}
+        assert client.post("/api/v1/auth/children", json=new_child).status_code == 403
+        assert client.post(
+            "/api/v1/auth/children", json=new_child, headers={"X-CSRF-Token": me.json()["csrf_token"]}
+        ).status_code == 201
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -1433,5 +1536,9 @@ if __name__ == "__main__":
     print("[PASS] BE-17: CSDL đường dẫn tuyệt đối, mặc định 127.0.0.1 không reload, lỗi dọn dữ liệu có log")
     test_ws_reconnect_keeps_new_connection()
     print("[PASS] WebSocket: agent kết nối lại không bị kết nối cũ gỡ mất")
+    test_policy_rejects_unknown_fields_and_saves_app_rules()
+    print("[PASS] Chính sách: từ chối trường lạ, lưu lịch 7x48 & quy tắc app (không dùng hash giả)")
+    test_me_returns_csrf_for_cookie_only_session()
+    print("[PASS] /auth/me trả CSRF token cho phiên chỉ dùng Cookie")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
