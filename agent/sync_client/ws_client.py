@@ -1,7 +1,8 @@
 """
 Module: agent/sync_client/ws_client.py
 Mục đích (AG-01, Mục 2.3 & F4): Máy khách WebSocket giữ kết nối liên tục tới OGK-Server
-(`/ws/device/{device_id}?token=<access_token>`) để nhận lệnh khẩn (LOCK_NOW, UNLOCK, ADD_TIME, SYNC_POLICY,
+(`/ws/device/{device_id}`, token gửi qua header `Authorization: Bearer <access_token>` - không đặt trong URL vì
+server/proxy ghi cả query string vào log) để nhận lệnh khẩn (LOCK_NOW, UNLOCK, ADD_TIME, SYNC_POLICY,
 WIPE_LOCAL_CACHE, REQUEST_REJECTED) với độ trễ < 5 giây, thay vì chờ nhịp tim 60 giây.
 
 - Tự nối lại với thời gian chờ tăng dần (1s, 2s, 4s ... tối đa 30s).
@@ -28,11 +29,11 @@ except Exception:  # ImportError hoặc phiên bản websockets quá cũ chưa c
     HAS_WEBSOCKETS = False
 
 
-def build_ws_url(server_url: str, device_id: str, token: str, force_plain: bool = False) -> str:
-    """http://host:8000 -> ws://host:8000/ws/device/{id}?token=... ; https -> wss (hoặc ws nếu force_plain)."""
+def build_ws_url(server_url: str, device_id: str, force_plain: bool = False) -> str:
+    """http://host:8000 -> ws://host:8000/ws/device/{id} ; https -> wss (hoặc ws nếu force_plain). KHÔNG chứa token."""
     parsed = urlparse(server_url)
     scheme = "wss" if (parsed.scheme == "https" and not force_plain) else "ws"
-    return f"{scheme}://{parsed.netloc}/ws/device/{quote(device_id, safe='')}?token={quote(token, safe='')}"
+    return f"{scheme}://{parsed.netloc}/ws/device/{quote(device_id, safe='')}"
 
 
 class DeviceWebSocketClient:
@@ -99,20 +100,24 @@ class DeviceWebSocketClient:
             except Exception:
                 logger.exception("Không đọc được thông tin thiết bị")
             if not creds:
-                # Chưa ghép đôi: chờ rồi thử lại
-                self._stop.wait(5.0)
+                # Chưa ghép đôi: chờ ngắn rồi thử lại để nối ngay sau khi ghép đôi xong
+                self._stop.wait(1.0)
                 continue
 
             try:
                 token = self.get_token()
-                kwargs: Dict[str, Any] = {"open_timeout": 8, "max_size": 1_048_576}
+                kwargs: Dict[str, Any] = {
+                    "open_timeout": 8,
+                    "max_size": 1_048_576,
+                    "additional_headers": {"Authorization": f"Bearer {token}"},
+                }
                 parsed = urlparse(self.server_url)
                 if parsed.scheme == "https" and self.socket_factory is not None:
                     # TLS + ghim chứng chỉ làm trước trên socket riêng, rồi chạy WebSocket thường (ws://) trên socket đó
                     kwargs["sock"] = self.socket_factory(parsed.hostname or "127.0.0.1", parsed.port or 443)
-                    url = build_ws_url(self.server_url, creds["device_id"], token, force_plain=True)
+                    url = build_ws_url(self.server_url, creds["device_id"], force_plain=True)
                 else:
-                    url = build_ws_url(self.server_url, creds["device_id"], token)
+                    url = build_ws_url(self.server_url, creds["device_id"])
                     if url.startswith("wss://"):
                         kwargs["ssl"] = self.ssl_context_factory() if self.ssl_context_factory else ssl.create_default_context()
                 with _ws_connect(url, **kwargs) as ws:

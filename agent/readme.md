@@ -40,7 +40,7 @@
 | 5 | **Endpoint IPC cho tray UI** + IPC đa luồng, chịu lỗi | AG-08 | **22:00 Chủ Nhật** | ✅ xong (mục 4) — TV3 có thể tích hợp thật |
 | 6 | WebSocket client nhận lệnh khẩn | AG-01 | M3 | ✅ xong (LOCK_NOW tới sau 0,03 s) |
 | 7 | Sửa SafeSearch để không phá Google Classroom/Docs/Gmail | AG-05 | M3 | ✅ xong |
-| 8 | Nối agent với backend có xác thực thiết bị | — | M3 | ✅ chạy tốt với backend hiện tại; agent đã gửi sẵn `Bearer` cho HTTP và `?token=` cho WebSocket — **chạy lại E2E sau khi TV2 xong BE-01/02/03** |
+| 8 | Nối agent với backend có xác thực thiết bị | — | M3 | ✅ chạy tốt với backend hiện tại; agent gửi `Bearer` cho HTTP và header `Authorization: Bearer` cho WebSocket — **đã chạy E2E với backend thật: 21/21 đạt** (`e2e_with_backend.py`) |
 | 9 | Khởi động `block_server` và đặt/khôi phục DNS card mạng | AG-10 | khi còn thời gian | ⚠️ mã xong + test bằng đối tượng giả; chưa thử đổi DNS thật |
 | 10 | Đổi tên miền cờ bạc thật sang tên trung tính | AG-13 | khi còn thời gian | ✅ xong |
 
@@ -70,7 +70,7 @@ Ghi số đo thật vào `tools/acceptance/results/` (TV3) hoặc vào bảng �
 
 | Chờ ai | Khi nào | TV1 làm gì |
 |---|---|---|
-| **TV2** — xác thực thiết bị (BE-01/02/03) | sau 12:00 Chủ Nhật | `git pull`, chạy `python test_agent_fixes.py` và kịch bản E2E với server thật. Agent đã gửi `Bearer` cho HTTP và `?token=` cho WebSocket; nếu TV2 đổi cách xác thực WebSocket (header thay vì query) thì chỉ sửa `sync_client/ws_client.py` |
+| **TV2** — xác thực thiết bị (BE-01/02/03) | sau 12:00 Chủ Nhật | `git pull`, chạy `python test_agent_fixes.py` và kịch bản E2E với server thật. Agent đã gửi `Bearer` cho HTTP và header `Authorization` cho WebSocket (khớp backend); chạy `python e2e_with_backend.py` |
 | **TV2** — TLS (BE-10) | khi server có HTTPS | Đặt `OGK_PINNED_CERT_SHA256` hoặc `OGK_CA_FILE` rồi thử trên server thật (agent đã được test với máy chủ HTTPS/WSS cục bộ) |
 | **TV3** — `tray_app.py` + bản build giao diện trẻ | Chủ Nhật 22:00 – Thứ Hai | Tích hợp: `ipc.json` ở **`<data_dir>\public\ipc.json`**; bật `require_tray_report_seconds` (ví dụ 180) khi tray đã báo `tray-status` đều |
 
@@ -84,7 +84,7 @@ AG-23 (ngân sách theo nhóm ứng dụng) ✅ đã xong ở mục 5.1. Còn l�
 | Hạng mục | Đề xuất | Trạng thái |
 |---|---|---|
 | Xác thực HTTP của thiết bị | `Authorization: Bearer <access_token>` cho `/heartbeat`, `/events/batch`, `/requests`, `/policy/{id}` | ☐ chốt |
-| Xác thực WebSocket | `ws://…/ws/device/{id}?token=<access_token>`; sai token → đóng mã 4401 | ☐ chốt |
+| Xác thực WebSocket | `ws://…/ws/device/{id}` + header `Authorization: Bearer <access_token>`; sai/thiếu token → server từ chối bắt tay (HTTP 403). `?token=` không còn dùng vì lọt vào log | ✅ agent đã theo |
 | Lô sự kiện | Tối đa 500 sự kiện/lô; agent đẩy lặp đến khi hết hàng đợi | ☐ chốt |
 | Lệnh khẩn | `LOCK_NOW`, `UNLOCK`, `ADD_TIME` (1–240 phút), `SYNC_POLICY`, `WIPE_LOCAL_CACHE`, `REQUEST_REJECTED` | ☐ chốt |
 
@@ -122,7 +122,7 @@ Kiểm chứng gồm: **49 test đạt** (test cũ 5 + 8 + 5 và `test_agent_fix
 
 | ID | Cách sửa | Kiểm chứng |
 |---|---|---|
-| ✅ AG-01 | Thêm `sync_client/ws_client.py`: client `websockets` đồng bộ, tự nối lại (1 → 30 s), `PING` mỗi 20 s, token trong `?token=`, nối vào `start_background_sync`; lệnh có `command_id` chỉ xử lý một lần. | E2E: `LOCK_NOW` tới agent sau **0,03 s** (trước: > 12 s), `UNLOCK` 0,06 s, `ADD_TIME` 0,01 s, `SYNC_POLICY` 0,22 s. 2 test với máy chủ WebSocket cục bộ (nhận lệnh, gửi token, tự nối lại). |
+| ✅ AG-01 | Thêm `sync_client/ws_client.py`: client `websockets` đồng bộ, tự nối lại (1 → 30 s), `PING` mỗi 20 s, token trong header `Authorization` (không nằm trong URL), nối vào `start_background_sync`; lệnh có `command_id` chỉ xử lý một lần. | E2E: `LOCK_NOW` tới agent sau **0,03 s** (trước: > 12 s), `UNLOCK` 0,06 s, `ADD_TIME` 0,01 s, `SYNC_POLICY` 0,22 s. 2 test với máy chủ WebSocket cục bộ (nhận lệnh, gửi token, tự nối lại). |
 | ✅ AG-02 | `OGKAgentOrchestrator` chạy luồng `ogk-tick-loop` gọi `tick()` mỗi 2 giây; chặn "nhảy vọt" khi máy ngủ (tối đa 5 chu kỳ); bắt lỗi từng chu kỳ; `stop()` dừng luồng và ghi `app_stop` cuối phiên. | E2E: giờ dùng tăng 0 → 4,1 s sau 4 s. |
 | ✅ AG-03 | `ScreenTimeManager.lock_workstation()` (giãn cách 10 s, ghi `locked`): hết ân hạn → khóa + kết thúc ứng dụng giải trí/trò chơi; **ngoài khung giờ/lịch tuần → khóa ngay mọi ứng dụng** (kể cả học tập, đã có cảnh báo 10/5/1 phút); `LOCK_NOW` khóa tức thì và vòng tick khóa lại nếu trẻ mở khóa khi cờ còn bật; không thu nhỏ cửa sổ trong lúc ân hạn. Mọi hành động thật chỉ chạy khi `enable_real_actions=True` (service/`--enforce`). | 7 test dùng `lock_fn` giả (ân hạn, cooldown, gia hạn hủy khóa, ngoài lịch, SYSTEM được miễn). **Chưa gọi `LockWorkStation` thật** để khỏi khóa máy dev; xem AG-22. |
 | ✅ AG-05 | SafeSearch chỉ khớp **chính xác** tên miền tìm kiếm (`www.google.com`, `google.com`, các ccTLD, `m.youtube.com`…), không khớp tên miền con. | Test + E2E DNS thật: `mail.google.com`, `classroom.google.com` trả IP Google thật; `www.google.com` vẫn → VIP. |
@@ -169,6 +169,11 @@ Ký hiệu: 🔴 nghiêm trọng · 🟠 cao · 🟡 trung bình. "Đã xác nh�
 
 ---
 
+### 5.3 Đợt rà soát 2/11 (mã, đã test)
+- **WebSocket gửi token bằng header** thay vì `?token=` (khớp hợp đồng backend); nối lại sau ghép đôi còn ~1 s (trước ~5 s).
+- **Cửa sổ trẻ `tray_ui/desktop_ui.py` viết lại:** logic ở `child_view.py`, giao diện ở `child_window.html`. Bỏ dữ liệu mẫu, bỏ `bet88`, bỏ nút "hoạt động mẫu"/"ngắt ghép đôi", không gọi thẳng backend. Mọi thứ đi qua `/ipc/*` (đọc `ipc.json`), tự làm mới 3 s, escape dữ liệu chống XSS, `pywebview` đã vào `requirements.txt`. Cửa sổ này **không** báo `/ipc/tray-status` vì không phải biểu tượng khay (việc của `tray_app.py`).
+- **Test mới:** `test_child_view.py` (9) và `e2e_with_backend.py` (21 phép thử với backend thật).
+
 ## 6. Hướng dẫn chạy thử
 
 ```powershell
@@ -180,7 +185,10 @@ $env:OGK_AGENT_DATA_DIR = "$env:TEMP\ogk-agent-data"   # tránh ghi dữ liệu 
 python test_agent_full.py
 python dns_proxy\test_dns.py
 python process_monitor\test_monitor.py
-python test_agent_fixes.py      # test hồi quy các lỗi đã sửa (31 test; cũng chạy được bằng pytest)
+python test_agent_fixes.py      # test hồi quy (35 test)
+python test_child_view.py       # cửa sổ trẻ (9 test)
+python e2e_with_backend.py      # agent thật + backend thật (cần thư viện backend)
+# Windows: đặt $env:PYTHONUTF8=1 để console in được tiếng Việt/emoji
 ```
 - **Các test không bao giờ khóa máy, kết thúc tiến trình, đổi DNS hay đổi ACL thật** (dùng `lock_fn` giả, `enable_real_actions=False`, đối tượng giả cho `icacls` / DNS card mạng).
 - **Chạy agent thật trong phiên hiện tại:** `python service.py --run --server http://127.0.0.1:8000`. Mặc định *không* khóa/kết thúc gì; thêm `--enforce` để khóa máy thật (**nên thử trên máy ảo**). Tuỳ chọn: `--dns-port 10053`, `--block-port 8080` (trang giải thích chặn), `--dns-port 53 --manage-dns` (đổi DNS card mạng, cần Administrator), `--strict-acl`, `--verbose`.

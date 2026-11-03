@@ -1,0 +1,309 @@
+"""
+Module: agent/tray_ui/child_view.py
+Mục đích (Mục 2.2, NT1, NT3, NT4, NT5): phần LOGIC của cửa sổ "Góc của con", tách khỏi pywebview để test được
+mà không cần giao diện.
+
+- `load_ipc_endpoint()` đọc `<data_dir>\\public\\ipc.json` do agent ghi (cổng + token IPC) - nguồn DUY NHẤT để
+  tiến trình của trẻ biết cách gọi agent thật. Không có dữ liệu giả nào ở đây.
+- `build_view_state()` chuyển câu trả lời của `/ipc/*` thành đúng cấu trúc mà `child_window.html` vẽ.
+- `ChildWindowController` là đối tượng `js_api` của pywebview: mọi hành động đi qua IPC của agent
+  (ghép đôi = `POST /ipc/pair`, xin giờ / báo chặn nhầm = `POST /ipc/request`). Tray KHÔNG gọi thẳng backend.
+"""
+
+import json
+import os
+import socket
+import time
+from typing import Any, Dict, List, Optional
+
+from .tray_manager import LocalIPCClient
+
+_AGENT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_IPC_PORT = 18153
+
+
+# ------------------------------------------------------------------------------
+# Tìm agent đang chạy
+# ------------------------------------------------------------------------------
+def default_ipc_file() -> str:
+    """Đường dẫn ipc.json: biến OGK_IPC_FILE, hoặc <OGK_AGENT_DATA_DIR hoặc agent/data>/public/ipc.json."""
+    explicit = os.getenv("OGK_IPC_FILE")
+    if explicit:
+        return explicit
+    data_dir = os.getenv("OGK_AGENT_DATA_DIR", os.path.join(_AGENT_DIR, "data"))
+    return os.path.join(data_dir, "public", "ipc.json")
+
+
+def load_ipc_endpoint(path: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Đọc {host, port, token}; trả None nếu thiếu file / hỏng / thiếu trường (file có thể là bản cũ sót lại)."""
+    try:
+        with open(path or default_ipc_file(), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        port = int(data["port"])
+        token = str(data["token"])
+        if not token or not (0 < port < 65536):
+            return None
+        return {"host": str(data.get("host", "127.0.0.1")), "port": port, "token": token}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def connect_client(path: Optional[str] = None) -> Optional[LocalIPCClient]:
+    """Trả LocalIPCClient nếu agent THỰC SỰ đang trả lời (loại trừ ipc.json cũ trỏ tới cổng đã chết)."""
+    endpoint = load_ipc_endpoint(path)
+    if endpoint is None:
+        return None
+    client = LocalIPCClient(port=endpoint["port"], ipc_token=endpoint["token"], host=endpoint["host"])
+    return client if client.get_status() else None
+
+
+# ------------------------------------------------------------------------------
+# Định dạng
+# ------------------------------------------------------------------------------
+def _fmt_time(value: Any, with_date: bool = False) -> str:
+    if isinstance(value, (int, float)) and value > 0:
+        return time.strftime("%d/%m %H:%M" if with_date else "%H:%M:%S", time.localtime(value))
+    return str(value or "")
+
+
+def _short(value: Any, limit: int = 80) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _error_message(body: Any, default: str) -> str:
+    """HTTPError của LocalIPCClient trả {'error': '<thân JSON dạng chuỗi>'}; lấy ra câu thông báo gốc."""
+    raw = body.get("error") if isinstance(body, dict) else None
+    if isinstance(raw, str):
+        try:
+            inner = json.loads(raw)
+            if isinstance(inner, dict) and inner.get("error"):
+                return str(inner["error"])
+        except ValueError:
+            pass
+        if raw:
+            return raw
+    return default
+
+
+# ------------------------------------------------------------------------------
+# Dựng trạng thái cho giao diện
+# ------------------------------------------------------------------------------
+def empty_state(device_name: str = "") -> Dict[str, Any]:
+    return {
+        "child": {
+            "name": "Con",
+            "device": {"name": device_name or socket.gethostname()},
+            "screenTime": {"entertainmentUsedMinutes": 0, "entertainmentLimitMinutes": 0, "studyUsedMinutes": 0},
+        },
+        "policies": {"curfewStart": ""},
+        "agent": {"device": None, "wsConnected": False, "locked": False, "reachable": False, "notice": None},
+        "allowedSchedules": [],
+        "dnsRecentEvents": [],
+        "webCategories": [],
+        "policyChangeLogs": [],
+        "requestsHistory": [],
+    }
+
+
+def build_view_state(
+    status: Dict[str, Any],
+    my_day: Dict[str, Any],
+    blocked: List[Dict[str, Any]],
+    audit: List[Dict[str, Any]],
+    device_name: str,
+    local_requests: List[Dict[str, Any]],
+    notice: Optional[Dict[str, str]],
+) -> Dict[str, Any]:
+    """Dữ liệu 100% từ agent (status, my-day, blocked, audit) - không có số liệu mẫu."""
+    state = empty_state(device_name)
+    paired = bool(status.get("is_paired"))
+    used_ent = int(status.get("entertainment_used_seconds", 0))
+    remaining_s = int(status.get("remaining_entertainment_seconds", 0))
+    limit_min = (used_ent + remaining_s + 59) // 60  # làm tròn lên; đã gồm giờ phụ huynh thưởng thêm
+    state["child"]["screenTime"] = {
+        "entertainmentUsedMinutes": used_ent // 60,
+        "entertainmentLimitMinutes": limit_min,
+        "studyUsedMinutes": int(status.get("study_used_seconds", 0)) // 60,
+    }
+    locked = bool(status.get("is_locked_by_parent"))
+    grace = int(status.get("grace_period_seconds", 0))
+    state["agent"].update(
+        {
+            "device": {"deviceName": device_name, "policyVersion": status.get("policy_version")} if paired else None,
+            "wsConnected": bool(status.get("websocket_connected")),
+            "locked": locked,
+            "reachable": True,
+        }
+    )
+
+    # Cảnh báo quan trọng nhất hiển thị trước (NT4: không im lặng)
+    if locked:
+        reason = status.get("lock_reason") or "Bố/Mẹ đã khóa máy."
+        state["agent"]["notice"] = {"type": "warning", "text": f"Máy đang bị Bố/Mẹ khóa: {reason}"}
+    elif grace > 0:
+        state["agent"]["notice"] = {"type": "warning", "text": f"Hết giờ giải trí! Máy sẽ khóa sau {grace} giây."}
+    elif status.get("offline_expired"):
+        state["agent"]["notice"] = {"type": "warning", "text": "Máy đã lâu chưa kết nối với Bố/Mẹ nên đang dùng luật an toàn mặc định."}
+    elif notice:
+        state["agent"]["notice"] = notice
+
+    rem_min = remaining_s // 60
+    state["allowedSchedules"] = [
+        {"id": "study", "title": "Phần mềm học tập", "timeRange": "Không tính vào giờ giải trí", "status": "Đang mở", "category": "STUDY"},
+        {
+            "id": "ent",
+            "title": "Giải trí",
+            "timeRange": f"Còn {rem_min} phút hôm nay" if limit_min else "Chưa có hạn mức từ Bố/Mẹ",
+            "status": "Đang đóng" if (limit_min and remaining_s <= 0) else ("Sắp hết" if 0 < rem_min <= 10 else "Đang mở"),
+            "category": "ENTERTAINMENT",
+        },
+    ]
+
+    events: List[Dict[str, Any]] = []
+    for item in blocked or []:
+        events.append(
+            {
+                "domain": str(item.get("subject", "")),
+                "time": _fmt_time(item.get("ts")),
+                "action": "BLOCKED",
+                "reason": str(item.get("reason", "")),
+                "ruleBy": str(item.get("rule_owner", "Phụ huynh")),
+            }
+        )
+    for item in (my_day or {}).get("top_domains", []) or []:
+        if int(item.get("blocked_count", 0) or 0) == 0:
+            events.append(
+                {
+                    "domain": str(item.get("subject", "")),
+                    "time": "",
+                    "action": "ALLOWED",
+                    "reason": f"Đã truy cập {int(item.get('queries', 0))} lần hôm nay",
+                    "ruleBy": "",
+                }
+            )
+    state["dnsRecentEvents"] = events
+
+    state["policyChangeLogs"] = [
+        {
+            "id": f"audit_{row.get('id')}",
+            "time": _fmt_time(row.get("timestamp"), with_date=True),
+            "actor": str(row.get("actor_name", "")),
+            "action": f"{row.get('actor_name', 'Phụ huynh')}: {row.get('action', '')}"
+            + (f" ({_short(row.get('old_value'))} → {_short(row.get('new_value'))})" if row.get("new_value") is not None else ""),
+        }
+        for row in (audit or [])
+    ]
+    state["requestsHistory"] = list(local_requests)
+    return state
+
+
+# ------------------------------------------------------------------------------
+# js_api của pywebview
+# ------------------------------------------------------------------------------
+class ChildWindowController:
+    """Mọi phương thức public là API gọi được từ JavaScript (window.pywebview.api.*)."""
+
+    def __init__(self, client: Optional[LocalIPCClient] = None, ipc_file: Optional[str] = None, device_name: str = ""):
+        self._client = client
+        self._ipc_file = ipc_file
+        self._device_name = device_name or socket.gethostname()
+        self._local_requests: List[Dict[str, Any]] = []
+        self._notice: Optional[Dict[str, str]] = None
+        self._state: Dict[str, Any] = empty_state(self._device_name)
+
+    # -- nội bộ --
+    def _ensure_client(self) -> Optional[LocalIPCClient]:
+        if self._client is None:
+            self._client = connect_client(self._ipc_file)
+        return self._client
+
+    def _rebuild(self) -> Dict[str, Any]:
+        client = self._ensure_client()
+        status = client.get_status() if client else {}
+        if not status:
+            self._client = None  # agent dừng / khởi động lại / token đổi: lần sau đọc lại ipc.json
+            self._state = empty_state(self._device_name)
+            self._state["agent"]["notice"] = {
+                "type": "error",
+                "text": "Chưa kết nối được với dịch vụ OpenGuard Kids trên máy này. Hãy nhờ Bố/Mẹ kiểm tra dịch vụ.",
+            }
+            self._state["requestsHistory"] = list(self._local_requests)
+            return self._state
+        self._state = build_view_state(
+            status=status,
+            my_day=client.get_my_day_report(),
+            blocked=client.get_blocked(),
+            audit=client.get_audit(),
+            device_name=self._device_name,
+            local_requests=self._local_requests,
+            notice=self._notice,
+        )
+        return self._state
+
+    # -- API cho JavaScript --
+    def get_state(self) -> Dict[str, Any]:
+        return self._rebuild()
+
+    def refresh_state(self) -> Dict[str, Any]:
+        return {"ok": True, "state": self._rebuild()}
+
+    def pair_device(self, code: str, device_name: str) -> Dict[str, Any]:
+        clean_code = (code or "").strip().upper()
+        clean_name = (device_name or "").strip() or self._device_name
+        if len(clean_code) != 8:
+            return {"ok": False, "message": "Mã ghép đôi phải gồm đúng 8 ký tự.", "state": self._state}
+        client = self._ensure_client()
+        if client is None:
+            return {"ok": False, "message": "Chưa kết nối được dịch vụ OpenGuard Kids trên máy này.", "state": self._rebuild()}
+        status_code, body = client.pair(clean_code, clean_name)
+        if status_code != 201:
+            return {"ok": False, "message": _error_message(body, "Ghép đôi không thành công."), "state": self._rebuild()}
+        self._device_name = clean_name
+        self._notice = {"type": "success", "text": f"Đã ghép đôi máy '{clean_name}' với Bố/Mẹ."}
+        return {"ok": True, "state": self._rebuild()}
+
+    def dismiss_notice(self) -> Dict[str, Any]:
+        self._notice = None
+        return {"ok": True, "state": self._rebuild()}
+
+    def send_child_request(self, req_type: str, value: str, reason: str) -> Dict[str, Any]:
+        clean_value = (value or "").strip()
+        clean_reason = (reason or "").strip()
+        if req_type == "TIME_EXTENSION":
+            digits = "".join(ch for ch in clean_value if ch.isdigit())
+            minutes = int(digits) if digits else 15
+            ipc_type, subject = "TIME_EXTENSION", str(minutes)
+            title = f"Xin thêm {minutes} phút"
+            clean_reason = clean_reason or "Con cần thêm thời gian để hoàn thành bài tập ạ."
+        else:
+            if not clean_value:
+                return {"ok": False, "message": "Hãy nhập tên trang web cần mở.", "state": self._state}
+            ipc_type, subject = "UNBLOCK_DOMAIN", clean_value
+            title = f'Xin mở "{clean_value}"'
+            clean_reason = clean_reason or "Con nghĩ trang này phục vụ học tập nhưng bị chặn nhầm ạ."
+
+        client = self._ensure_client()
+        if client is None:
+            return {"ok": False, "message": "Chưa kết nối được dịch vụ OpenGuard Kids trên máy này.", "state": self._rebuild()}
+        status_code, body = client.send_child_request(ipc_type, subject, clean_reason)
+        if status_code != 201:
+            return {"ok": False, "message": _error_message(body, "Chưa gửi được yêu cầu, con thử lại sau nhé."), "state": self._rebuild()}
+
+        self._local_requests.insert(
+            0,
+            {
+                "id": f"req_{int(time.time() * 1000)}",
+                "type": req_type,
+                "title": title,
+                "value": subject,
+                "reason": clean_reason,
+                "createdAt": _fmt_time(time.time()),
+                "status": "PENDING",
+                "parentReply": "",
+            },
+        )
+        del self._local_requests[50:]
+        self._notice = {"type": "success", "text": f'Đã gửi "{title}" cho Bố/Mẹ. Con chờ Bố/Mẹ trả lời nhé.'}
+        return {"ok": True, "state": self._rebuild()}
+

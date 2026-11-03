@@ -69,7 +69,7 @@ def configure_scm_recovery_options(service_name: str = "OGKAgentService") -> boo
             "actions=",
             "restart/5000/restart/5000/restart/5000",
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+        res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=5)
         return res.returncode == 0
     except Exception:
         return False

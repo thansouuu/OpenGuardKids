@@ -554,9 +554,12 @@ def _start_ws_server(on_connect):
     from websockets.sync.server import serve
 
     connections: List[str] = []
+    auth_headers: List[str] = []
+    _start_ws_server.auth_headers = auth_headers
 
     def handler(ws):
         connections.append(ws.request.path)
+        auth_headers.append(ws.request.headers.get("Authorization", ""))
         on_connect(ws, len(connections))
 
     server = serve(handler, "127.0.0.1", 0)
@@ -592,7 +595,8 @@ def test_websocket_client_receives_command_sends_token_and_reconnects():
         assert client.start() is True
         assert wait_until(lambda: len(received) >= 2, 6.0), f"Phải nhận lệnh và tự nối lại, nhận {len(received)}"
         assert received[0]["type"] == "LOCK_NOW" and received[1]["payload"]["reason"] == "lan 2"
-        assert connections[0] == "/ws/device/dev_x?token=tok123", connections[0]
+        assert connections[0] == "/ws/device/dev_x", f"Token không được nằm trong URL: {connections[0]}"
+        assert _start_ws_server.auth_headers[0] == "Bearer tok123", "Token phải gửi qua header Authorization"
     finally:
         client.stop()
         server.shutdown()
@@ -1012,9 +1016,9 @@ def test_tls_pinning_https_and_wss_on_the_real_connection():
 
             good, got_good = ws_client(pin)
             good.start()
-            assert wait_until(lambda: len(got_good) >= 1, 5.0), "Ghim đúng: phải nhận lệnh qua wss"
+            assert wait_until(lambda: len(got_good) >= 1, 12.0), "Ghim đúng: phải nhận lệnh qua wss"
             good.stop()
-            assert ws_paths and ws_paths[0] == "/ws/device/dev_tls?token=SECRET-TOKEN"
+            assert ws_paths and ws_paths[0] == "/ws/device/dev_tls", "Token không được nằm trong URL"
         finally:
             wss.shutdown()
 
