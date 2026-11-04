@@ -51,6 +51,8 @@ Ký hiệu: ☐ chưa làm · 🔍 đã có mã, cần kiểm tra/đo · 🔴 b�
 
 ### A. Sửa giao diện toàn hệ thống (cho khác bản demo của thầy; **chỉ đổi giao diện, không đổi hành vi tính năng**)
 
+**Trạng thái 04/11:** đã xong web phụ huynh (thanh điều hướng ngang tông navy/indigo, bảng màu ở `frontend/src/index.css`) và tông màu máy con (`Desktop_ui/child_theme.py`: xanh ngọc/cam ấm, không còn đỏ). Thêm top 10 tên miền và số lần chặn vào trang báo cáo vì trước đó chưa hiển thị. **Chưa chạy pywebview thật**, TV3 kiểm tra bằng mắt.
+
 Phạm vi: web phụ huynh `frontend/src/` và giao diện máy con `agent/tray_ui/Desktop_ui/` (phần HTML/CSS/trình bày).
 
 | # | Việc | Ràng buộc phải giữ |
@@ -64,6 +66,8 @@ Phạm vi: web phụ huynh `frontend/src/` và giao diện máy con `agent/tray_
 **Làm trên nhánh riêng** (ví dụ `ui-redesign`), `git pull origin main` trước khi hợp nhất, chạy `npx eslint .`, `npx vite build` và `python agent/test_child_view.py` trước khi đẩy lên `main`.
 
 ### B. Hệ thống lại project (không đổi hành vi)
+
+**Trạng thái 04/11:** đã tách `ParentPortal.jsx` thành `pages/` + `layout/PortalShell.jsx` + `hooks/usePortal.js`, gom lời gọi API vào `services/ogkApi.js`, bỏ khung giả lập điện thoại và `App.css` không dùng. Không đổi đường dẫn chạy dự án.
 
 | # | Việc | Ghi chú |
 |:-:|---|---|
