@@ -1,1 +1,54 @@
 @import "tailwindcss";
+
+/* Bảng màu web phụ huynh: nền xám-navy, điểm nhấn indigo. Đổi tại đây là đổi toàn bộ giao diện. */
+@theme {
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+
+  --color-slate-50: #f5f7fb;
+  --color-slate-100: #eceff6;
+  --color-slate-200: #dde2ee;
+  --color-slate-300: #c2cadb;
+  --color-slate-400: #8e99b3;
+  --color-slate-500: #64708c;
+  --color-slate-600: #4a556f;
+  --color-slate-700: #363f57;
+  --color-slate-800: #232b41;
+  --color-slate-900: #141a2e;
+
+  --color-blue-50: #eef0ff;
+  --color-blue-100: #e0e3ff;
+  --color-blue-200: #c7cbfe;
+  --color-blue-300: #a5a9fc;
+  --color-blue-400: #8185f8;
+  --color-blue-500: #6366f1;
+  --color-blue-600: #4f46e5;
+  --color-blue-700: #4338ca;
+  --color-blue-800: #3730a3;
+  --color-blue-900: #312e81;
+
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+  --shadow-2xs: 0 1px 2px rgb(20 26 46 / 0.06);
+}
+
+body {
+  background: var(--color-slate-50);
+  color: var(--color-slate-800);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-blue-500);
+  outline-offset: 2px;
+}
+
+/* Số liệu thẳng cột khi tự làm mới 10 giây */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
