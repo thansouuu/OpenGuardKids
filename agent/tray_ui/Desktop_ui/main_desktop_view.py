@@ -4,6 +4,11 @@
 import json
 from typing import Any, Dict
 
+try:
+    from .child_theme import CHILD_THEME_SCRIPT
+except ImportError:  # desktop_ui.py nạp file này ngoài package
+    from child_theme import CHILD_THEME_SCRIPT
+
 
 def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
     state_json = json.dumps(initial_state, ensure_ascii=False).replace("</", "<\\/")  # không thoát khỏi thẻ <script>
@@ -14,8 +19,9 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OpenGuard Kids — Người Bạn Đồng Hành (Máy của Trẻ)</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  {CHILD_THEME_SCRIPT}
 </head>
-<body class="min-h-screen bg-[#f8fafc] text-slate-800 flex font-sans select-none overflow-x-hidden">
+<body class="min-h-screen bg-slate-50 text-slate-800 flex font-sans select-none overflow-x-hidden">
   <!-- SIDEBAR DỌC BÊN TRÁI -->
   <aside id="sidebar" class="w-64 bg-white border-r border-slate-200 flex flex-col justify-between transition-all duration-200 shrink-0">
     <div>
@@ -91,7 +97,7 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
         </div>
 
         <div>
-          <div class="sidebar-label px-3 mb-2 text-[10px] font-bold tracking-wider uppercase text-slate-400">TÌNH HUỐNG DEMO</div>
+          <div class="sidebar-label px-3 mb-2 text-[10px] font-bold tracking-wider uppercase text-slate-400">KHI BỊ GIỚI HẠN</div>
           <div class="space-y-1">
             <button onclick="setTab('blocked')" id="tabbtn-blocked" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition cursor-pointer relative text-slate-600 hover:bg-slate-50">
               <span id="bar-blocked" class="hidden absolute left-0 top-2 bottom-2 w-1 bg-teal-600 rounded-r"></span>
@@ -151,7 +157,7 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
         </button>
         <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-200 text-teal-700 text-xs font-bold">
           <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          Đang chạy công khai (NT1)
+          Đang chạy công khai
         </span>
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-full bg-teal-100 text-teal-700 font-bold text-xs flex items-center justify-center">BA</div>
@@ -507,7 +513,7 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
             <div class="text-sm font-bold text-slate-800">Ghép đôi máy này với Bố/Mẹ</div>
             <p class="text-xs text-slate-500">Nhập mã 8 ký tự hiển thị ở mục "Kết nối thiết bị" trên ứng dụng của Bố/Mẹ.</p>
             <div class="flex flex-wrap gap-2">
-              <input id="pair-code-input" type="text" maxlength="8" minlength="8" required placeholder="OGK8249A" class="w-40 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-mono uppercase tracking-widest" />
+              <input id="pair-code-input" type="text" maxlength="8" minlength="8" required placeholder="MÃ 8 KÝ TỰ" class="w-40 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-mono uppercase tracking-widest" />
               <input id="pair-name-input" type="text" value="${{esc(appState.child.device.name)}}" placeholder="Tên máy tính" class="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
               <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">Kết nối</button>
             </div>
