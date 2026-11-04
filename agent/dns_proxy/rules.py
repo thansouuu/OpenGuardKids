@@ -177,6 +177,9 @@ DOH_ENDPOINT_DOMAINS = [
     "doh.cleanbrowsing.org", "dns.nextdns.io",
 ]
 
+# NC-6: nhóm tên miền bị chặn thêm trong giờ tập trung
+FOCUS_BLOCK_CATEGORIES = ("entertainment", "social", "games")
+
 DEFAULT_CATEGORIES = {
     "education": {
         "name": "Giáo dục & Học tập",
@@ -465,6 +468,17 @@ class PolicyRuleEngine:
         for pattern in self.custom_blacklist:
             if self._match_domain_pattern(domain_clean, pattern):
                 return ("BLOCKED", "127.0.0.1", "Trang nằm trong danh sách hạn chế riêng do Phụ huynh thiết lập.")
+
+        # Ưu tiên 4b (NC-6): giờ tập trung -> chặn thêm giải trí / mạng xã hội / trò chơi (NT6 và whitelist đã được xét ở trên)
+        focus = getattr(self, "focus", None)
+        if focus is not None and focus.is_active():
+            for cat_id in FOCUS_BLOCK_CATEGORIES:
+                cat_info = self.categories.get(cat_id)
+                if not cat_info:
+                    continue
+                for pattern in cat_info["domains"]:
+                    if self._match_domain_pattern(domain_clean, pattern):
+                        return ("BLOCKED", "127.0.0.1", focus.describe_reason())
 
         # Ưu tiên 5: Blacklist theo danh mục đang kích hoạt
         for cat_id, is_active in self.active_categories.items():

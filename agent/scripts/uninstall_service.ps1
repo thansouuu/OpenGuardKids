@@ -28,6 +28,9 @@ Get-NetAdapter | Where-Object Status -eq "Up" | ForEach-Object {
     Write-Host "   $($_.Name): DHCP"
 }
 
+Write-Host "==> Gỡ luật tường lửa chặn DoH của agent (nếu có)" -ForegroundColor Cyan
+Get-NetFirewallRule -DisplayName "OGK-DoH-*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+
 Write-Host "==> Xóa biến môi trường cấp máy" -ForegroundColor Cyan
 foreach ($name in "OGK_AGENT_DATA_DIR", "OGK_SERVER_URL", "OGK_PINNED_CERT_SHA256", "OGK_CA_FILE") {
     [Environment]::SetEnvironmentVariable($name, $null, "Machine")

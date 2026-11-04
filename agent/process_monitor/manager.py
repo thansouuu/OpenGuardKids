@@ -63,6 +63,12 @@ except ImportError:
     from tracker import WindowTracker
 
 
+# NC-6: nhóm ứng dụng bị chặn trong giờ tập trung (học tập, hệ thống, chưa phân loại vẫn dùng được)
+FOCUS_BLOCKED_CATEGORIES = frozenset(
+    {AppCategory.ENTERTAINMENT, AppCategory.GAMES, AppCategory.SOCIAL, AppCategory.INAPPROPRIATE}
+)
+
+
 class ScreenTimeManager:
     """Quản lý thời gian sử dụng máy tính, giờ giới nghiêm, chống gian lận giờ và cảnh báo minh bạch."""
 
@@ -131,6 +137,13 @@ class ScreenTimeManager:
 
         # Danh sách yêu cầu gia hạn của trẻ (NT3)
         self.extension_requests: List[ExtensionRequest] = []
+
+        # NC-6: phiên tập trung (do orchestrator gán `features.FocusSession`); NC-4: bộ đếm nhắc nghỉ giải lao
+        self.focus: Optional[Any] = None
+        self._last_focus_block_mono: Dict[str, float] = {}
+        self._continuous_active_seconds: float = 0.0
+        self._inactive_gap_seconds: float = 0.0
+        self._break_notified: bool = False
 
         # Hàng đợi sự kiện chuẩn F3 (7 trường: ts, device_id, child_id, type, subject, duration_sec, policy_id)
         self.telemetry_events: List[TelemetryEvent] = []
@@ -487,11 +500,14 @@ class ScreenTimeManager:
 
         # 2. Nếu người dùng đang vắng mặt quá 5 phút (Idle) -> Tạm dừng đếm giờ (F1)
         if self.tracker.is_user_idle():
+            self._note_inactive(elapsed_seconds)
             return None
 
         window = self.tracker.get_foreground_window_info()
         if not window or not window.is_valid():
+            self._note_inactive(elapsed_seconds)
             return None
+        self._note_active(elapsed_seconds)
 
         # Tên tiến trình chuẩn hóa (ưu tiên tên gốc từ SHA-256 nếu trẻ đổi tên file .exe - F2)
         pname = (window.canonical_name or window.process_name).lower()
@@ -516,6 +532,15 @@ class ScreenTimeManager:
                 window.canonical_name = canonical_blocked
                 self.explain_and_block_app(window, block_reason, terminate=True)
                 return window
+
+        # NC-6: giờ tập trung -> chặn ứng dụng giải trí / trò chơi / mạng xã hội (ứng dụng học tập, hệ thống, chưa phân loại vẫn dùng được)
+        if (
+            self.focus is not None
+            and window.category in FOCUS_BLOCKED_CATEGORIES
+            and self.focus.is_active()
+        ):
+            self._block_app_for_focus(window, pname)
+            return window
 
         self._session_seconds += elapsed_seconds
         self.app_usage_seconds[pname] = self.app_usage_seconds.get(pname, 0.0) + elapsed_seconds
@@ -602,6 +627,42 @@ class ScreenTimeManager:
             self.grace_period_remaining_seconds = float(self.policy.grace_period_seconds)
 
         return window
+
+    # --------------------------------------------------------------------------
+    # NC-4: NHẮC NGHỈ GIẢI LAO (thân thiện, không khóa)
+    # --------------------------------------------------------------------------
+    def _note_inactive(self, elapsed: float) -> None:
+        self._inactive_gap_seconds += elapsed
+        if self._inactive_gap_seconds >= max(1, self.policy.break_length_minutes) * 60:
+            self._continuous_active_seconds = 0.0
+            self._break_notified = False
+
+    def _note_active(self, elapsed: float) -> None:
+        self._inactive_gap_seconds = 0.0
+        self._continuous_active_seconds += elapsed
+        limit = int(self.policy.break_reminder_minutes or 0)
+        if limit > 0 and not self._break_notified and self._continuous_active_seconds >= limit * 60:
+            self._break_notified = True
+            self._record_f3_event(EventType.QUOTA_WARNING, "break_reminder", self._continuous_active_seconds)
+            if self.on_warning:
+                self.on_warning(limit, "BREAK_REMINDER")
+
+    # --------------------------------------------------------------------------
+    # NC-6: CHẶN ỨNG DỤNG TRONG GIỜ TẬP TRUNG
+    # --------------------------------------------------------------------------
+    def _block_app_for_focus(self, window: WindowInfo, subject: str) -> None:
+        """Ghi sự kiện + giải thích tối đa 1 lần / 30 giây / ứng dụng; luôn kết thúc ứng dụng (khi enforce)."""
+        now = time.monotonic()
+        last = self._last_focus_block_mono.get(subject)
+        if last is not None and (now - last) < 30.0:
+            if self.enable_real_actions and window.pid > 0:
+                try:
+                    psutil.Process(window.pid).terminate()
+                except Exception:
+                    pass
+            return
+        self._last_focus_block_mono[subject] = now
+        self.explain_and_block_app(window, "FOCUS_MODE", terminate=True)
 
     def lock_workstation(self, reason: str = "LOCK", subject: str = "lock", record_event: bool = True) -> bool:
         """

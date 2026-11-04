@@ -161,6 +161,14 @@ class AgentSyncClient:
         "custom_whitelist",
         "permanent_whitelist_nt6",
     ]
+    # Trường chính sách MỚI (NC-1, NC-4). Backend luôn ký chúng khi có; agent đưa vào phần ký NẾU gói chứa chúng,
+    # nên chính sách của backend cũ (thiếu trường) vẫn xác thực được và backend mới cũng không làm hỏng chữ ký.
+    OPTIONAL_SIGNABLE_POLICY_KEYS = [
+        "offline_weekday_limit_minutes",
+        "offline_weekend_limit_minutes",
+        "break_reminder_minutes",
+        "break_length_minutes",
+    ]
 
     def __init__(
         self,
@@ -198,6 +206,8 @@ class AgentSyncClient:
         self.lock_reason: str = ""
         self._running = False
         self._request_flush_lock = threading.Lock()  # tránh hai luồng cùng gửi một yêu cầu của trẻ
+        self._extras_lock = threading.Lock()         # tránh hai luồng cùng đồng bộ nhắc nhở / nhiệm vụ
+        self.focus_session: Optional[Any] = None     # NC-6: do orchestrator gán (features.FocusSession)
         self._hb_thread: Optional[threading.Thread] = None
 
         # Chống xử lý trùng một lệnh khẩn (có thể đến cả qua WebSocket lẫn heartbeat)
@@ -415,7 +425,11 @@ class AgentSyncClient:
     def extract_signable_policy_dict(cls, policy_bundle: Dict[str, Any]) -> Dict[str, Any]:
         """Trích xuất đúng các trường cấu hình dùng để ký HMAC-SHA256 (khớp 100% với Server `policy.py`)."""
         if all(k in policy_bundle for k in cls.SIGNABLE_POLICY_KEYS):
-            return {k: policy_bundle[k] for k in cls.SIGNABLE_POLICY_KEYS}
+            signable = {k: policy_bundle[k] for k in cls.SIGNABLE_POLICY_KEYS}
+            for k in cls.OPTIONAL_SIGNABLE_POLICY_KEYS:
+                if k in policy_bundle:
+                    signable[k] = policy_bundle[k]
+            return signable
         # Hỗ trợ cả gói rút gọn trong unit test
         return {
             k: v
@@ -486,6 +500,11 @@ class AgentSyncClient:
                 pol.weekend_limit_minutes = int(signable_policy["weekend_limit_minutes"])
             if "curfew_enabled" in signable_policy:
                 pol.curfew_enabled = bool(signable_policy["curfew_enabled"])
+            # NC-4: nhắc nghỉ giải lao (0 = tắt)
+            for key in ("break_reminder_minutes", "break_length_minutes"):
+                value = signable_policy.get(key)
+                if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+                    setattr(pol, key, int(value))
 
             # Ngân sách theo nhóm ứng dụng (AG-23): {"STUDY": None, "GAMES": 45}; bỏ qua giá trị không hợp lệ
             if isinstance(signable_policy.get("app_budgets"), dict):
@@ -610,6 +629,7 @@ class AgentSyncClient:
         # Đồng bộ hàng đợi sự kiện ngoại tuyến và yêu cầu của trẻ
         self.flush_offline_events()
         self.flush_offline_requests()
+        self.sync_extras()
         return data
 
     def flush_offline_events(self, batch_size: int = 200, max_batches: int = 50) -> int:
@@ -702,6 +722,81 @@ class AgentSyncClient:
                 synced_count += 1
         return synced_count
 
+    # --------------------------------------------------------------------------
+    # NC-4 / NC-7: nhắc nhở của phụ huynh + nhiệm vụ thưởng giờ
+    # --------------------------------------------------------------------------
+    @staticmethod
+    def _extract_items(data: Any) -> Optional[List[Dict[str, Any]]]:
+        if isinstance(data, list):
+            return data
+        if isinstance(data, dict) and isinstance(data.get("items"), list):
+            return data["items"]
+        return None
+
+    def fetch_and_cache_reminders(self) -> bool:
+        """GET /api/v1/device/reminders -> bộ đệm. Server cũ chưa có endpoint (404) thì bỏ qua êm."""
+        if not self.cache.load_device_credentials():
+            return False
+        status_code, data = self._request_json("GET", "/api/v1/device/reminders", headers=self.get_valid_auth_headers())
+        items = self._extract_items(data) if status_code == 200 else None
+        if items is None:
+            return False
+        self.cache.sync_parent_reminders(items)
+        return True
+
+    def fetch_and_cache_tasks(self) -> bool:
+        if not self.cache.load_device_credentials():
+            return False
+        status_code, data = self._request_json("GET", "/api/v1/device/tasks", headers=self.get_valid_auth_headers())
+        items = self._extract_items(data) if status_code == 200 else None
+        if items is None:
+            return False
+        self.cache.replace_tasks(items)
+        return True
+
+    def flush_task_claims(self) -> int:
+        """Gửi các lần trẻ báo 'Con đã xong' chưa tới server (ngoại tuyến hoặc gửi nền thất bại)."""
+        if not self.cache.load_device_credentials():
+            return 0
+        sent = 0
+        for claim in self.cache.get_pending_task_claims():
+            status_code, _ = self._request_json(
+                "POST",
+                f"/api/v1/device/tasks/{int(claim['id'])}/claim",
+                payload={"note": claim.get("note", "")},
+                headers=self.get_valid_auth_headers(),
+            )
+            # 409: server đã ghi nhận trước đó -> coi như đã gửi (không gửi lặp)
+            if status_code in (200, 201, 409):
+                self.cache.mark_task_claim_synced(int(claim["id"]))
+                sent += 1
+        return sent
+
+    def sync_extras(self) -> None:
+        """Đồng bộ nhắc nhở + nhiệm vụ mỗi heartbeat. Lỗi ở đây không được làm hỏng heartbeat."""
+        if not self._extras_lock.acquire(blocking=False):
+            return
+        try:
+            self.fetch_and_cache_reminders()
+            self.flush_task_claims()
+            self.fetch_and_cache_tasks()
+        except Exception:
+            logger.exception("Đồng bộ nhắc nhở/nhiệm vụ thất bại (sẽ thử lại ở heartbeat sau)")
+        finally:
+            self._extras_lock.release()
+
+    def claim_task_in_background(self) -> None:
+        threading.Thread(
+            target=lambda: self._safe(self.flush_task_claims), name="ogk-task-claim", daemon=True
+        ).start()
+
+    @staticmethod
+    def _safe(fn: Any) -> None:
+        try:
+            fn()
+        except Exception:
+            logger.exception("Tác vụ nền thất bại")
+
     def handle_remote_command(self, command_msg: Dict[str, Any]) -> None:
         """
         Thực thi tức thì các lệnh khẩn cấp nhận qua WebSocket hoặc Heartbeat (< 5 giây - Mục 2.3, F3, F4):
@@ -754,12 +849,33 @@ class AgentSyncClient:
             req_id = payload.get("request_id")
             if isinstance(req_id, int):
                 self.cache.resolve_request("APPROVED", str(payload.get("parent_note") or ""), server_id=req_id)
+            # NC-7: duyệt nhiệm vụ -> thưởng giờ (đã cộng ở trên) và cập nhật trạng thái nhiệm vụ
+            task_id = payload.get("task_id")
+            if isinstance(task_id, int) and not isinstance(task_id, bool):
+                self.cache.resolve_task(task_id, "APPROVED", str(payload.get("parent_note") or ""))
             self.cache.enqueue_f3_event(
                 event_type="override_granted",
                 subject=f"+{minutes}m",
                 duration_sec=minutes * 60,
                 policy_id=self.rule_engine.policy_id,
             )
+
+        elif cmd_type == "SYNC_REMINDERS":
+            self.fetch_and_cache_reminders()
+
+        elif cmd_type == "SYNC_TASKS":
+            self.fetch_and_cache_tasks()
+
+        elif cmd_type == "FOCUS_START":
+            if self.focus_session is not None:
+                try:
+                    self.focus_session.start(payload.get("minutes", 25), "PARENT", str(payload.get("reason") or ""))
+                except (ValueError, PermissionError):
+                    logger.warning("Bỏ qua FOCUS_START không hợp lệ: %r", payload)
+
+        elif cmd_type == "FOCUS_STOP":
+            if self.focus_session is not None:
+                self.focus_session.stop("PARENT")
 
         elif cmd_type == "REQUEST_REJECTED":
             # NT3: phụ huynh từ chối, kèm lời nhắn -> cập nhật lịch sử yêu cầu của trẻ

@@ -117,6 +117,10 @@ class ScreenTimePolicy:
     # Ngân sách theo nhóm ứng dụng (F1, AG-23): {"STUDY": None, "ENTERTAINMENT": 60, "GAMES": 45}
     # None = không giới hạn; số nguyên = số phút/ngày cho riêng nhóm đó (độc lập với hạn mức ngày chung).
     app_budgets: Dict[str, Optional[int]] = field(default_factory=dict)
+    # NC-4: nhắc nghỉ giải lao. break_reminder_minutes = 0 là TẮT; sau chừng này phút dùng LIÊN TỤC thì nhắc (không khóa).
+    # break_length_minutes: khoảng không hoạt động liên tục được coi là đã nghỉ (bộ đếm liên tục được đặt lại).
+    break_reminder_minutes: int = 0
+    break_length_minutes: int = 5
 
     def get_limit_for_date(self, dt: Optional[datetime.date] = None) -> int:
         """Lấy hạn mức thời gian (phút) theo ngày thường (T2-T6) hoặc cuối tuần (T7-CN) (F1)."""

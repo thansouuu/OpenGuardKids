@@ -43,6 +43,7 @@ python service.py --run --server http://127.0.0.1:8000 --verbose
 ```
 
 Dòng cần thấy: `✔ OGK-Agent đang chạy. IPC: 127.0.0.1:18153 · DNS: 127.0.0.1:10053`.
+**Watchdog F5 (chống chạy ẩn) đã BẬT:** phải mở cửa sổ của trẻ (bước D) trong vòng **3 phút**, nếu không agent tự dừng. Khi chỉ muốn thử agent/backend mà không mở bước D, thêm `--no-tray-watchdog` vào lệnh trên.
 Mặc định agent **không** khóa máy và không đổi DNS (chế độ an toàn). Dữ liệu của agent nằm ở `agent\data`.
 
 ## C. Web phụ huynh (cổng 5173)
@@ -116,6 +117,7 @@ cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\agent"
 & ".\.venv\Scripts\Activate.ps1"
 $env:PYTHONUTF8 = 1
 python test_agent_fixes.py        # 39 test
+python test_advanced_features.py  # 12 test: nhắc nhở, tập trung, nhiệm vụ, DoH (NC-1,4,5,6,7,10)
 python test_child_view.py         # 13 test
 python test_agent_full.py
 python e2e_with_backend.py        # agent thật + backend thật, DB tạm
@@ -132,6 +134,9 @@ python service.py --run --enforce --server http://127.0.0.1:8000
 
 # Đổi DNS card mạng về agent, mở trang giải thích chặn ở cổng 8080
 python service.py --run --server http://127.0.0.1:8000 --dns-port 53 --manage-dns --block-port 8080
+
+# Chặn DoH/DoT ở tầng mạng bằng Windows Firewall (NC-10, chỉ máy ảo; luật OGK-DoH-* được gỡ khi dừng agent)
+python service.py --run --server http://127.0.0.1:8000 --dns-port 53 --manage-dns --block-doh
 
 # Cài thành dịch vụ Windows / gỡ
 .\scripts\install_service.ps1 -ServerUrl http://<ip-server>:8000
@@ -160,5 +165,6 @@ Sau đó chạy lại từ bước A, đăng ký tài khoản mới và ghép đ
 | Backend lỗi `No module named ...` | Chưa kích hoạt `.venv` hoặc thiếu thư viện: chạy mục 0 |
 | Backend báo thiếu khóa bí mật | `$env:OGK_ENV = "lab"` trước lệnh uvicorn |
 | Console in lỗi tiếng Việt (`UnicodeEncodeError`) | `$env:PYTHONUTF8 = 1` |
+| Agent tự dừng sau ~3 phút (log `Không nhận được báo cáo hiển thị từ tray`) | Chưa mở bước D (giao diện trẻ + biểu tượng khay) hoặc thiếu `pystray`/`Pillow`. Mở bước D, hoặc chỉ khi phát triển thì thêm `--no-tray-watchdog` |
 | Agent báo `Không thể bind cổng UDP` | Cổng 10053 bị chiếm: thêm `--dns-port 10054` và dùng cổng đó khi chạy `tools\acceptance\dnsq.py` |
 | Đã xóa DB mà agent vẫn "đã ghép đôi" | Xóa thư mục `agent\data` rồi chạy lại agent |

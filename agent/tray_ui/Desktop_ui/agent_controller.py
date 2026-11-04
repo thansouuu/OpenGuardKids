@@ -54,6 +54,22 @@ class DesktopAgentController:
         """Thông báo mới từ agent (NT1/NT3/NT4), dùng cho toast và đưa cửa sổ lên tiền cảnh."""
         return self._view.poll_notifications()
 
+    # -- Tính năng nâng cao (NC-4, NC-6, NC-7): giao diện của TV2 gọi các hàm này --
+    def add_reminder(self, title: str, minutes: Any) -> Dict[str, Any]:
+        return self._view.add_reminder(title, minutes)
+
+    def finish_reminder(self, reminder_id: Any) -> Dict[str, Any]:
+        return self._view.finish_reminder(reminder_id)
+
+    def claim_task(self, task_id: Any, note: str = "") -> Dict[str, Any]:
+        return self._view.claim_task(task_id, note)
+
+    def start_focus(self, minutes: Any) -> Dict[str, Any]:
+        return self._view.start_focus(minutes)
+
+    def stop_focus(self) -> Dict[str, Any]:
+        return self._view.stop_focus()
+
     # -- Hành động của trẻ (NT3) --
     def pair_device(self, code: str, device_name: str) -> Dict[str, Any]:
         return self._view.pair_device(code, device_name)

@@ -32,6 +32,8 @@ if _AGENT_DIR not in sys.path:  # cần khi chạy dưới pythonservice.exe (kh
     sys.path.insert(0, _AGENT_DIR)
 
 from dns_proxy.dns_server import DNSProxyServer
+from dns_proxy.doh_firewall import DohFirewall, is_admin as _is_admin
+from features import FocusSession, ReminderManager
 from dns_proxy.rules import PolicyRuleEngine, extract_registered_domain
 from process_monitor.classifier import AppClassifier
 from process_monitor.manager import ScreenTimeManager
@@ -120,7 +122,7 @@ class OGKAgentOrchestrator:
         can_display_tray_icon: bool = True,
         pinned_cert_sha256: Optional[str] = None,
         custom_transport: Optional[Any] = None,
-        offline_expiry_days: int = 7,
+        offline_expiry_days: float = 7,
         expiry_mode: str = "SAFE_EDUCATIONAL",
         enforce: bool = False,
         enable_websocket: bool = True,
@@ -136,9 +138,15 @@ class OGKAgentOrchestrator:
         strict_acl: bool = False,
         usage_save_interval: float = 30.0,
         offline_check_interval: float = 60.0,
+        block_doh: bool = False,
+        doh_firewall: Optional[DohFirewall] = None,
     ):
         self.enforce = enforce
         self.tick_interval = tick_interval
+        self.block_doh = block_doh
+        self._doh_injected = doh_firewall is not None
+        self.doh_firewall = doh_firewall or DohFirewall()
+        self._doh_active = False
         self.start_block_server = start_block_server
         self.block_server_port = block_server_port
         self.manage_dns_adapters = manage_dns_adapters
@@ -187,6 +195,13 @@ class OGKAgentOrchestrator:
             get_audit_cb=self.get_audit_items,
             get_blocked_cb=self.get_recent_blocks,
             get_requests_cb=self.get_child_requests,
+            get_reminders_cb=self.ipc_get_reminders,
+            add_reminder_cb=self.ipc_add_reminder,
+            done_reminder_cb=self.ipc_done_reminder,
+            get_tasks_cb=self.ipc_get_tasks,
+            claim_task_cb=self.ipc_claim_task,
+            focus_start_cb=self.ipc_start_focus,
+            focus_stop_cb=self.ipc_stop_focus,
             tray_status_cb=self.on_tray_status,
             static_dir=self.static_dir,
         )
@@ -227,6 +242,13 @@ class OGKAgentOrchestrator:
             pre_flush_hook=self.event_writer.flush,
             on_heartbeat_ok=self._on_heartbeat_ok,
         )
+
+        # 7. NC-4 nhắc nhở, NC-6 chế độ tập trung (nối vào bộ đếm giờ, bộ lọc DNS và bộ đồng bộ)
+        self.focus = FocusSession(self.cache)
+        self.screen_time_manager.focus = self.focus
+        self.dns_server.rule_engine.focus = self.focus
+        self.sync_client.focus_session = self.focus
+        self.reminders = ReminderManager(self.cache, notify=self.tray_ui.notify)
 
         self.is_running = False
         self._tick_stop = threading.Event()
@@ -282,10 +304,19 @@ class OGKAgentOrchestrator:
 
     def _on_screen_time_warning(self, remaining_minutes: int, warning_type: str) -> None:
         # Sự kiện quota_warning đã do ScreenTimeManager ghi (qua _on_manager_event); ở đây chỉ báo cho trẻ.
+        if warning_type == "BREAK_REMINDER":
+            self.tray_ui.notify(
+                title="🌿 Đến giờ nghỉ mắt một chút nhé!",
+                message=f"Con đã dùng máy liên tục {remaining_minutes} phút. Nhìn xa 20 giây, đứng dậy vươn vai rồi quay lại nhé.",
+                category="BREAK_NT",
+            )
+            return
         self.tray_ui.notify_quota_warning(remaining_minutes, warning_type)
 
     def _on_screen_time_action(self, action: str, process_name: str, reason: str) -> None:
         owner = f"Phụ huynh ({self.dns_server.rule_engine.policy_id})"
+        if action == "BLOCKED_APP" and reason == "FOCUS_MODE":
+            reason, owner = self.focus.describe_reason(), self.focus.owner_label()
         if action == "BLOCKED_APP":
             self._remember_block("app", process_name, reason, owner)
             self.tray_ui.notify_explainable_block(target_subject=process_name, reason=reason, rule_owner=owner)
@@ -347,9 +378,28 @@ class OGKAgentOrchestrator:
             minutes = int(payload.get("minutes", 15))
             self.tray_ui.notify(
                 title=f"🎉 Bố/Mẹ vừa cộng thêm +{minutes} phút!",
-                message="Yêu cầu của con đã được duyệt. Chúc con học tập và giải trí vui vẻ!",
+                message=(
+                    "Nhiệm vụ của con đã được duyệt, con được thưởng thêm giờ. Giỏi lắm!"
+                    if payload.get("task_id") is not None
+                    else "Yêu cầu của con đã được duyệt. Chúc con học tập và giải trí vui vẻ!"
+                ),
                 category="OVERRIDE_GRANTED_NT3",
             )
+        elif cmd_type == "FOCUS_START":
+            snap = self.focus.snapshot()
+            if snap["active"]:
+                self._record_focus_event("focus_start", snap["remaining_seconds"])
+                self.tray_ui.notify(
+                    title="🎯 Bố/Mẹ bắt đầu giờ tập trung",
+                    message=f"Đến {time.strftime('%H:%M', time.localtime(snap['ends_ts']))}. Game và mạng xã hội tạm nghỉ, việc học vẫn dùng bình thường.",
+                    category="FOCUS_NT",
+                )
+        elif cmd_type == "FOCUS_STOP":
+            self.tray_ui.notify(title="🎯 Bố/Mẹ đã kết thúc giờ tập trung", message="Con có thể dùng máy như bình thường.", category="FOCUS_NT")
+        elif cmd_type == "SYNC_REMINDERS":
+            self.tray_ui.notify(title="⏰ Bố/Mẹ vừa cập nhật nhắc nhở", message="Con xem mục 'Nhắc nhở của con' nhé.", category="REMINDER_NT")
+        elif cmd_type == "SYNC_TASKS":
+            self.tray_ui.notify(title="⭐ Có nhiệm vụ mới / cập nhật", message="Con xem mục 'Nhiệm vụ của con' nhé.", category="TASK_NT")
         elif cmd_type == "UNLOCK":
             self.tray_ui.notify(
                 title="🔓 Bố/Mẹ đã mở khóa máy",
@@ -459,9 +509,22 @@ class OGKAgentOrchestrator:
         self._tray_reported_ts = time.time()
         if not visible:
             logger.error("Tray báo không hiển thị được biểu tượng -> agent tự dừng (F5).")
-            threading.Thread(target=self.stop, name="ogk-self-stop", daemon=True).start()
+            threading.Thread(target=self._self_stop, name="ogk-self-stop", daemon=True).start()
             return {"ok": True, "agent_stopping": True}
         return {"ok": True, "agent_stopping": False}
+
+    def _self_stop(self) -> None:
+        """
+        NC-5: agent tự dừng (watchdog F5 / tray không hiển thị được). Trước khi dừng, ghi sự kiện `agent_stopping` và cố
+        gửi lên server ngay để phụ huynh nhận thông báo (sau đó heartbeat sẽ ngừng, server cũng phát hiện mất liên lạc).
+        """
+        try:
+            self.event_writer.put("quota_warning", "agent_stopping", 0, self.dns_server.rule_engine.policy_id)
+            self.event_writer.flush()
+            self.sync_client.flush_offline_events()
+        except Exception:
+            logger.exception("Không gửi được tín hiệu agent_stopping")
+        self.stop()
 
     def _check_tray_watchdog(self) -> None:
         limit = self.require_tray_report_seconds
@@ -470,7 +533,66 @@ class OGKAgentOrchestrator:
         last = self._tray_reported_ts or self._started_ts
         if time.time() - last > limit:
             logger.error("Không nhận được báo cáo hiển thị từ tray trong %.0f giây -> agent tự dừng (F5).", limit)
-            threading.Thread(target=self.stop, name="ogk-self-stop", daemon=True).start()
+            threading.Thread(target=self._self_stop, name="ogk-self-stop", daemon=True).start()
+
+    # --------------------------------------------------------------------------
+    # IPC: NHẮC NHỞ (NC-4), NHIỆM VỤ (NC-7), TẬP TRUNG (NC-6)
+    # --------------------------------------------------------------------------
+    def ipc_get_reminders(self) -> List[Dict[str, Any]]:
+        return self.reminders.snapshot()
+
+    def ipc_add_reminder(self, title: str, minutes: Any) -> Dict[str, Any]:
+        return self.reminders.add_child_reminder(title, minutes)
+
+    def ipc_done_reminder(self, reminder_id: Any) -> Dict[str, Any]:
+        return {"ok": self.reminders.finish(reminder_id)}
+
+    def ipc_get_tasks(self) -> List[Dict[str, Any]]:
+        return self.cache.list_tasks()
+
+    def ipc_claim_task(self, task_id: Any, note: str = "") -> Dict[str, Any]:
+        """Trẻ bấm 'Con đã xong': ghi cục bộ trước (không mất khi mất mạng), gửi lên server ở luồng nền (NC-7)."""
+        try:
+            tid = int(task_id)
+        except (TypeError, ValueError):
+            raise ValueError("Mã nhiệm vụ không hợp lệ")
+        task = self.cache.get_task(tid)
+        if task is None:
+            raise ValueError("Không tìm thấy nhiệm vụ này.")
+        if task["status"] != "ASSIGNED" or not self.cache.mark_task_claimed(tid, note):
+            raise ValueError("Nhiệm vụ này đã được báo xong rồi, con chờ Bố/Mẹ xem nhé.")
+        self.sync_client.claim_task_in_background()
+        return {"ok": True, "task": self.cache.get_task(tid)}
+
+    def _record_focus_event(self, subject: str, duration_sec: int = 0) -> None:
+        self.event_writer.put("quota_warning", subject, int(duration_sec), self.dns_server.rule_engine.policy_id)
+
+    def ipc_start_focus(self, minutes: Any) -> Dict[str, Any]:
+        snap = self.focus.start(minutes, "CHILD")
+        self._record_focus_event("focus_start", int(minutes) * 60)
+        self.tray_ui.notify(
+            title="🎯 Con bắt đầu giờ tập trung",
+            message=f"Đến {time.strftime('%H:%M', time.localtime(snap['ends_ts']))}. Chúc con học thật tốt!",
+            category="FOCUS_NT",
+        )
+        return snap
+
+    def ipc_stop_focus(self) -> Dict[str, Any]:
+        stopped = self.focus.stop("CHILD")  # PermissionError nếu phiên do Bố/Mẹ đặt
+        if stopped:
+            self.tray_ui.notify(title="🎯 Con đã dừng giờ tập trung", message="Con có thể dùng máy như bình thường.", category="FOCUS_NT")
+        return {"ok": stopped}
+
+    def _poll_focus_end(self) -> None:
+        ended = self.focus.poll_end()
+        if ended:
+            self._record_focus_event("focus_end", ended["duration_sec"])
+            if not ended["early"]:
+                self.tray_ui.notify(
+                    title="🎉 Hết giờ tập trung",
+                    message="Con làm tốt lắm! Con có thể nghỉ ngơi hoặc dùng máy như bình thường.",
+                    category="FOCUS_NT",
+                )
 
     def get_recent_blocks(self) -> List[Dict[str, Any]]:
         return list(self.recent_blocks)
@@ -513,7 +635,19 @@ class OGKAgentOrchestrator:
             "websocket_connected": self.sync_client.websocket_connected,
             "enforcing": self.enforce,
             "offline_expired": self._offline_expiry_applied,
+            "offline_limit_minutes": self._offline_limit_minutes_today(),
+            "focus": self.focus.snapshot(),
+            "next_reminder": self.reminders.next_reminder(),
+            "block_doh_active": self._doh_active,
         }
+
+    def _offline_limit_minutes_today(self) -> int:
+        """NC-1: số phút giải trí Bố/Mẹ cho phép KHI MẤT KẾT NỐI quá hạn (hôm nay là ngày thường hay cuối tuần)."""
+        try:
+            wk, we = self.cache.offline_limits_from_policy(self.cache.load_cached_policy())
+        except Exception:
+            wk, we = self.cache.DEFAULT_OFFLINE_WEEKDAY_MINUTES, self.cache.DEFAULT_OFFLINE_WEEKEND_MINUTES
+        return we if time.localtime().tm_wday >= 5 else wk
 
     def get_child_transparency_report(self) -> Dict[str, Any]:
         """
@@ -550,6 +684,8 @@ class OGKAgentOrchestrator:
                         reason="PARENT_LOCK", subject="parent_lock", record_event=False
                     )
                 self._check_tray_watchdog()
+                self.reminders.check()
+                self._poll_focus_end()
                 if now - last_save >= self.usage_save_interval:
                     last_save = now
                     self._save_usage_state()
@@ -592,6 +728,7 @@ class OGKAgentOrchestrator:
             self.dns_server.start()
             self._start_block_server()
             self._configure_dns_adapters()
+            self._configure_doh_firewall()
 
         # Bước 4: Vòng tick nền và luồng đồng bộ
         try:
@@ -650,6 +787,27 @@ class OGKAgentOrchestrator:
             return
         self._adapters_changed = set_dns_to_localhost_all()
 
+    def _configure_doh_firewall(self) -> None:
+        """NC-10: chặn DoH/DoT ở tầng mạng (chỉ khi bật --block-doh và có quyền Administrator)."""
+        if not self.block_doh:
+            return
+        if not self._doh_injected and not _is_admin():
+            logger.warning("Bỏ qua --block-doh: cần quyền Administrator để tạo luật tường lửa.")
+            return
+        try:
+            self.doh_firewall.apply()
+            self._doh_active = True
+        except Exception:
+            logger.exception("Không chặn được DoH ở tầng mạng")
+
+    def _restore_doh_firewall(self) -> None:
+        if not (self._doh_active or self.block_doh):
+            return
+        try:
+            self.doh_firewall.remove()
+        finally:
+            self._doh_active = False
+
     def _restore_dns_adapters(self) -> None:
         if not self._adapters_changed:
             return
@@ -671,6 +829,10 @@ class OGKAgentOrchestrator:
             self.sync_client.stop_background_sync()
         except Exception:
             logger.exception("Không dừng được luồng đồng bộ")
+        try:
+            self._restore_doh_firewall()  # gỡ luật chặn DoH để không để lại luật mồ côi
+        except Exception:
+            logger.exception("Không gỡ được luật tường lửa chặn DoH")
         try:
             self._restore_dns_adapters()  # phải khôi phục DNS trước khi tắt proxy để trẻ không mất mạng
         except Exception:
@@ -997,11 +1159,20 @@ def _run_forever(args) -> None:
         manage_dns_adapters=args.manage_dns and not args.user_session,
         publish_ipc_endpoint=True,
         strict_acl=args.strict_acl,
+        block_doh=args.block_doh,
+        # Nhóm CHỐT chế độ khi mất kết nối quá hạn: SAFE_EDUCATIONAL (giữ lọc an toàn + học tập, giải trí tối đa 30/45 phút)
+        offline_expiry_days=args.offline_days,
+        expiry_mode="SAFE_EDUCATIONAL",
+        # F5 chống chạy ẩn: biểu tượng khay phải báo "đang hiển thị" đều đặn, nếu không agent tự dừng.
+        # Đặt 0 (--no-tray-watchdog) chỉ để phát triển khi KHÔNG mở giao diện trẻ.
+        require_tray_report_seconds=(args.tray_watchdog_seconds if args.tray_watchdog_seconds > 0 else None),
     )
     agent.start(start_dns_socket=True, start_background_heartbeat=True)
     print(f"✔ OGK-Agent đang chạy. IPC: 127.0.0.1:{agent.ipc_server.port} · DNS: 127.0.0.1:{args.dns_port} · "
           f"enforce={args.enforce} · đã ghép đôi={bool(agent.cache.load_device_credentials())}")
     print(f"   Thông tin kết nối cho tray: {os.path.join(agent.public_dir, 'ipc.json')}")
+    wd = agent.require_tray_report_seconds
+    print(f"   Watchdog F5: {'BẬT, cần mở giao diện trẻ trong ' + str(int(wd)) + ' giây, nếu không agent tự dừng' if wd else 'TẮT (chỉ dùng khi phát triển)'}.")
     print("   Nhấn Ctrl+C để dừng.")
     try:
         while agent.is_running:
@@ -1038,6 +1209,14 @@ if __name__ == "__main__":
     parser.add_argument("--manage-dns", action="store_true", help="Trỏ DNS card mạng về 127.0.0.1 (cần Administrator, --dns-port 53)")
     parser.add_argument("--user-session", action="store_true", help="Do dịch vụ khởi chạy trong phiên người dùng (ghi log ra tệp, dịch vụ lo DNS card mạng)")
     parser.add_argument("--strict-acl", action="store_true", help="Gỡ kế thừa quyền thư mục dữ liệu; chỉ SYSTEM/Administrators được ghi")
+    parser.add_argument("--block-doh", action="store_true",
+                        help="NC-10: chặn DoH/DoT ở tầng mạng bằng Windows Firewall (cần Administrator; chỉ dùng trên máy ảo/máy thật có chủ đích)")
+    parser.add_argument("--offline-days", type=float, default=7.0,
+                        help="Số ngày mất kết nối tới server thì áp dụng chế độ hết hạn SAFE_EDUCATIONAL (mặc định 7)")
+    parser.add_argument("--tray-watchdog-seconds", type=float, default=180.0,
+                        help="F5: agent tự dừng nếu biểu tượng khay không báo hiển thị trong số giây này (mặc định 180)")
+    parser.add_argument("--no-tray-watchdog", dest="tray_watchdog_seconds", action="store_const", const=0.0,
+                        help="Tắt watchdog F5 (CHỈ để phát triển khi không mở giao diện trẻ)")
     parser.add_argument("--verbose", action="store_true")
     cli = parser.parse_args()
     _configure_logging(

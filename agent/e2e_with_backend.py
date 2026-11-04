@@ -241,8 +241,9 @@ def main() -> int:
             seen = wait_until(lambda: server_blocked() >= 2, 5)  # 2 truy vấn tới tên miền bị chặn: bước chính sách + bước này
             count_before = server_blocked()
             check("Sự kiện chặn tên miền lên tới server (hàng đợi cục bộ trống)", seen is not None and left == 0, f"đẩy {pushed}, còn {left}, server thấy {server_blocked()}")
+            pending2 = [(e["type"], e["subject"]) for e in agent.cache.get_unsynced_events(50)]
             pushed2 = agent.sync_client.flush_offline_events()
-            check("Đẩy lại không gửi trùng sự kiện", pushed2 == 0 and server_blocked() == count_before == 2, f"đẩy lại {pushed2}, server {count_before} -> {server_blocked()}")
+            check("Đẩy lại không gửi trùng sự kiện", pushed2 == 0 and server_blocked() == count_before == 2, f"đẩy lại {pushed2} {pending2}, server {count_before} -> {server_blocked()}")
             st, summary = http("GET", f"{base}/api/v1/reports/{child_id}/summary?period=day", None, parent)
             reqs = summary.get("unlock_requests", []) if st == 200 else []
             check("Parent thấy yêu cầu xin giờ của trẻ trên server", {r["status"] for r in reqs if r["request_type"] == "TIME_EXTENSION"} == {"REJECTED", "APPROVED"}, f"{len(reqs)} yêu cầu: {[r['status'] for r in reqs]}")

@@ -106,6 +106,12 @@ def empty_state(device_name: str = "") -> Dict[str, Any]:
         "webCategories": [],
         "policyChangeLogs": [],
         "requestsHistory": [],
+        # Tính năng nâng cao (dữ liệu 100% từ agent): nhắc nhở NC-4, nhiệm vụ NC-7, giờ tập trung NC-6, mức an toàn NC-1
+        "reminders": [],
+        "tasks": [],
+        "focus": {"active": False, "ends_ts": 0, "remaining_seconds": 0, "started_by": "", "reason": ""},
+        "offlineLimitMinutes": 0,
+        "nextReminder": None,
     }
 
 
@@ -118,6 +124,8 @@ def build_view_state(
     local_requests: List[Dict[str, Any]],
     notice: Optional[Dict[str, str]],
     agent_requests: Optional[List[Dict[str, Any]]] = None,
+    reminders: Optional[List[Dict[str, Any]]] = None,
+    tasks: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Dữ liệu 100% từ agent (status, my-day, blocked, audit) - không có số liệu mẫu."""
     state = empty_state(device_name)
@@ -198,6 +206,13 @@ def build_view_state(
         }
         for row in (audit or [])
     ]
+    state["reminders"] = list(reminders or [])
+    state["tasks"] = list(tasks or [])
+    focus = status.get("focus")
+    if isinstance(focus, dict):
+        state["focus"] = {**state["focus"], **focus}
+    state["offlineLimitMinutes"] = int(status.get("offline_limit_minutes", 0) or 0)
+    state["nextReminder"] = status.get("next_reminder")
     # NT3: lịch sử yêu cầu LẤY TỪ AGENT (có trạng thái + lời nhắn của phụ huynh); chỉ dùng danh sách cục bộ khi không có
     state["requestsHistory"] = (
         map_agent_requests(agent_requests) if agent_requests is not None else list(local_requests)
@@ -336,6 +351,8 @@ class ChildWindowController:
             local_requests=self._local_requests,
             notice=self._notice,
             agent_requests=client.get_requests(),
+            reminders=client.get_reminders(),
+            tasks=client.get_tasks(),
         )
         return self._state
 
@@ -367,6 +384,40 @@ class ChildWindowController:
         self._device_name = clean_name
         self._notice = {"type": "success", "text": f"Đã ghép đôi máy '{clean_name}' với Bố/Mẹ."}
         return {"ok": True, "state": self._rebuild()}
+
+    # -- Tính năng nâng cao: nhắc nhở (NC-4), nhiệm vụ (NC-7), giờ tập trung (NC-6) --
+    def _call_feature(self, fn_name: str, *args: Any, ok_text: str = "") -> Dict[str, Any]:
+        """Gọi một hành động IPC; lỗi (400/403) trả thông điệp thân thiện từ agent. Luôn trả trạng thái mới nhất."""
+        client = self._ensure_client()
+        if client is None:
+            return {"ok": False, "message": "Chưa kết nối được dịch vụ OpenGuard Kids trên máy này.", "state": self._rebuild()}
+        status_code, body = getattr(client, fn_name)(*args)
+        if status_code not in (200, 201):
+            return {"ok": False, "message": _error_message(body, "Chưa làm được, con thử lại sau nhé."), "state": self._rebuild()}
+        if ok_text:
+            self._notice = {"type": "success", "text": ok_text}
+        return {"ok": True, "state": self._rebuild()}
+
+    def add_reminder(self, title: str, minutes: Any) -> Dict[str, Any]:
+        digits = "".join(ch for ch in str(minutes) if ch.isdigit())
+        return self._call_feature(
+            "add_reminder", (title or "").strip(), int(digits) if digits else 0,
+            ok_text="Đã đặt nhắc nhở. Nhắc nhở này chỉ lưu trên máy này, Bố/Mẹ không xem được.",
+        )
+
+    def finish_reminder(self, reminder_id: Any) -> Dict[str, Any]:
+        return self._call_feature("finish_reminder", reminder_id)
+
+    def claim_task(self, task_id: Any, note: str = "") -> Dict[str, Any]:
+        return self._call_feature("claim_task", task_id, (note or "").strip(),
+                                  ok_text="Đã báo Bố/Mẹ. Con chờ Bố/Mẹ xem và thưởng nhé!")
+
+    def start_focus(self, minutes: Any) -> Dict[str, Any]:
+        digits = "".join(ch for ch in str(minutes) if ch.isdigit())
+        return self._call_feature("start_focus", int(digits) if digits else 0)
+
+    def stop_focus(self) -> Dict[str, Any]:
+        return self._call_feature("stop_focus")
 
     def dismiss_notice(self) -> Dict[str, Any]:
         self._notice = None

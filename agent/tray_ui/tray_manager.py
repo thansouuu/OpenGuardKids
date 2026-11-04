@@ -60,6 +60,13 @@ class LocalIPCServer:
       GET  /ipc/audit                        nhật ký thay đổi luật của phụ huynh (NT5)
       GET  /ipc/blocked                      các mục vừa bị chặn kèm lý do và người đặt luật (NT4)
       GET  /ipc/requests                     yêu cầu của trẻ + trạng thái + lời nhắn của phụ huynh (NT3)
+      GET  /ipc/reminders                    nhắc nhở của Bố/Mẹ và do trẻ tự đặt, kèm đếm ngược (NC-4)
+      POST /ipc/reminders                    trẻ tự đặt nhắc nhở {title, minutes}, chỉ lưu trên máy này (NC-4)
+      POST /ipc/reminders/{id}/done          trẻ bấm "Con đã xong" (NC-4)
+      GET  /ipc/tasks                        nhiệm vụ thưởng giờ (NC-7)
+      POST /ipc/tasks/claim                  trẻ báo "Con đã xong" nhiệm vụ {task_id, note} (NC-7)
+      POST /ipc/focus                        trẻ tự bắt đầu giờ tập trung {minutes} (NC-6)
+      POST /ipc/focus/stop                   trẻ dừng giờ tập trung do chính mình đặt (NC-6)
       POST /ipc/tray-status                  tray báo biểu tượng đã hiển thị hay không (F5 chống chạy ẩn)
     """
 
@@ -79,6 +86,13 @@ class LocalIPCServer:
         get_audit_cb: Optional[Callable[[], List[Dict[str, Any]]]] = None,
         get_blocked_cb: Optional[Callable[[], List[Dict[str, Any]]]] = None,
         get_requests_cb: Optional[Callable[[], List[Dict[str, Any]]]] = None,
+        get_reminders_cb: Optional[Callable[[], List[Dict[str, Any]]]] = None,
+        add_reminder_cb: Optional[Callable[[str, Any], Dict[str, Any]]] = None,
+        done_reminder_cb: Optional[Callable[[Any], Dict[str, Any]]] = None,
+        get_tasks_cb: Optional[Callable[[], List[Dict[str, Any]]]] = None,
+        claim_task_cb: Optional[Callable[[Any, str], Dict[str, Any]]] = None,
+        focus_start_cb: Optional[Callable[[Any], Dict[str, Any]]] = None,
+        focus_stop_cb: Optional[Callable[[], Dict[str, Any]]] = None,
         tray_status_cb: Optional[Callable[[bool], Dict[str, Any]]] = None,
         static_dir: Optional[str] = None,
     ):
@@ -93,6 +107,13 @@ class LocalIPCServer:
         self.get_audit_cb = get_audit_cb
         self.get_blocked_cb = get_blocked_cb
         self.get_requests_cb = get_requests_cb
+        self.get_reminders_cb = get_reminders_cb
+        self.add_reminder_cb = add_reminder_cb
+        self.done_reminder_cb = done_reminder_cb
+        self.get_tasks_cb = get_tasks_cb
+        self.claim_task_cb = claim_task_cb
+        self.focus_start_cb = focus_start_cb
+        self.focus_stop_cb = focus_stop_cb
         self.tray_status_cb = tray_status_cb
         self.static_dir = static_dir
 
@@ -238,6 +259,12 @@ class LocalIPCServer:
                 elif path == "/ipc/requests":
                     items = parent_server.get_requests_cb() if parent_server.get_requests_cb else []
                     self._send_json(200, {"items": items})
+                elif path == "/ipc/reminders":
+                    items = parent_server.get_reminders_cb() if parent_server.get_reminders_cb else []
+                    self._send_json(200, {"items": items})
+                elif path == "/ipc/tasks":
+                    items = parent_server.get_tasks_cb() if parent_server.get_tasks_cb else []
+                    self._send_json(200, {"items": items})
                 else:
                     self._send_json(404, {"error": "IPC Endpoint Not Found"})
 
@@ -281,12 +308,35 @@ class LocalIPCServer:
                         self._send_json(400, {"error": str(exc)})
                         return
                     self._send_json(201, res)
+                elif path in ("/ipc/reminders", "/ipc/tasks/claim", "/ipc/focus", "/ipc/focus/stop") or path.startswith("/ipc/reminders/"):
+                    self._handle_feature_post(path, payload)
                 elif path == "/ipc/tray-status":
                     visible = bool(payload.get("visible", False))
                     res = parent_server.tray_status_cb(visible) if parent_server.tray_status_cb else {"ok": True}
                     self._send_json(200, res)
                 else:
                     self._send_json(404, {"error": "IPC Endpoint Not Found"})
+
+            def _handle_feature_post(self, path: str, payload: Dict[str, Any]) -> None:
+                """Tính năng nâng cao (NC-4, NC-6, NC-7). ValueError -> 400, PermissionError -> 403 (thông điệp thân thiện)."""
+                try:
+                    if path == "/ipc/reminders" and parent_server.add_reminder_cb:
+                        self._send_json(201, parent_server.add_reminder_cb(str(payload.get("title", "")), payload.get("minutes")))
+                    elif path.startswith("/ipc/reminders/") and path.endswith("/done") and parent_server.done_reminder_cb:
+                        rid = path[len("/ipc/reminders/"):-len("/done")]
+                        self._send_json(200, parent_server.done_reminder_cb(rid))
+                    elif path == "/ipc/tasks/claim" and parent_server.claim_task_cb:
+                        self._send_json(200, parent_server.claim_task_cb(payload.get("task_id"), str(payload.get("note", ""))))
+                    elif path == "/ipc/focus" and parent_server.focus_start_cb:
+                        self._send_json(201, parent_server.focus_start_cb(payload.get("minutes")))
+                    elif path == "/ipc/focus/stop" and parent_server.focus_stop_cb:
+                        self._send_json(200, parent_server.focus_stop_cb())
+                    else:
+                        self._send_json(404, {"error": "IPC Endpoint Not Found"})
+                except ValueError as exc:
+                    self._send_json(400, {"error": str(exc)})
+                except PermissionError as exc:
+                    self._send_json(403, {"error": str(exc)})
 
             def log_message(self, format, *args):
                 pass
@@ -362,6 +412,29 @@ class LocalIPCClient:
     def get_requests(self) -> List[Dict[str, Any]]:
         code, data = self._call("GET", "/ipc/requests")
         return data.get("items", []) if code == 200 and isinstance(data, dict) else []
+
+    def get_reminders(self) -> List[Dict[str, Any]]:
+        code, data = self._call("GET", "/ipc/reminders")
+        return data.get("items", []) if code == 200 and isinstance(data, dict) else []
+
+    def add_reminder(self, title: str, minutes: int) -> Tuple[int, Any]:
+        return self._call("POST", "/ipc/reminders", payload={"title": title, "minutes": minutes})
+
+    def finish_reminder(self, reminder_id: Any) -> Tuple[int, Any]:
+        return self._call("POST", f"/ipc/reminders/{int(reminder_id)}/done", payload={})
+
+    def get_tasks(self) -> List[Dict[str, Any]]:
+        code, data = self._call("GET", "/ipc/tasks")
+        return data.get("items", []) if code == 200 and isinstance(data, dict) else []
+
+    def claim_task(self, task_id: Any, note: str = "") -> Tuple[int, Any]:
+        return self._call("POST", "/ipc/tasks/claim", payload={"task_id": task_id, "note": note})
+
+    def start_focus(self, minutes: int) -> Tuple[int, Any]:
+        return self._call("POST", "/ipc/focus", payload={"minutes": minutes})
+
+    def stop_focus(self) -> Tuple[int, Any]:
+        return self._call("POST", "/ipc/focus/stop", payload={})
 
     def pair(self, code: str, device_name: str = "") -> Tuple[int, Any]:
         return self._call("POST", "/ipc/pair", payload={"code": code, "device_name": device_name})
