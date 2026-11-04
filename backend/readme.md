@@ -114,6 +114,9 @@ Giao diện máy con: **TV1 cung cấp dữ liệu qua IPC** (agent/readme.md m�
 
 **A. Sửa giao diện toàn hệ thống** (cho khác bản demo của thầy; **chỉ đổi trình bày, không đổi hành vi**). Phạm vi: web phụ huynh `frontend/src/` và giao diện máy con (HTML/CSS trong `Desktop_ui/`).
 
+**Trạng thái 04/11:** đã xong web phụ huynh (thanh điều hướng ngang tông navy/indigo, bảng màu ở `frontend/src/index.css`) và tông màu máy con (`Desktop_ui/child_theme.py`: xanh ngọc/cam ấm, không còn đỏ). Thêm top 10 tên miền và số lần chặn vào trang báo cáo vì trước đó chưa hiển thị. **Chưa chạy pywebview thật**, TV3 kiểm tra bằng mắt.
+
+
 | # | Việc | Ràng buộc phải giữ |
 |:-:|---|---|
 | A1 | Đổi bố cục, màu, kiểu chữ, biểu tượng, thành phần cho đồng bộ toàn hệ thống | Giữ đủ thành phần bắt buộc của đề: lưới lịch 7×48, dashboard 5 thành phần (biểu đồ ngày + tuần, top 10 ứng dụng, top 10 tên miền, số lần chặn, danh sách yêu cầu của trẻ), nhật ký kiểm toán có `ip_address` và giá trị cũ → mới, checkbox đồng ý khi ghép đôi, nút "Xóa toàn bộ dữ liệu" 2 bước, dùng được trên điện thoại. **Chừa chỗ** cho các màn hình mới ở mục 3.2 |
@@ -125,6 +128,8 @@ Giao diện máy con: **TV1 cung cấp dữ liệu qua IPC** (agent/readme.md m�
 **Làm trên nhánh riêng** (ví dụ `ui-redesign`), `git pull origin main` trước khi hợp nhất, chạy `npx eslint .`, `npx vite build` và `python agent/test_child_view.py` trước khi đẩy lên `main`.
 
 **B. Hệ thống lại project** (không đổi hành vi)
+
+**Trạng thái 04/11:** đã tách `ParentPortal.jsx` thành `pages/` + `layout/PortalShell.jsx` + `hooks/usePortal.js`, gom lời gọi API vào `services/ogkApi.js`, bỏ khung giả lập điện thoại và `App.css` không dùng. Không đổi đường dẫn chạy dự án.
 
 | # | Việc | Ghi chú |
 |:-:|---|---|

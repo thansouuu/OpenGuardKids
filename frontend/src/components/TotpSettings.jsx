@@ -4,7 +4,8 @@
 // Tắt: bắt buộc nhập lại mật khẩu và mã hiện tại. Khóa chỉ hiện trong lúc thiết lập, không lưu trong trình duyệt.
 import { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import api, { getErrorMessage } from '../services/api';
+import { getErrorMessage } from '../services/api';
+import ogkApi from '../services/ogkApi';
 
 export default function TotpSettings({ enabled, onChanged, onNotify }) {
   const [setup, setSetup] = useState(null); // { totp_secret, totp_uri }
@@ -36,14 +37,14 @@ export default function TotpSettings({ enabled, onChanged, onNotify }) {
 
   const startSetup = () =>
     call(async () => {
-      const { data } = await api.post('/auth/totp/setup');
+      const { data } = await ogkApi.setupTotp();
       setSetup(data);
     });
 
   const confirmEnable = (e) => {
     e.preventDefault();
     call(async () => {
-      await api.post('/auth/totp/enable', { code: code.trim() });
+      await ogkApi.enableTotp({ code: code.trim() });
       onNotify?.('Đã bật xác thực 2 lớp (TOTP).', 'success');
       reset();
       await onChanged?.();
@@ -53,7 +54,7 @@ export default function TotpSettings({ enabled, onChanged, onNotify }) {
   const confirmDisable = (e) => {
     e.preventDefault();
     call(async () => {
-      await api.post('/auth/totp/disable', { password, code: code.trim() });
+      await ogkApi.disableTotp({ password, code: code.trim() });
       onNotify?.('Đã tắt xác thực 2 lớp.', 'info');
       reset();
       await onChanged?.();

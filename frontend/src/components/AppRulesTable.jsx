@@ -229,7 +229,7 @@ export default function AppRulesTable({
 
       {/* GHI CHÚ GIẢI THÍCH RÕ CƠ CHẾ MÃ BĂM SHA-256 (YÊU CẦU BẮT BUỘC) */}
       <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 flex items-start gap-3">
-        <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+        <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 mt-0.5">
           <Hash className="w-5 h-5" />
         </div>
         <div className="text-xs text-slate-700 space-y-1 leading-relaxed">

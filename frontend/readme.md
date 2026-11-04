@@ -39,9 +39,9 @@ Ngày 03/11 TV1 đã sửa các điểm vi phạm trong thư mục của TV3 (xe
 | 2.7 | 🔍 | **Giao diện điện thoại** (đề: dashboard phải dùng được trên trình duyệt điện thoại) | Chế độ giả lập thiết bị trong Chrome DevTools; chụp ảnh |
 | 2.8 | 🔍 | WebSocket phía phụ huynh (nếu có) và hiển thị trạng thái thiết bị trực tuyến/ngoại tuyến | Kiểm tra khi tắt agent |
 | 2.10 | 🔴 | **NT2 trên màn hình báo cáo:** chỉ hiện tên miền cấp hai và tên `.exe`, không URL đầy đủ, không tiêu đề cửa sổ | |
-| 2.11 | 🟡 | FE-04 (JWT trong `localStorage`): khi backend chạy HTTPS thì chuyển sang cookie HttpOnly + `withCredentials`; nếu giữ nguyên thì ghi rõ rủi ro trong báo cáo | |
+| 2.11 | 🔍 | FE-04: web đã dùng cookie HttpOnly + `withCredentials`, CSRF token chỉ giữ trong bộ nhớ. Kiểm tra lại khi chạy HTTPS | |
 | 2.12 | 🟡 | FE-11: web phụ huynh tự làm mới mỗi 10 giây (polling) | Chấp nhận được; ghi rõ trong báo cáo |
-| 2.13 | 🟡 | **Tái cấu trúc** (đề nhóm chọn backend **hoặc** frontend): tách `ParentPortal.jsx` (~2300 dòng) thành trang và component; gom lời gọi API vào `services/` | Commit bắt đầu bằng `[REFACTOR-FE]` |
+| 2.13 | ✅ | **Tái cấu trúc đã xong (TV2, 04/11):** trang ở `src/pages/`, khung ở `src/layout/PortalShell.jsx`, trạng thái ở `src/hooks/usePortal.js`, API ở `src/services/ogkApi.js`, bảng màu ở `src/index.css` | |
 
 ## 2B. Kiểm thử thủ công các tính năng hiện có (TV3 làm; nhận từ readme Agent và Backend)
 

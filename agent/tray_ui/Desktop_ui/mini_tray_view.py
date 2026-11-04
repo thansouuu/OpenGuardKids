@@ -4,6 +4,11 @@
 import html as _html
 from typing import Any, Dict
 
+try:
+    from .child_theme import CHILD_THEME_SCRIPT
+except ImportError:  # desktop_ui.py nạp file này ngoài package
+    from child_theme import CHILD_THEME_SCRIPT
+
 
 def build_mini_tray_pywebview_html(initial_state: Dict[str, Any]) -> str:
     """Kết xuất HTML nền trắng, căn khít 100% tỉ lệ khung cửa sổ Mini Tray."""
@@ -17,6 +22,7 @@ def build_mini_tray_pywebview_html(initial_state: Dict[str, Any]) -> str:
   <meta charset="UTF-8" />
   <title>OpenGuard Kids Tray</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  {CHILD_THEME_SCRIPT}
 </head>
 <body class="w-screen h-screen m-0 p-0 bg-white text-slate-800 font-sans select-none overflow-hidden">
   <div

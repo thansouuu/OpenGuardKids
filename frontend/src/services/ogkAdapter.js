@@ -418,6 +418,12 @@ export function buildDashboardData({ profile, policy, daySummary, weekSummary, a
       category: appCategory(a.subject, policy),
       minutes: Math.round(a.duration_minutes),
     })),
+    topDomains: (daySummary?.top_10_domains || []).map((d) => ({ domain: d.subject, queries: d.queries })),
+    blockedSummary: {
+      total: daySummary?.blocked_summary?.total_blocked ?? 0,
+      domains: daySummary?.blocked_summary?.blocked_domains_count ?? 0,
+      apps: daySummary?.blocked_summary?.blocked_apps_count ?? 0,
+    },
     dnsRecentEvents: [...dnsMap.values()],
     webCategories,
     policies: {

@@ -1,6 +1,7 @@
 // File: src/App.jsx
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import api, { getErrorMessage, setCsrfToken } from './services/api';
+import { getErrorMessage, setCsrfToken } from './services/api';
+import ogkApi from './services/ogkApi';
 import {
   buildDashboardData,
   emptyData,
@@ -97,7 +98,7 @@ export default function App() {
   const loadAll = useCallback(async () => {
     if (!localStorage.getItem(SESSION_HINT_KEY)) return;
     try {
-      const { data: profile } = await api.get('/auth/me');
+      const { data: profile } = await ogkApi.getProfile();
       setCsrfToken(profile.csrf_token);
       setAuthStatus('authenticated');
       const child = profile.children?.[0];
@@ -106,10 +107,10 @@ export default function App() {
         return;
       }
       const [policy, daySummary, weekSummary, audit] = await Promise.all([
-        api.get(`/policy/${child.id}`).then((r) => r.data),
-        api.get(`/reports/${child.id}/summary`, { params: { period: 'day' } }).then((r) => r.data),
-        api.get(`/reports/${child.id}/summary`, { params: { period: 'week' } }).then((r) => r.data),
-        api.get(`/audit/${child.id}`, { params: { page: 1, limit: 50 } }).then((r) => r.data),
+        ogkApi.getPolicy(child.id).then((r) => r.data),
+        ogkApi.getReport(child.id, 'day').then((r) => r.data),
+        ogkApi.getReport(child.id, 'week').then((r) => r.data),
+        ogkApi.getAuditLog(child.id).then((r) => r.data),
       ]);
       setRaw((prev) => ({
         profile,
@@ -168,7 +169,7 @@ export default function App() {
     try {
       const body = { email, password };
       if (totpCode) body.totp_code = totpCode; // chỉ gửi khi tài khoản bật xác thực 2 lớp
-      const { data: res } = await api.post('/auth/login', body);
+      const { data: res } = await ogkApi.login(body);
       // Không lưu res.access_token: trình duyệt đã nhận Cookie HttpOnly từ server
       setCsrfToken(res.csrf_token);
       localStorage.setItem(SESSION_HINT_KEY, '1');
@@ -182,7 +183,7 @@ export default function App() {
 
   const handleRegister = async (fullName, email, password) => {
     try {
-      await api.post('/auth/register', { full_name: fullName, email, password });
+      await ogkApi.register({ full_name: fullName, email, password });
     } catch (err) {
       return { ok: false, message: getErrorMessage(err) };
     }
@@ -191,7 +192,7 @@ export default function App() {
 
   const handleLogout = async () => {
     try {
-      await api.post('/auth/logout');
+      await ogkApi.logout();
     } catch {
       // Phiên có thể đã hết hạn, vẫn xóa trạng thái cục bộ
     }
@@ -213,7 +214,7 @@ export default function App() {
 
     isSavingPolicyRef.current = true;
     try {
-      const { data: updated } = await api.put(`/policy/${activeChildId}`, patch);
+      const { data: updated } = await ogkApi.updatePolicy(activeChildId, patch);
       setRaw((prev) => ({
         ...prev,
         policy: Object.keys(pendingPatchRef.current).length ? prev.policy : updated,
@@ -273,7 +274,7 @@ export default function App() {
         : 0;
 
     try {
-      await api.post(`/requests/${reqId}/review`, {
+      await ogkApi.reviewRequest(reqId, {
         status,
         parent_response_note: replyMessage,
         extra_minutes: extraMinutes,
@@ -440,7 +441,7 @@ export default function App() {
     const nextLocked = !isLocked;
     const command = nextLocked ? 'LOCK_NOW' : 'UNLOCK';
     try {
-      await api.post(`/commands/${childId}/urgent`, {
+      await ogkApi.sendUrgentCommand(childId, {
         type: command,
         payload: {
           reason: command === 'LOCK_NOW' ? 'Bố/Mẹ đã khóa máy' : 'Bố/Mẹ đã mở khóa máy',
@@ -464,7 +465,7 @@ export default function App() {
     if (!childId || isAddingTimeRef.current) return;
     isAddingTimeRef.current = true;
     try {
-      await api.post(`/commands/${childId}/urgent`, {
+      await ogkApi.sendUrgentCommand(childId, {
         type: 'ADD_TIME',
         payload: { minutes, reason: `Bố/Mẹ cộng thêm ${minutes} phút` },
       });
@@ -482,7 +483,7 @@ export default function App() {
     if (!childId || isWipingRef.current) return;
     isWipingRef.current = true;
     try {
-      const { data: res } = await api.delete(`/children/${childId}/data`);
+      const { data: res } = await ogkApi.wipeChildData(childId);
       showToast(
         `Đã xóa ${res.deleted_events_count} sự kiện và ${res.deleted_requests_count} yêu cầu của con.`,
         'success'
@@ -504,7 +505,7 @@ export default function App() {
     }
     isGeneratingOtpRef.current = true;
     try {
-      const { data: res } = await api.post('/enroll/generate-code', {
+      const { data: res } = await ogkApi.generatePairingCode({
         child_id: childId,
         consent_confirmed: consentConfirmed,
       });
