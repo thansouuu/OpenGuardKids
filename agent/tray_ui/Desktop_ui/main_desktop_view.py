@@ -62,6 +62,18 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
               <span id="badge-blocked" class="sidebar-label bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
             </button>
 
+            <button onclick="setTab('plans')" id="tabbtn-plans" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition cursor-pointer relative text-slate-600 hover:bg-slate-50">
+              <span id="bar-plans" class="hidden absolute left-0 top-2 bottom-2 w-1 bg-teal-600 rounded-r"></span>
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-8 h-8 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">✅</div>
+                <div class="sidebar-label overflow-hidden">
+                  <div class="text-xs font-bold leading-snug truncate">Việc của con</div>
+                  <div class="text-[10px] text-slate-400 truncate">Nhắc nhở, nhiệm vụ, tập trung</div>
+                </div>
+              </div>
+              <span id="badge-tasks" class="hidden sidebar-label bg-orange-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
+            </button>
+
             <button onclick="setTab('logs')" id="tabbtn-logs" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition cursor-pointer relative text-slate-600 hover:bg-slate-50">
               <span id="bar-logs" class="hidden absolute left-0 top-2 bottom-2 w-1 bg-teal-600 rounded-r"></span>
               <div class="flex items-center gap-3 min-w-0">
@@ -184,6 +196,10 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
         <button onclick="document.getElementById('startup-notice').classList.add('hidden')" class="text-xs font-semibold text-slate-400 hover:text-slate-600 cursor-pointer shrink-0">Đã hiểu</button>
       </div>
 
+      <!-- Giờ tập trung (NC-6) và nhắc nhở gần nhất (NC-4): luôn hiện ở đầu cửa sổ -->
+      <div id="focus-banner" class="hidden"></div>
+      <div id="next-reminder-banner" class="hidden"></div>
+
       <!-- TAB 1: OVERVIEW -->
       <div id="panel-overview" class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-6">
         <div class="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-100">
@@ -241,6 +257,30 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
       </div>
 
       <!-- TAB 3: EXPLAINABLE BLOCK (NT4) -->
+      <!-- TAB: VIỆC CỦA CON (NC-4, NC-6, NC-7) -->
+      <div id="panel-plans" class="hidden space-y-5">
+        <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3">
+          <h2 class="text-lg font-bold text-slate-900">🎯 Giờ tập trung</h2>
+          <p class="text-xs text-slate-500">Trong giờ tập trung chỉ mở được ứng dụng và trang web học tập. Con có thể tự bật để làm bài không bị xao nhãng.</p>
+          <div id="focus-panel"></div>
+        </div>
+        <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3">
+          <h2 class="text-lg font-bold text-slate-900">⏳ Nhắc nhở</h2>
+          <form onsubmit="handleAddReminder(event)" class="flex flex-wrap gap-2">
+            <input id="rem-title" type="text" maxlength="60" required placeholder="Ví dụ: Nộp bài Văn" class="flex-1 min-w-[180px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+            <input id="rem-minutes" type="number" min="1" max="1440" value="30" required class="w-24 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" aria-label="Sau bao nhiêu phút" />
+            <button type="submit" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer">Đặt nhắc</button>
+          </form>
+          <p class="text-[11px] text-slate-400">Nhắc nhở con tự đặt chỉ lưu trên máy này, Bố/Mẹ không xem được.</p>
+          <div id="reminders-list" class="space-y-2"></div>
+        </div>
+        <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3">
+          <h2 class="text-lg font-bold text-slate-900">🏆 Nhiệm vụ thưởng giờ</h2>
+          <p class="text-xs text-slate-500">Làm xong nhiệm vụ Bố/Mẹ giao, con bấm "Con đã xong". Bố/Mẹ duyệt thì con được cộng thêm phút giải trí.</p>
+          <div id="tasks-list" class="space-y-2"></div>
+        </div>
+      </div>
+
       <div id="panel-blocked" class="hidden bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
         <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl">🛑</div>
         <h2 class="text-lg font-bold text-slate-900">Trang web "<span id="blk-domain">casino-sim-01.example.com</span>" tạm thời không mở được</h2>
@@ -355,7 +395,7 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
     let sidebarCollapsed = false;
     let selectedMinutes = '15 phút';
     let selectedBlocked = null;
-    const TABS = ['overview', 'blocked_websites', 'blocked', 'logs', 'lockscreen'];
+    const TABS = ['overview', 'blocked_websites', 'plans', 'blocked', 'logs', 'lockscreen'];
 
     function minimizeToMiniTray() {{
       if (window.pywebview && window.pywebview.api && window.pywebview.api.minimize_to_mini_tray) {{
@@ -465,6 +505,129 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
       }} finally {{
         setTimeout(() => {{ isSubmitting = false; }}, 800);
       }}
+    }}
+
+    // -- Tính năng nâng cao: nhắc nhở (NC-4), giờ tập trung (NC-6), nhiệm vụ (NC-7) --
+    async function callFeature(method, ...args) {{
+      if (isSubmitting || !(window.pywebview && window.pywebview.api && window.pywebview.api[method])) return null;
+      isSubmitting = true;
+      try {{
+        const res = await window.pywebview.api[method](...args);
+        if (res && res.state) appState = res.state;
+        if (res && !res.ok && res.message) alert(res.message);
+        renderAll();
+        return res;
+      }} finally {{
+        setTimeout(() => {{ isSubmitting = false; }}, 500);
+      }}
+    }}
+    async function handleAddReminder(e) {{
+      e.preventDefault();
+      const titleEl = document.getElementById('rem-title');
+      const minEl = document.getElementById('rem-minutes');
+      const res = await callFeature('add_reminder', titleEl.value, minEl.value);
+      if (res && res.ok) titleEl.value = '';
+    }}
+    function finishReminder(id) {{ callFeature('finish_reminder', id); }}
+    function startFocus(minutes) {{ callFeature('start_focus', minutes); }}
+    function stopFocus() {{ callFeature('stop_focus'); }}
+    function claimTask(id) {{
+      const noteEl = document.getElementById('task-note-' + id);
+      callFeature('claim_task', id, noteEl ? noteEl.value : '');
+    }}
+    function fmtCountdown(sec) {{
+      sec = Math.max(0, Math.floor(Number(sec) || 0));
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+      const mm = String(m).padStart(2, '0'), ss = String(s).padStart(2, '0');
+      return h ? `${{h}}:${{mm}}:${{ss}}` : `${{mm}}:${{ss}}`;
+    }}
+    // Đếm ngược mượt giữa 2 lần làm mới 3 giây: tính từ due_ts / ends_ts theo đồng hồ máy
+    function secondsUntil(ts, fallback) {{
+      const n = Number(ts);
+      return n > 0 ? Math.max(0, Math.round(n - Date.now() / 1000)) : Math.max(0, Number(fallback) || 0);
+    }}
+
+    // Chỉ thay innerHTML khi nội dung đổi: ô lời nhắn con đang gõ không bị xóa mỗi giây
+    const _htmlCache = {{}};
+    function setHtml(id, html) {{
+      if (_htmlCache[id] === html) return;
+      _htmlCache[id] = html;
+      document.getElementById(id).innerHTML = html;
+    }}
+
+    function renderFeatures() {{
+      const focus = appState.focus || {{}};
+      const focusLeft = focus.active ? secondsUntil(focus.ends_ts, focus.remaining_seconds) : 0;
+      const byParent = focus.started_by === 'PARENT';
+      const banner = document.getElementById('focus-banner');
+      if (focus.active && focusLeft > 0) {{
+        banner.className = 'rounded-2xl px-4 py-3 border border-teal-300 bg-teal-50 text-teal-900 text-sm flex flex-wrap items-center justify-between gap-3';
+        banner.innerHTML = `<span>🎯 <strong>Đang giờ tập trung</strong>, còn <strong class="font-mono">${{fmtCountdown(focusLeft)}}</strong>
+          • ${{byParent ? 'Bố/Mẹ đặt' : 'Con tự đặt'}}${{focus.reason ? ': ' + esc(focus.reason) : ''}}</span>
+          ${{byParent ? '' : '<button onclick="stopFocus()" class="px-3 py-1.5 rounded-lg bg-white border border-teal-300 text-teal-800 text-xs font-bold cursor-pointer">Dừng</button>'}}`;
+      }} else {{
+        banner.className = 'hidden';
+      }}
+      setHtml('focus-panel', (focus.active && focusLeft > 0)
+        ? `<div class="p-4 rounded-xl bg-teal-50 border border-teal-200 text-sm text-teal-900">
+             Còn <strong class="font-mono">${{fmtCountdown(focusLeft)}}</strong>.
+             ${{byParent ? 'Giờ tập trung do Bố/Mẹ đặt, con không tự dừng được.' : '<button onclick="stopFocus()" class="ml-2 px-3 py-1.5 rounded-lg bg-white border border-teal-300 text-teal-800 text-xs font-bold cursor-pointer">Dừng giờ tập trung</button>'}}
+           </div>`
+        : `<div class="flex flex-wrap gap-2">
+             ${{[15, 25, 45].map(m => `<button onclick="startFocus(${{m}})" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer">${{m}} phút</button>`).join('')}}
+           </div>`);
+
+      const reminders = (appState.reminders || []).filter(r => r.status !== 'DONE');
+      setHtml('reminders-list', reminders.length ? reminders.map(r => {{
+        const left = secondsUntil(r.due_ts, r.remaining_seconds);
+        const due = left <= 0 || r.status === 'DUE';
+        return `<div class="p-3 rounded-xl border flex items-center justify-between gap-3 text-sm ${{due ? 'bg-orange-50 border-orange-200' : 'bg-slate-50 border-slate-200'}}">
+          <div class="min-w-0">
+            <div class="font-bold text-slate-800 break-words">${{esc(r.title)}}</div>
+            <div class="text-[11px] text-slate-400">${{r.source === 'PARENT' ? 'Bố/Mẹ nhắc' : 'Con tự đặt'}}</div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-mono text-xs font-bold ${{due ? 'text-orange-700' : 'text-slate-600'}}">${{due ? 'Đến hạn' : fmtCountdown(left)}}</span>
+            <button onclick="finishReminder(${{Number(r.id)}})" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer">Con đã xong</button>
+          </div>
+        </div>`;
+      }}).join('') : '<p class="text-xs text-slate-400">Không có nhắc nhở nào.</p>');
+
+      const next = reminders.filter(r => secondsUntil(r.due_ts, r.remaining_seconds) > 0)
+        .sort((a, b) => Number(a.due_ts) - Number(b.due_ts))[0];
+      const nextBox = document.getElementById('next-reminder-banner');
+      if (next && currentTab !== 'plans') {{
+        nextBox.className = 'rounded-2xl px-4 py-2.5 border border-orange-200 bg-orange-50 text-orange-900 text-xs flex items-center justify-between gap-3';
+        nextBox.innerHTML = `<span>⏳ ${{esc(next.title)}}: còn <strong class="font-mono">${{fmtCountdown(secondsUntil(next.due_ts, next.remaining_seconds))}}</strong></span>
+          <button onclick="setTab('plans')" class="font-bold underline cursor-pointer">Xem</button>`;
+      }} else {{
+        nextBox.className = 'hidden';
+      }}
+
+      const tasks = appState.tasks || [];
+      const open = tasks.filter(t => t.status === 'ASSIGNED').length;
+      const badge = document.getElementById('badge-tasks');
+      badge.textContent = open;
+      badge.classList.toggle('hidden', open === 0 || sidebarCollapsed);
+      const label = {{ ASSIGNED: 'Chưa xong', CLAIMED: 'Chờ Bố/Mẹ duyệt', APPROVED: 'Đã được thưởng', REJECTED: 'Bố/Mẹ bảo làm lại' }};
+      const tone = {{ ASSIGNED: 'bg-slate-200 text-slate-600', CLAIMED: 'bg-amber-50 text-amber-700', APPROVED: 'bg-emerald-50 text-emerald-700', REJECTED: 'bg-rose-50 text-rose-700' }};
+      setHtml('tasks-list', tasks.length ? tasks.map(t => {{
+        const id = Number(t.id);
+        return `<div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-sm">
+          <div class="flex items-center justify-between gap-3">
+            <div class="font-bold text-slate-800 break-words min-w-0">${{esc(t.title)}}</div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-xs font-bold text-orange-700">+${{Number(t.reward_minutes) || 0}} phút</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${{tone[t.status] || tone.ASSIGNED}}">${{label[t.status] || esc(t.status)}}</span>
+            </div>
+          </div>
+          ${{t.parent_note ? `<div class="text-[11px] text-teal-700">💬 Bố/Mẹ nhắn: "${{esc(t.parent_note)}}"</div>` : ''}}
+          ${{t.status === 'ASSIGNED' ? `<div class="flex flex-wrap gap-2">
+            <input id="task-note-${{id}}" type="text" maxlength="200" placeholder="Nhắn Bố/Mẹ (không bắt buộc)" class="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+            <button onclick="claimTask(${{id}})" class="px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold cursor-pointer">Con đã xong</button>
+          </div>` : ''}}
+        </div>`;
+      }}).join('') : '<p class="text-xs text-slate-400">Bố/Mẹ chưa giao nhiệm vụ nào.</p>');
     }}
 
     function esc(v) {{
@@ -622,7 +785,12 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
           }}">${{r.status === 'APPROVED' ? 'Đã duyệt' : r.status === 'REJECTED' ? 'Từ chối' : 'Đang chờ'}}</span>
         </div>
       `).join('');
+
+      renderFeatures();
     }}
+
+    // Đồng hồ đếm ngược chạy từng giây (không gọi agent)
+    setInterval(() => {{ try {{ renderFeatures(); }} catch (e) {{}} }}, 1000);
 
     window.addEventListener('DOMContentLoaded', renderAll);
 
