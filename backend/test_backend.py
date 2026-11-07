@@ -1488,6 +1488,345 @@ def test_me_returns_csrf_for_cookie_only_session():
         ).status_code == 201
 
 
+
+def _sent_mails():
+    """Thay mailer.send_mail trong các mô-đun dùng nó, trả về danh sách thư đã 'gửi' (không ghi ra outbox)."""
+    from unittest import mock
+
+    import notify
+    from routers import auth as auth_router
+
+    sent = []
+    fake = lambda to, subject, body: sent.append((to, subject, body)) or True
+    return sent, [mock.patch.object(notify, "send_mail", fake), mock.patch.object(auth_router, "send_mail", fake)]
+
+
+def test_nc1_nc4_policy_fields_signed():
+    """NC-1, NC-4: 4 trường chính sách mới có mặc định, kiểm khoảng và nằm trong chữ ký HMAC."""
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "nc1@example.com")
+        url = f"/api/v1/policy/{a['child_id']}"
+        pol = client.get(url, headers=a["headers_parent"]).json()
+        assert (pol["offline_weekday_limit_minutes"], pol["offline_weekend_limit_minutes"]) == (30, 45)
+        assert (pol["break_reminder_minutes"], pol["break_length_minutes"]) == (0, 5)
+
+        for bad in ({"offline_weekday_limit_minutes": -1}, {"break_reminder_minutes": 181}, {"break_length_minutes": 0}):
+            assert client.put(url, json=bad, headers=a["headers_parent"]).status_code == 422, bad
+        new = client.put(
+            url,
+            json={"offline_weekday_limit_minutes": 10, "break_reminder_minutes": 45, "break_length_minutes": 5},
+            headers=a["headers_parent"],
+        ).json()
+        assert new["offline_weekday_limit_minutes"] == 10 and new["break_reminder_minutes"] == 45
+
+        # Chữ ký tính trên cả trường mới: sửa tay 1 trường thì chữ ký không còn khớp
+        paired_secret = client.post(
+            "/api/v1/enroll/pair", json={"code": "XXXXXXXX", "device_name": "x", "device_fingerprint": "fp-x"}
+        )  # chỉ để chắc endpoint còn sống; khóa thật lấy từ DB bên dưới
+        assert paired_secret.status_code in (400, 404)
+        from routers.policy import get_child_hmac_secret
+
+        db = SessionLocal()
+        try:
+            secret = get_child_hmac_secret(db, a["child_id"])
+        finally:
+            db.close()
+        signable = {k: v for k, v in new.items() if k not in ("hmac_signature", "updated_at")}
+        assert compute_policy_hmac(signable, secret) == new["hmac_signature"]
+        tampered = {**signable, "offline_weekday_limit_minutes": 999}
+        assert compute_policy_hmac(tampered, secret) != new["hmac_signature"]
+
+
+def test_series_export_suggestions():
+    """Mục 1.2 (chuỗi theo ngày/giờ), NC-3 (CSV), NC-8 (gợi ý chính sách)."""
+    import datetime as dt
+
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "series@example.com")
+        b = _register_and_pair_device(client, "series-other@example.com")
+        cid = a["child_id"]
+
+        assert client.get(f"/api/v1/reports/{cid}/suggestions", headers=a["headers_parent"]).json() == {"items": []}
+
+        noon = dt.datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
+        events = []
+        for days_ago in range(4):  # 4 ngày, mỗi ngày 90 phút > hạn mức mặc định 60
+            ts = int((noon - dt.timedelta(days=days_ago)).timestamp())
+            events.append({
+                "idempotency_key": f"series-{days_ago}", "ts": ts, "device_id": a["device_id"], "child_id": cid,
+                "type": "app_stop", "subject": "valorant.exe", "duration_sec": 90 * 60, "policy_id": "p",
+            })
+        events.append({
+            "idempotency_key": "series-url", "ts": int(noon.timestamp()), "device_id": a["device_id"], "child_id": cid,
+            "type": "domain_query", "subject": "https://www.example.com/secret/path?q=1", "duration_sec": 0, "policy_id": "p",
+        })
+        assert client.post("/api/v1/events/batch", json=events, headers=a["headers_device"]).status_code == 201
+
+        summary = client.get(f"/api/v1/reports/{cid}/summary?period=week", headers=a["headers_parent"]).json()
+        assert len(summary["daily_series"]) == 7 and len(summary["hourly_series"]) == 24
+        assert summary["daily_series"][-1] == {"date": noon.date().isoformat(), "minutes": 90.0}
+        assert summary["hourly_series"][12]["minutes"] == 90.0
+
+        csv_res = client.get(f"/api/v1/reports/{cid}/export?period=week&format=csv", headers=a["headers_parent"])
+        assert csv_res.status_code == 200 and csv_res.headers["content-type"].startswith("text/csv")
+        text = csv_res.content.decode("utf-8")
+        assert text.startswith("﻿muc,ten,gia_tri,don_vi")
+        assert "valorant.exe" in text and "example.com" in text and "http" not in text and "/secret" not in text
+        assert client.get(f"/api/v1/reports/{cid}/export", headers=b["headers_parent"]).status_code == 403
+        assert client.get(f"/api/v1/reports/{cid}/export?format=pdf", headers=a["headers_parent"]).status_code == 422
+
+        ids = {s["id"] for s in client.get(f"/api/v1/reports/{cid}/suggestions", headers=a["headers_parent"]).json()["items"]}
+        assert "enable_break_reminder" in ids
+        assert client.get(f"/api/v1/reports/{cid}/suggestions", headers=b["headers_parent"]).status_code == 403
+
+
+def test_nc6_focus_commands():
+    """NC-6: FOCUS_START / FOCUS_STOP kiểm kiểu, tới thiết bị qua WebSocket, child-view không gọi được."""
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "focus@example.com")
+        url = f"/api/v1/commands/{a['child_id']}/urgent"
+        for bad in ({"minutes": 4}, {"minutes": 241}, {"minutes": "30"}, {"minutes": 30, "reason": "x" * 121}):
+            assert client.post(url, json={"type": "FOCUS_START", "payload": bad}, headers=a["headers_parent"]).status_code == 422
+
+        child_view = client.get("/api/v1/auth/me", headers=a["headers_parent"]).json()["children"][0]["child_view_token"]
+        client.cookies.clear()
+        assert client.post(
+            url, json={"type": "FOCUS_START", "payload": {"minutes": 30}}, headers={"X-Child-View-Token": child_view}
+        ).status_code == 401
+
+        with client.websocket_connect(f"/ws/device/{a['device_id']}", headers=a["headers_device"]) as ws:
+            assert client.post(
+                url, json={"type": "FOCUS_START", "payload": {"minutes": 30, "reason": "Làm bài"}}, headers=a["headers_parent"]
+            ).status_code == 200
+            msg = ws.receive_json()
+            assert msg["type"] == "FOCUS_START" and msg["payload"] == {"minutes": 30, "reason": "Làm bài"}
+            client.post(url, json={"type": "FOCUS_STOP", "payload": {"x": 1}}, headers=a["headers_parent"])
+            assert ws.receive_json()["type"] == "FOCUS_STOP"
+
+
+def test_nc4_reminders():
+    """NC-4: nhắc nhở của phụ huynh, thiết bị chỉ thấy của đúng trẻ, chống IDOR, đẩy SYNC_REMINDERS."""
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "rem-a@example.com")
+        b = _register_and_pair_device(client, "rem-b@example.com")
+        url = f"/api/v1/reminders/{a['child_id']}"
+        for bad in ({"title": "", "due_in_minutes": 5}, {"title": "x" * 61, "due_in_minutes": 5},
+                    {"title": "Toán", "due_in_minutes": 0}, {"title": "Toán", "due_in_minutes": 5, "remind_before_minutes": [0]}):
+            assert client.post(url, json=bad, headers=a["headers_parent"]).status_code == 422, bad
+        assert client.post(url, json={"title": "Toán", "due_in_minutes": 5}, headers=b["headers_parent"]).status_code == 403
+
+        with client.websocket_connect(f"/ws/device/{a['device_id']}", headers=a["headers_device"]) as ws:
+            created = client.post(
+                url, json={"title": "<b>Làm bài Toán</b>", "due_in_minutes": 12}, headers=a["headers_parent"]
+            )
+            assert created.status_code == 201
+            assert ws.receive_json()["type"] == "SYNC_REMINDERS"
+        rid = created.json()["id"]
+        assert created.json()["remind_before_minutes"] == [10, 5, 1]
+
+        items = client.get("/api/v1/device/reminders", headers=a["headers_device"]).json()["items"]
+        assert [i["id"] for i in items] == [rid] and items[0]["due_ts"] > int(time.time())
+        assert client.get("/api/v1/device/reminders", headers=b["headers_device"]).json()["items"] == []
+        assert client.get(url, headers=b["headers_parent"]).status_code == 403
+        assert client.delete(f"{url}/{rid}", headers=b["headers_parent"]).status_code == 403
+        assert client.delete(f"/api/v1/reminders/{b['child_id']}/{rid}", headers=b["headers_parent"]).status_code == 404
+
+        assert client.delete(f"{url}/{rid}", headers=a["headers_parent"]).status_code == 200
+        assert client.get(url, headers=a["headers_parent"]).json()["items"] == []
+        client.post(f"/api/v1/enroll/revoke/{a['device_id']}", headers=a["headers_parent"])
+        assert client.get("/api/v1/device/reminders", headers=a["headers_device"]).status_code == 403
+
+
+def test_nc7_tasks_lifecycle():
+    """NC-7: giao, báo xong, duyệt một lần, thưởng đúng số phút qua ADD_TIME kèm task_id."""
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "task-a@example.com")
+        b = _register_and_pair_device(client, "task-b@example.com")
+        base = f"/api/v1/tasks/{a['child_id']}"
+        assert client.post(base, json={"title": "Dọn phòng", "reward_minutes": 121}, headers=a["headers_parent"]).status_code == 422
+        task = client.post(base, json={"title": "Dọn phòng", "reward_minutes": 15}, headers=a["headers_parent"]).json()
+        tid = task["id"]
+
+        # Duyệt khi trẻ chưa báo xong -> 409; thiết bị của trẻ khác không claim được
+        assert client.post(f"{base}/{tid}/review", json={"status": "APPROVED"}, headers=a["headers_parent"]).status_code == 409
+        assert client.post(f"/api/v1/device/tasks/{tid}/claim", json={}, headers=b["headers_device"]).status_code == 404
+        assert [t["id"] for t in client.get("/api/v1/device/tasks", headers=a["headers_device"]).json()["items"]] == [tid]
+
+        claim = client.post(f"/api/v1/device/tasks/{tid}/claim", json={"note": "Con xong rồi"}, headers=a["headers_device"])
+        assert claim.status_code == 200 and claim.json()["status"] == "CLAIMED"
+        assert client.post(f"/api/v1/device/tasks/{tid}/claim", json={}, headers=a["headers_device"]).status_code == 409
+        assert client.post(f"{base}/{tid}/review", json={"status": "APPROVED"}, headers=b["headers_parent"]).status_code == 403
+
+        with client.websocket_connect(f"/ws/device/{a['device_id']}", headers=a["headers_device"]) as ws:
+            ok = client.post(f"{base}/{tid}/review", json={"status": "APPROVED", "note": "Giỏi lắm"}, headers=a["headers_parent"])
+            assert ok.status_code == 200 and ok.json()["status"] == "APPROVED"
+            msg = ws.receive_json()
+            while msg["type"] == "SYNC_TASKS":  # lệnh SYNC_TASKS lúc tạo nhiệm vụ còn trong hàng đợi, được gửi bù khi nối WS
+                msg = ws.receive_json()
+            assert msg["type"] == "ADD_TIME" and msg["payload"] == {"minutes": 15, "task_id": tid, "parent_note": "Giỏi lắm"}
+        assert client.post(f"{base}/{tid}/review", json={"status": "APPROVED"}, headers=a["headers_parent"]).status_code == 409
+
+        db = SessionLocal()
+        try:
+            granted = db.query(Event).filter(Event.type == "override_granted", Event.child_id == a["child_id"]).all()
+        finally:
+            db.close()
+        assert [e.duration_sec for e in granted] == [15 * 60]
+
+        # Từ chối kèm lời nhắn
+        t2 = client.post(base, json={"title": "Rửa bát", "reward_minutes": 10}, headers=a["headers_parent"]).json()["id"]
+        client.post(f"/api/v1/device/tasks/{t2}/claim", json={}, headers=a["headers_device"])
+        rej = client.post(f"{base}/{t2}/review", json={"status": "REJECTED", "note": "Chưa sạch"}, headers=a["headers_parent"])
+        assert rej.json()["status"] == "REJECTED" and rej.json()["parent_note"] == "Chưa sạch"
+        assert client.delete(f"{base}/{t2}", headers=b["headers_parent"]).status_code == 403
+        assert client.delete(f"{base}/{t2}", headers=a["headers_parent"]).status_code == 200
+
+        # "Xóa toàn bộ dữ liệu của con tôi" xóa luôn nhiệm vụ và nhắc nhở
+        client.post(f"/api/v1/reminders/{a['child_id']}", json={"title": "Toán", "due_in_minutes": 30}, headers=a["headers_parent"])
+        assert client.delete(f"/api/v1/children/{a['child_id']}/data", headers=a["headers_parent"]).status_code == 200
+        assert client.get(base, headers=a["headers_parent"]).json()["items"] == []
+        assert client.get(f"/api/v1/reminders/{a['child_id']}", headers=a["headers_parent"]).json()["items"] == []
+
+
+def test_nc5_notifications():
+    """NC-5: mỗi loại sinh đúng một thông báo, chống lặp 1 giờ, chỉ chủ nhân đọc được, đánh dấu đã đọc."""
+    from contextlib import ExitStack
+
+    import main as main_module
+    from models import Device
+
+    reset_test_db()
+    sent, patches = _sent_mails()
+    with ExitStack() as stack, TestClient(app) as client:
+        for p in patches:
+            stack.enter_context(p)
+        a = _register_and_pair_device(client, "notif-a@example.com")
+        b = _register_and_pair_device(client, "notif-b@example.com")
+        req = {"device_id": a["device_id"], "child_id": a["child_id"], "request_type": "TIME_EXTENSION", "subject": "15", "reason": "Con xin thêm"}
+        for _ in range(2):  # lần 2 trong cùng giờ bị gộp
+            client.post("/api/v1/requests", json=req, headers=a["headers_device"])
+
+        tid = client.post(f"/api/v1/tasks/{a['child_id']}", json={"title": "Đọc sách", "reward_minutes": 10}, headers=a["headers_parent"]).json()["id"]
+        client.post(f"/api/v1/device/tasks/{tid}/claim", json={}, headers=a["headers_device"])
+
+        now_ts = int(time.time())
+        special = [
+            {"idempotency_key": f"nt-{s}", "ts": now_ts, "device_id": a["device_id"], "child_id": a["child_id"],
+             "type": "quota_warning", "subject": s, "duration_sec": 0, "policy_id": "p"}
+            for s in ("clock_tamper_detected", "agent_stopping", "offline_expired")
+        ]
+        assert client.post("/api/v1/events/batch", json=special, headers=a["headers_device"]).status_code == 201
+
+        db = SessionLocal()
+        try:
+            dev = db.query(Device).filter(Device.id == a["device_id"]).first()
+            dev.is_online = True
+            dev.last_heartbeat_at = dev.last_heartbeat_at.replace(year=2020)
+            db.commit()
+        finally:
+            db.close()
+        assert main_module.run_offline_scan_once() == 1
+        assert main_module.run_offline_scan_once() == 0  # đã đánh dấu ngoại tuyến
+
+        res = client.get("/api/v1/notifications", headers=a["headers_parent"]).json()
+        kinds = sorted(n["kind"] for n in res["items"])
+        assert kinds == sorted(["CHILD_REQUEST", "TASK_CLAIMED", "CLOCK_TAMPER", "AGENT_STOPPED", "POLICY_EXPIRED", "DEVICE_OFFLINE"])
+        assert res["unread_count"] == 6 and len(sent) == 6
+
+        assert client.get("/api/v1/notifications", headers=b["headers_parent"]).json()["items"] == []
+        first = res["items"][0]["id"]
+        assert client.post(f"/api/v1/notifications/{first}/read", headers=b["headers_parent"]).status_code == 404
+        assert client.post(f"/api/v1/notifications/{first}/read", headers=a["headers_parent"]).status_code == 200
+        assert client.get("/api/v1/notifications?unread=1", headers=a["headers_parent"]).json()["unread_count"] == 5
+        assert client.post("/api/v1/notifications/read-all", headers=a["headers_parent"]).json()["marked"] == 5
+        assert client.get("/api/v1/notifications?unread=1", headers=a["headers_parent"]).json()["items"] == []
+
+
+def test_nc11a_password_reset():
+    """NC-11a: không lộ email, token một lần có hạn, hủy phiên cũ, tài khoản TOTP bắt buộc mã."""
+    import re
+    from contextlib import ExitStack
+
+    from models import PasswordReset
+    from security import totp_now
+
+    reset_test_db()
+    sent, patches = _sent_mails()
+    with ExitStack() as stack, TestClient(app) as client:
+        for p in patches:
+            stack.enter_context(p)
+        creds = {"email": "reset@example.com", "password": "MatKhauCu@2026"}
+        client.post("/api/v1/auth/register", json={**creds, "full_name": "Phụ huynh Reset"})
+        old = client.post("/api/v1/auth/login", json=creds).json()
+        old_headers = {"Authorization": f"Bearer {old['access_token']}"}
+
+        known = client.post("/api/v1/auth/password/forgot", json={"email": creds["email"]})
+        unknown = client.post("/api/v1/auth/password/forgot", json={"email": "khong-co@example.com"})
+        assert known.status_code == unknown.status_code == 202 and known.json() == unknown.json()
+        assert len(sent) == 1
+        token = re.search(r"reset_token=([\w-]+)", sent[0][2]).group(1)
+
+        db = SessionLocal()
+        try:
+            assert db.query(PasswordReset).one().token_hash != token  # chỉ lưu bản băm
+        finally:
+            db.close()
+
+        assert client.post("/api/v1/auth/password/reset", json={"token": token, "new_password": "ngan"}).status_code == 422
+        assert client.post("/api/v1/auth/password/reset", json={"token": token, "new_password": "MatKhauMoi@2026"}).status_code == 200
+        assert client.post("/api/v1/auth/password/reset", json={"token": token, "new_password": "MatKhauKhac@2026"}).status_code == 400
+        client.cookies.clear()
+        assert client.get("/api/v1/auth/me", headers=old_headers).status_code == 401  # phiên cũ bị hủy
+        assert client.post("/api/v1/auth/login", json=creds).status_code == 401
+        assert client.post("/api/v1/auth/login", json={**creds, "password": "MatKhauMoi@2026"}).status_code == 200
+
+        # Token hết hạn bị từ chối
+        client.post("/api/v1/auth/password/forgot", json={"email": creds["email"]})
+        token2 = re.search(r"reset_token=([\w-]+)", sent[-1][2]).group(1)
+        db = SessionLocal()
+        try:
+            row = db.query(PasswordReset).filter(PasswordReset.used_at.is_(None)).one()
+            row.expires_at = row.expires_at.replace(year=2020)
+            db.commit()
+        finally:
+            db.close()
+        assert client.post("/api/v1/auth/password/reset", json={"token": token2, "new_password": "MatKhauMoi2@2026"}).status_code == 400
+
+        # Tài khoản bật TOTP: thiếu mã thì không đặt lại được
+        reg = client.post("/api/v1/auth/register", json={"email": "reset2fa@example.com", "password": "MatKhauCu@2026",
+                                                         "full_name": "Hai lớp", "enable_totp": True}).json()
+        client.post("/api/v1/auth/password/forgot", json={"email": "reset2fa@example.com"})
+        token3 = re.search(r"reset_token=([\w-]+)", sent[-1][2]).group(1)
+        assert client.post("/api/v1/auth/password/reset", json={"token": token3, "new_password": "MatKhauMoi@2026"}).status_code == 401
+        assert client.post("/api/v1/auth/password/reset", json={"token": token3, "new_password": "MatKhauMoi@2026",
+                                                                "totp_code": totp_now(reg["totp_secret"])}).status_code == 200
+
+
+def test_device_requests_and_proxy_headers():
+    """Mục 1.1: thiết bị lấy được kết quả duyệt khi lỡ WebSocket; mục 1.3: không tin X-Forwarded-For."""
+    import main as main_module
+
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "devreq-a@example.com")
+        b = _register_and_pair_device(client, "devreq-b@example.com")
+        rid = client.post("/api/v1/requests", json={
+            "device_id": a["device_id"], "child_id": a["child_id"], "request_type": "TIME_EXTENSION",
+            "subject": "15", "reason": "Con xin thêm"}, headers=a["headers_device"]).json()["id"]
+        client.post(f"/api/v1/requests/{rid}/review", json={"status": "REJECTED", "parent_response_note": "Mai nhé"},
+                    headers=a["headers_parent"])
+        items = client.get("/api/v1/device/requests", headers=a["headers_device"]).json()["items"]
+        assert items[0]["id"] == rid and items[0]["status"] == "REJECTED" and items[0]["parent_note"] == "Mai nhé"
+        assert client.get("/api/v1/device/requests", headers=b["headers_device"]).json()["items"] == []
+        assert client.get("/api/v1/device/requests").status_code == 401
+    assert main_module.server_run_options()["proxy_headers"] is False
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -1540,5 +1879,21 @@ if __name__ == "__main__":
     print("[PASS] Chính sách: từ chối trường lạ, lưu lịch 7x48 & quy tắc app (không dùng hash giả)")
     test_me_returns_csrf_for_cookie_only_session()
     print("[PASS] /auth/me trả CSRF token cho phiên chỉ dùng Cookie")
+    test_nc1_nc4_policy_fields_signed()
+    print("[PASS] test_nc1_nc4_policy_fields_signed")
+    test_series_export_suggestions()
+    print("[PASS] test_series_export_suggestions")
+    test_nc6_focus_commands()
+    print("[PASS] test_nc6_focus_commands")
+    test_nc4_reminders()
+    print("[PASS] test_nc4_reminders")
+    test_nc7_tasks_lifecycle()
+    print("[PASS] test_nc7_tasks_lifecycle")
+    test_nc5_notifications()
+    print("[PASS] test_nc5_notifications")
+    test_nc11a_password_reset()
+    print("[PASS] test_nc11a_password_reset")
+    test_device_requests_and_proxy_headers()
+    print("[PASS] test_device_requests_and_proxy_headers")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
