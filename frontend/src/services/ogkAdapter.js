@@ -221,6 +221,13 @@ const describeAudit = (log) => {
 
 // Tổng số phút dùng máy theo từng ngày trong 7 ngày gần nhất (từ các sự kiện F3 của báo cáo tuần)
 const buildWeeklyUsage = (weekSummary) => {
+  // Mục 1.2: server đã tính sẵn 7 ngày (daily_series); chỉ tự cộng từ sự kiện khi server cũ chưa có trường này
+  if (Array.isArray(weekSummary?.daily_series) && weekSummary.daily_series.length) {
+    return weekSummary.daily_series.map(({ date, minutes }) => {
+      const [y, m, d] = date.split('-').map(Number);
+      return { day: WEEKDAY_LABELS[new Date(y, m - 1, d).getDay()], minutes: Math.round(minutes) };
+    });
+  }
   const days = [];
   for (let i = 6; i >= 0; i--) {
     const d = new Date();

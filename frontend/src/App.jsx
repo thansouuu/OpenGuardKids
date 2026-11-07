@@ -560,6 +560,10 @@ export default function App() {
         onRegister={handleRegister}
         onLogout={handleLogout}
         onProfileChanged={loadAll}
+        childId={childId}
+        rawPolicy={raw.policy}
+        rawWeekSummary={raw.weekSummary}
+        onPatchPolicy={updatePolicy}
         onApproveRequest={handleApproveRequest}
         onRejectRequest={handleRejectRequest}
         onUpdateRequestReply={handleUpdateRequestReply}

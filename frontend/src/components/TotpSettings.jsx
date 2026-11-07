@@ -1,11 +1,12 @@
 // File: src/components/TotpSettings.jsx
 // Xác thực 2 lớp TOTP cho tài khoản Phụ huynh (F5, điểm cộng).
-// Luồng: Thiết lập (server sinh khóa, CHƯA bật) -> nhập khóa vào app Authenticator -> nhập mã 6 số đầu tiên để xác nhận -> bật.
+// Luồng: Thiết lập (server sinh khóa, CHƯA bật) -> quét QR (NC-2) hoặc nhập khóa vào app Authenticator -> nhập mã 6 số đầu tiên để xác nhận -> bật.
 // Tắt: bắt buộc nhập lại mật khẩu và mã hiện tại. Khóa chỉ hiện trong lúc thiết lập, không lưu trong trình duyệt.
 import { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { getErrorMessage } from '../services/api';
 import ogkApi from '../services/ogkApi';
+import TotpQr from './TotpQr';
 
 export default function TotpSettings({ enabled, onChanged, onNotify }) {
   const [setup, setSetup] = useState(null); // { totp_secret, totp_uri }
@@ -93,8 +94,11 @@ export default function TotpSettings({ enabled, onChanged, onNotify }) {
       {!enabled && setup && (
         <form onSubmit={confirmEnable} className="space-y-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
           <p className="text-xs font-semibold text-slate-700">
-            1. Trong ứng dụng Authenticator, chọn thêm tài khoản bằng <em>khóa thiết lập</em> (nhập thủ công) và dán khóa
-            sau (hiệu lực 10 phút):
+            1. Mở ứng dụng Authenticator và quét mã QR (hiệu lực 10 phút):
+          </p>
+          {setup.totp_uri && <TotpQr uri={setup.totp_uri} />}
+          <p className="text-xs text-slate-500">
+            Không quét được? Chọn thêm tài khoản bằng <em>khóa thiết lập</em> (nhập thủ công) và dán khóa sau:
           </p>
           <code className="block p-2 rounded-lg bg-white border border-slate-200 text-xs font-mono break-all select-all">
             {setup.totp_secret}

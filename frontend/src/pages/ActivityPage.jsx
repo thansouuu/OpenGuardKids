@@ -1,14 +1,18 @@
 // File: src/pages/ActivityPage.jsx
 // Báo cáo hoạt động (F3)
 import { Doughnut, Bar } from '../components/LazyCharts';
+import { HourlyUsageCard, ReportToolbar, SuggestionsCard } from '../components/AdvancedFeatures';
 
-export default function ActivityPage({ data, onWipeChildData, wipeConfirming, setWipeConfirming, donutChartData, barChartData }) {
+export default function ActivityPage({ data, onWipeChildData, wipeConfirming, setWipeConfirming, donutChartData, barChartData, childId, onNotify, onPatchPolicy, rawWeekSummary }) {
   return (
         <div className="space-y-5">
           <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs">
-            <h2 className="text-lg md:text-xl font-bold text-slate-900">
-              Báo cáo Hoạt động & Biểu đồ Tổng quan
-            </h2>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <h2 className="text-lg md:text-xl font-bold text-slate-900">
+                Báo cáo Hoạt động & Biểu đồ Tổng quan
+              </h2>
+              <ReportToolbar childId={childId} onNotify={onNotify} />
+            </div>
             <p className="text-xs text-slate-500 mt-1">
               Chỉ thống kê tên ứng dụng, tên miền và thời lượng sử dụng; tôn trọng quyền riêng tư của con.
             </p>
@@ -28,6 +32,9 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
               </div>
             </div>
           </div>
+
+          <SuggestionsCard childId={childId} onPatchPolicy={onPatchPolicy} onNotify={onNotify} />
+          <HourlyUsageCard weekSummary={rawWeekSummary} />
 
           {/* F3: số lần bị chặn, top 10 ứng dụng, top 10 tên miền (chỉ tên .exe và tên miền cấp hai - NT2) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
