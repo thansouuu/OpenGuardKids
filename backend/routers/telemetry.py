@@ -34,6 +34,8 @@ from security import (
     get_current_parent,
     verify_child_ownership,
 )
+from notify import notify_from_event
+from rate_limit import URGENT_LIMIT, rate_limit
 from ws_manager import ws_manager
 
 router = APIRouter(tags=["Telemetry, Heartbeat 60s & Urgent WebSocket (2.3, F3, F4)"])
@@ -130,6 +132,7 @@ def ingest_events_batch(
         )
         db.add(ev)
         inserted_events.append(ev)
+        notify_from_event(db, device, item.type, item.subject)  # NC-5: chỉnh đồng hồ, dừng agent, hết hạn ngoại tuyến
 
     if inserted_events:
         db.commit()
@@ -141,7 +144,7 @@ def ingest_events_batch(
     }
 
 
-@router.post("/api/v1/commands/{child_id}/urgent")
+@router.post("/api/v1/commands/{child_id}/urgent", dependencies=[Depends(rate_limit("urgent", URGENT_LIMIT))])
 async def send_urgent_command(
     child_id: int,
     payload: UrgentCommandRequest,

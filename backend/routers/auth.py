@@ -10,6 +10,7 @@ Mục đích: Xác thực Phụ huynh & Quản lý hồ sơ Gia đình (Mục F4
 """
 
 import datetime
+import hashlib
 import os
 import secrets
 import time
@@ -20,10 +21,13 @@ from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models import Child, User
-from rate_limit import LOGIN_LIMIT, REGISTER_LIMIT, rate_limit
+from mailer import send_mail
+from models import Child, PasswordReset, User
+from rate_limit import FORGOT_LIMIT, RESET_LIMIT, LOGIN_LIMIT, REGISTER_LIMIT, rate_limit
 from routers.policy import ensure_default_policy_for_child
 from schemas import (
+    ForgotPasswordRequest,
+    ResetPasswordRequest,
     ChildCreateRequest,
     ChildSummaryOut,
     DeviceSummaryOut,
@@ -34,6 +38,7 @@ from schemas import (
     TotpDisableRequest,
 )
 from security import (
+    ACTIVE_SESSIONS,
     LOGIN_LOCKOUT_MINUTES,
     LOGIN_MAX_FAILED_ATTEMPTS,
     SESSION_EXPIRE_HOURS,
@@ -413,3 +418,76 @@ def create_child_profile(
         child_view_token=new_child.child_view_token,
         devices=[],
     )
+
+
+# ------------------------------------------------------------------------------
+# NC-11a: QUÊN MẬT KHẨU
+# ------------------------------------------------------------------------------
+RESET_TOKEN_TTL = datetime.timedelta(minutes=30)
+RESET_GENERIC_MESSAGE = "Nếu email đã đăng ký, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu (hạn 30 phút)."
+RESET_INVALID_MESSAGE = "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn."
+
+
+def _hash_reset_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+@router.post(
+    "/password/forgot",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(rate_limit("forgot", FORGOT_LIMIT))],
+)
+def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    """
+    Luôn trả 202 với cùng thông báo, dù email có tồn tại hay không (không lộ email - BE-11).
+    Token ngẫu nhiên 32 byte chỉ lưu bản băm, sống 30 phút, dùng một lần; thư gửi qua mailer.py.
+    """
+    user = db.query(User).filter(User.email == payload.email.strip().lower()).first()
+    if user:
+        db.query(PasswordReset).filter(PasswordReset.user_id == user.id, PasswordReset.used_at.is_(None)).delete(
+            synchronize_session=False
+        )
+        token = secrets.token_urlsafe(32)
+        db.add(
+            PasswordReset(user_id=user.id, token_hash=_hash_reset_token(token), expires_at=_utcnow() + RESET_TOKEN_TTL)
+        )
+        db.commit()
+        link = f"{os.getenv('OGK_WEB_URL', 'http://localhost:5173').rstrip('/')}/?reset_token={token}"
+        send_mail(
+            user.email,
+            "OpenGuard Kids: đặt lại mật khẩu",
+            f"Chào {user.full_name},\n\nBấm liên kết sau để đặt mật khẩu mới (hạn 30 phút, dùng một lần):\n{link}\n\n"
+            "Nếu bạn không yêu cầu, hãy bỏ qua thư này.",
+        )
+    return {"message": RESET_GENERIC_MESSAGE}
+
+
+@router.post("/password/reset", dependencies=[Depends(rate_limit("reset", RESET_LIMIT))])
+def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
+    """Đặt mật khẩu mới bằng token còn hạn. Tài khoản bật TOTP bắt buộc thêm mã 6 số; xong thì hủy mọi phiên cũ."""
+    row = db.query(PasswordReset).filter(PasswordReset.token_hash == _hash_reset_token(payload.token)).first()
+    now = _utcnow()
+    if not row or row.used_at is not None or row.expires_at < now:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=RESET_INVALID_MESSAGE)
+    user = db.query(User).filter(User.id == row.user_id).first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=RESET_INVALID_MESSAGE)
+
+    if user.totp_secret:
+        try:
+            secret = decrypt_secret(user.totp_secret)
+        except Exception:
+            secret = ""
+        step = verify_totp(secret, (payload.totp_code or "").strip())
+        if step is None or step <= _LAST_TOTP_STEP.get(user.id, -1):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=TOTP_REQUIRED_MESSAGE)
+        _LAST_TOTP_STEP[user.id] = step
+
+    user.password_hash = hash_password(payload.new_password)
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    row.used_at = now
+    db.commit()
+    for jti in [jti for jti, info in ACTIVE_SESSIONS.items() if info.get("user_id") == user.id]:
+        ACTIVE_SESSIONS.pop(jti, None)
+    return {"message": "Đã đặt lại mật khẩu. Vui lòng đăng nhập bằng mật khẩu mới."}

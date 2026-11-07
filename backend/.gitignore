@@ -1,2 +1,5 @@
 # BE-10: chứng chỉ & khóa riêng TLS sinh bởi gen_cert.py — không commit
 certs/
+
+# NC-5/NC-11a: thư chưa gửi qua SMTP được ghi ra đây khi chạy lab
+outbox/

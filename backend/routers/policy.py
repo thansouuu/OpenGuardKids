@@ -99,6 +99,11 @@ def build_signable_policy_payload(policy: Policy) -> Dict[str, Any]:
         "custom_blacklist": json.loads(policy.custom_blacklist_json),
         "custom_whitelist": json.loads(policy.custom_whitelist_json),
         "permanent_whitelist_nt6": PERMANENT_WHITELIST_NT6,
+        # NC-1, NC-4: nằm trong phần ký HMAC; agent ký các khóa này khi gói chính sách có chúng
+        "offline_weekday_limit_minutes": policy.offline_weekday_limit_minutes,
+        "offline_weekend_limit_minutes": policy.offline_weekend_limit_minutes,
+        "break_reminder_minutes": policy.break_reminder_minutes,
+        "break_length_minutes": policy.break_length_minutes,
     }
 
 
@@ -270,6 +275,15 @@ async def update_policy(
         policy.custom_blacklist_json = json.dumps(payload.custom_blacklist)
     if payload.custom_whitelist is not None:
         policy.custom_whitelist_json = json.dumps(payload.custom_whitelist)
+    for field in (
+        "offline_weekday_limit_minutes",
+        "offline_weekend_limit_minutes",
+        "break_reminder_minutes",
+        "break_length_minutes",
+    ):
+        value = getattr(payload, field)
+        if value is not None:
+            setattr(policy, field, value)
 
     # Tăng version +1 và tính lại chữ ký HMAC-SHA256 (F4 BẮT BUỘC); khóa chính giữ nguyên (BE-15)
     policy.version += 1

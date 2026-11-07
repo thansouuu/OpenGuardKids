@@ -6,6 +6,7 @@ Mục đích: Điểm khởi chạy máy chủ FastAPI (OGK-Server), cấu hình
 """
 
 import asyncio
+import datetime
 from contextlib import asynccontextmanager
 import logging
 import os
@@ -23,9 +24,10 @@ from sqlalchemy.orm import Session
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from database import SessionLocal, get_db, init_db
-from models import Event
+from models import Event, Notification, PasswordReset
+from notify import scan_offline_devices
 from rate_limit import GLOBAL_API_LIMIT, client_ip, limiter, too_many_requests
-from routers import auth, enroll, policy, reports, telemetry
+from routers import auth, enroll, features, policy, reports, telemetry
 
 logger = logging.getLogger("ogk.server")
 
@@ -49,6 +51,11 @@ def purge_expired_events_90d(db: Optional[Session] = None) -> int:
             .filter(Event.ts < cutoff_ts)
             .delete(synchronize_session=False)
         )
+        # Thông báo (NC-5) giữ cùng thời hạn 90 ngày; token đặt lại mật khẩu đã hết hạn thì xóa luôn (NC-11a)
+        cutoff_dt = datetime.datetime.fromtimestamp(cutoff_ts, datetime.timezone.utc).replace(tzinfo=None)
+        db.query(Notification).filter(Notification.created_at < cutoff_dt).delete(synchronize_session=False)
+        now_dt = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+        db.query(PasswordReset).filter(PasswordReset.expires_at < now_dt).delete(synchronize_session=False)
         db.commit()
         return deleted_count
     finally:
@@ -71,6 +78,24 @@ def run_retention_once() -> bool:
         return False
 
 
+def run_offline_scan_once() -> int:
+    """NC-5: thiết bị không có heartbeat quá 10 phút -> ngoại tuyến + thông báo cho phụ huynh."""
+    db = SessionLocal()
+    try:
+        return scan_offline_devices(db)
+    except Exception:
+        logger.exception("Quét thiết bị mất kết nối thất bại, sẽ thử lại sau")
+        return 0
+    finally:
+        db.close()
+
+
+async def _offline_device_worker() -> None:
+    while True:
+        await asyncio.sleep(60)
+        run_offline_scan_once()
+
+
 async def _background_retention_worker() -> None:
     """Tác vụ nền định kỳ chạy mỗi 6 giờ để xóa dữ liệu sự kiện cũ hơn 90 ngày."""
     while True:
@@ -84,10 +109,12 @@ async def lifespan(app: FastAPI):
     init_db()
     purge_expired_events_90d()
     cleanup_task = asyncio.create_task(_background_retention_worker())
+    offline_task = asyncio.create_task(_offline_device_worker())
     try:
         yield
     finally:
         cleanup_task.cancel()
+        offline_task.cancel()
 
 
 app = FastAPI(
@@ -121,8 +148,6 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -135,6 +160,7 @@ app.include_router(enroll.router)
 app.include_router(policy.router)
 app.include_router(telemetry.router)
 app.include_router(reports.router)
+app.include_router(features.router)
 
 
 @app.get("/demo", tags=["Frontend Demo UI"], include_in_schema=False)
@@ -177,6 +203,9 @@ def server_run_options() -> dict:
     options = {
         "host": os.getenv("OGK_HOST", "127.0.0.1"),
         "reload": os.getenv("OGK_RELOAD", "").strip() == "1",
+        # Mục 1.3: không tin X-Forwarded-For (uvicorn mặc định tin header này từ 127.0.0.1, ai trên máy chủ cũng
+        # gửi được IP giả vào nhật ký kiểm toán). Chạy sau reverse proxy thật thì bật lại và khai báo IP proxy.
+        "proxy_headers": False,
     }
     if os.path.exists(TLS_CERT_FILE) and os.path.exists(TLS_KEY_FILE):
         options.update(port=8443, ssl_certfile=TLS_CERT_FILE, ssl_keyfile=TLS_KEY_FILE)
