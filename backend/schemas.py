@@ -345,6 +345,11 @@ class PolicyUpdateRequest(BaseModel):
     custom_blacklist: Optional[List[str]] = None
     custom_whitelist: Optional[List[str]] = None
     apply_age_preset: Optional[str] = Field(default=None, pattern="^(6-11|12-15)$")
+    # NC-1: mức an toàn khi mất kết nối; NC-4: nhắc nghỉ giải lao (0 = tắt)
+    offline_weekday_limit_minutes: Optional[int] = Field(default=None, ge=0, le=1440)
+    offline_weekend_limit_minutes: Optional[int] = Field(default=None, ge=0, le=1440)
+    break_reminder_minutes: Optional[int] = Field(default=None, ge=0, le=180)
+    break_length_minutes: Optional[int] = Field(default=None, ge=1, le=30)
 
     @field_validator("weekly_schedule")
     @classmethod
@@ -381,6 +386,10 @@ class PolicyResponse(BaseModel):
     custom_blacklist: List[str]
     custom_whitelist: List[str]
     permanent_whitelist_nt6: List[str]
+    offline_weekday_limit_minutes: int = 30
+    offline_weekend_limit_minutes: int = 45
+    break_reminder_minutes: int = 0
+    break_length_minutes: int = 5
     hmac_signature: str
     updated_at: str
 
@@ -442,7 +451,7 @@ URGENT_REASON_MAX_LENGTH = 200
 
 
 class UrgentCommandRequest(BaseModel):
-    type: str = Field(..., pattern="^(LOCK_NOW|UNLOCK|ADD_TIME|WIPE_LOCAL_CACHE|SYNC_POLICY)$")
+    type: str = Field(..., pattern="^(LOCK_NOW|UNLOCK|ADD_TIME|WIPE_LOCAL_CACHE|SYNC_POLICY|FOCUS_START|FOCUS_STOP)$")
     payload: Dict[str, Any] = Field(default_factory=dict)
     device_id: Optional[str] = None
 
@@ -463,6 +472,17 @@ class UrgentCommandRequest(BaseModel):
                     f"payload.minutes của ADD_TIME phải trong khoảng {ADD_TIME_MIN_MINUTES}..{ADD_TIME_MAX_MINUTES}."
                 )
             self.payload = {**self.payload, "minutes": minutes}
+        if self.type == "FOCUS_START":
+            # NC-6: giờ tập trung 5..240 phút, lý do (nếu có) tối đa 120 ký tự
+            minutes = self.payload.get("minutes")
+            if isinstance(minutes, bool) or not isinstance(minutes, int) or not 5 <= minutes <= 240:
+                raise ValueError("payload.minutes của FOCUS_START phải là số nguyên 5..240.")
+            reason = self.payload.get("reason", "")
+            if not isinstance(reason, str) or len(reason) > 120:
+                raise ValueError("payload.reason của FOCUS_START phải là chuỗi tối đa 120 ký tự.")
+            self.payload = {"minutes": minutes, "reason": reason}
+        if self.type == "FOCUS_STOP":
+            self.payload = {}
         if self.type in ("LOCK_NOW", "UNLOCK") and "reason" in self.payload:
             reason = self.payload["reason"]
             if not isinstance(reason, str) or len(reason) > URGENT_REASON_MAX_LENGTH:
@@ -509,3 +529,67 @@ class UnlockRequestOut(BaseModel):
     parent_response_note: Optional[str] = None
     created_at: str
     reviewed_at: Optional[str] = None
+
+
+# ==============================================================================
+# 6. TÍNH NĂNG NÂNG CAO: NHẮC NHỞ (NC-4), NHIỆM VỤ (NC-7), QUÊN MẬT KHẨU (NC-11a)
+# ==============================================================================
+
+class ReminderCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(..., min_length=1, max_length=60)
+    due_in_minutes: int = Field(..., ge=1, le=1440)
+    remind_before_minutes: List[int] = Field(default_factory=lambda: [10, 5, 1], max_length=5)
+
+    @field_validator("title")
+    @classmethod
+    def strip_title(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Tiêu đề nhắc nhở không được để trống.")
+        return v.strip()
+
+    @field_validator("remind_before_minutes")
+    @classmethod
+    def check_thresholds(cls, v: List[int]) -> List[int]:
+        if any(not 1 <= m <= 1440 for m in v):
+            raise ValueError("Mỗi mốc nhắc trước phải trong khoảng 1..1440 phút.")
+        return sorted(set(v), reverse=True)
+
+
+class TaskCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(..., min_length=1, max_length=80)
+    reward_minutes: int = Field(..., ge=1, le=120)
+
+    @field_validator("title")
+    @classmethod
+    def strip_title(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Tên nhiệm vụ không được để trống.")
+        return v.strip()
+
+
+class TaskReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: str = Field(..., pattern="^(APPROVED|REJECTED)$")
+    note: str = Field(default="", max_length=500)
+
+
+class TaskClaim(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = Field(default="", max_length=200)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(..., min_length=20, max_length=200)
+    new_password: str = Field(..., min_length=10, description="Mật khẩu mới tối thiểu 10 ký tự (F5)")
+    totp_code: Optional[str] = None
+

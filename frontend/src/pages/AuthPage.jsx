@@ -1,7 +1,32 @@
 // File: src/pages/AuthPage.jsx
-// Đăng nhập / Đăng ký
+// Đăng nhập / Đăng ký / Quên và đặt lại mật khẩu (NC-11a)
+import { ForgotPasswordForm, ResetPasswordForm } from '../components/PasswordRecovery';
 
-export default function AuthPage({ authMode, setAuthMode, nameInput, setNameInput, emailInput, setEmailInput, passwordInput, setPasswordInput, totpInput, setTotpInput, authError, setAuthError, authLoading, handleLoginSubmit }) {
+export default function AuthPage({ authMode, setAuthMode, nameInput, setNameInput, emailInput, setEmailInput, passwordInput, setPasswordInput, totpInput, setTotpInput, authError, setAuthError, authLoading, handleLoginSubmit, resetToken, setResetToken, onNotify }) {
+  const backToLogin = () => {
+    setAuthMode('login');
+    setAuthError('');
+    setResetToken?.(null);
+  };
+  if (authMode === 'forgot' || authMode === 'reset') {
+    return (
+      <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs max-w-md mx-auto">
+        {authMode === 'reset' && resetToken ? (
+          <ResetPasswordForm
+            token={resetToken}
+            onBack={backToLogin}
+            onDone={() => {
+              backToLogin();
+              setPasswordInput('');
+              onNotify?.('Đã đổi mật khẩu. Hãy đăng nhập bằng mật khẩu mới.', 'success');
+            }}
+          />
+        ) : (
+          <ForgotPasswordForm initialEmail={emailInput} onBack={backToLogin} />
+        )}
+      </div>
+    );
+  }
   return (
         <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs max-w-md mx-auto space-y-4">
 
@@ -91,6 +116,18 @@ export default function AuthPage({ authMode, setAuthMode, nameInput, setNameInpu
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-mono tracking-widest"
                 />
               </div>
+            )}
+            {authMode === 'login' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('forgot');
+                  setAuthError('');
+                }}
+                className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
+              >
+                Quên mật khẩu?
+              </button>
             )}
             {authError && (
               <p className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">

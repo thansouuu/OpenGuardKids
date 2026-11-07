@@ -1,6 +1,7 @@
 // File: src/layout/PortalShell.jsx
 // Khung trang web phụ huynh: thanh điều hướng ngang, trạng thái thiết bị, menu và thanh tab trên điện thoại.
-import { Bell, LogOut, Menu, Shield, X } from 'lucide-react';
+import { LogOut, Menu, Shield, X } from 'lucide-react';
+import NotificationBell from '../components/NotificationBell';
 
 const getInitials = (fullName = '') => {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
@@ -120,7 +121,7 @@ function MobileDrawer({
 }
 
 export default function PortalShell({
-  children, data, navItems, mobileBottomTabs, activeRoute, isAuthenticated, pendingRequestsList,
+  children, data, navItems, mobileBottomTabs, activeRoute, isAuthenticated,
   mobileMenuOpen, setMobileMenuOpen, handleSelectRoute, handleLogout,
 }) {
   const flatNav = navItems.flatMap((group) => group.items);
@@ -128,7 +129,7 @@ export default function PortalShell({
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col">
-      <header className="bg-slate-900 text-white sticky top-0 z-20">
+      <header className="bg-slate-900 text-white sticky top-0 z-20 print:hidden">
         <div className="max-w-6xl w-full mx-auto px-4 md:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
@@ -144,19 +145,7 @@ export default function PortalShell({
           </div>
 
           <div className="flex items-center gap-2 md:gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => handleSelectRoute('/requests')}
-              className="relative p-2 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer"
-              aria-label={`Yêu cầu từ con: ${pendingRequestsList.length} đang chờ`}
-            >
-              <Bell className="w-5 h-5" />
-              {pendingRequestsList.length > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-amber-400 text-slate-900 text-[10px] font-bold flex items-center justify-center">
-                  {pendingRequestsList.length}
-                </span>
-              )}
-            </button>
+            <NotificationBell handleSelectRoute={handleSelectRoute} />
             <div className="hidden sm:flex items-center gap-2">
               <div className="w-8 h-8 rounded-full bg-slate-700 text-white font-bold text-[11px] flex items-center justify-center">
                 {getInitials(data?.parent?.name)}
@@ -207,7 +196,7 @@ export default function PortalShell({
         </nav>
       </header>
 
-      <div className="bg-white border-b border-slate-200">
+      <div className="bg-white border-b border-slate-200 print:border-0">
         <div className="max-w-6xl mx-auto px-4 md:px-6 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
           <span>
             Hồ sơ: <strong className="text-slate-800">{data?.child?.name}</strong>
@@ -222,7 +211,7 @@ export default function PortalShell({
       <main className="p-4 md:p-6 pb-24 md:pb-8 max-w-6xl w-full mx-auto space-y-5 flex-1">{children}</main>
 
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 h-16 bg-white border-t border-slate-200 px-2 flex items-center justify-around z-30"
+        className="print:hidden md:hidden fixed bottom-0 inset-x-0 h-16 bg-white border-t border-slate-200 px-2 flex items-center justify-around z-30"
         aria-label="Thanh tab"
       >
         {mobileBottomTabs.map((tab) => {

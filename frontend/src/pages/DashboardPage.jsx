@@ -2,8 +2,9 @@
 // Trang tổng quan
 import { Bell, Sliders, Laptop, Clock, BookOpen } from 'lucide-react';
 import { Doughnut } from '../components/LazyCharts';
+import { FocusCard } from '../components/AdvancedFeatures';
 
-export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, replyInputs, setReplyInputs, screenTime, totalUsedMinutes, remainingEntertainment, studyPercent, policies, maxWeeklyMinutes, overviewGaugeData, triggerApproveWithReason, triggerRejectWithReason, handleSelectRoute }) {
+export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, replyInputs, setReplyInputs, screenTime, totalUsedMinutes, remainingEntertainment, studyPercent, policies, maxWeeklyMinutes, overviewGaugeData, triggerApproveWithReason, triggerRejectWithReason, handleSelectRoute, childId, onNotify }) {
   return (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -23,6 +24,8 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
               <Sliders className="w-3.5 h-3.5 text-amber-600" /> Quản lý Chặn / Cho phép web
             </button>
           </div>
+
+          <FocusCard childId={childId} onNotify={onNotify} isOnline={data?.child?.device?.isOnline} />
 
           {/* Banner khi có yêu cầu chờ duyệt */}
           {data?.child?.pendingRequest && (

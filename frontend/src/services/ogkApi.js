@@ -20,6 +20,23 @@ const ogkApi = {
   reviewRequest: (requestId, body) => api.post(`/requests/${requestId}/review`, body),
   sendUrgentCommand: (childId, body) => api.post(`/commands/${childId}/urgent`, body),
   generatePairingCode: (body) => api.post('/enroll/generate-code', body),
+
+  // Tính năng nâng cao (NC)
+  forgotPassword: (email) => api.post('/auth/password/forgot', { email }),
+  resetPassword: (body) => api.post('/auth/password/reset', body),
+  exportReportCsv: (childId, period) =>
+    api.get(`/reports/${childId}/export`, { params: { period, format: 'csv' }, responseType: 'blob' }),
+  getSuggestions: (childId) => api.get(`/reports/${childId}/suggestions`),
+  getNotifications: (unreadOnly = false) => api.get('/notifications', { params: { unread: unreadOnly ? 1 : 0 } }),
+  markNotificationRead: (id) => api.post(`/notifications/${id}/read`),
+  markAllNotificationsRead: () => api.post('/notifications/read-all'),
+  listReminders: (childId) => api.get(`/reminders/${childId}`),
+  createReminder: (childId, body) => api.post(`/reminders/${childId}`, body),
+  deleteReminder: (childId, id) => api.delete(`/reminders/${childId}/${id}`),
+  listTasks: (childId) => api.get(`/tasks/${childId}`),
+  createTask: (childId, body) => api.post(`/tasks/${childId}`, body),
+  deleteTask: (childId, id) => api.delete(`/tasks/${childId}/${id}`),
+  reviewTask: (childId, id, body) => api.post(`/tasks/${childId}/${id}/review`, body),
 };
 
 export default ogkApi;

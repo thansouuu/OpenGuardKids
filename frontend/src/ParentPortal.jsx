@@ -9,10 +9,12 @@ import DevicesPage from './pages/DevicesPage';
 import LogsPage from './pages/LogsPage';
 import PoliciesPage from './pages/PoliciesPage';
 import RequestsPage from './pages/RequestsPage';
+import TasksPage from './pages/TasksPage';
 
 const PAGES = {
   '/dashboard': DashboardPage,
   '/requests': RequestsPage,
+  '/tasks': TasksPage,
   '/activity': ActivityPage,
   '/policies': PoliciesPage,
   '/logs': LogsPage,

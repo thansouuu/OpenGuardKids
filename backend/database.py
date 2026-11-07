@@ -60,3 +60,24 @@ def init_db() -> None:
     """Khởi tạo toàn bộ các bảng CSDL nếu chưa tồn tại."""
     import models  # noqa: F401
     Base.metadata.create_all(bind=engine)
+    _add_missing_columns()
+
+
+# Cột thêm sau khi CSDL đã có dữ liệu (create_all không sửa bảng cũ): (bảng, cột, kiểu SQL kèm mặc định)
+_ADDED_COLUMNS = [
+    ("policies", "offline_weekday_limit_minutes", "INTEGER NOT NULL DEFAULT 30"),
+    ("policies", "offline_weekend_limit_minutes", "INTEGER NOT NULL DEFAULT 45"),
+    ("policies", "break_reminder_minutes", "INTEGER NOT NULL DEFAULT 0"),
+    ("policies", "break_length_minutes", "INTEGER NOT NULL DEFAULT 5"),
+]
+
+
+def _add_missing_columns() -> None:
+    """Migration tối giản cho SQLite: thêm cột mới có giá trị mặc định vào CSDL đã tạo trước đó (NC-1, NC-4)."""
+    if not DATABASE_URL.startswith("sqlite"):
+        return
+    with engine.begin() as conn:
+        for table, column, ddl in _ADDED_COLUMNS:
+            existing = {row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table});")}
+            if column not in existing:
+                conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl};")

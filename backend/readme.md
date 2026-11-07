@@ -3,11 +3,18 @@
 > **Hạn chót cả nhóm: 22:00 Thứ Sáu 06/11/2026.** **Đóng băng mã 12:00 Thứ Sáu.** Sau giờ này chỉ sửa lỗi nhỏ và nộp, không thêm tính năng.
 > **Người phụ trách:** TV2 (Backend; sửa giao diện web phụ huynh và vẽ lại giao diện máy con). Logic/IPC của máy con là việc của TV1 ([agent/readme.md](../agent/readme.md)). **Kiểm thử thủ công** do TV3 làm, nằm ở [frontend/readme.md](../frontend/readme.md) mục 2B và 2C, **không lặp lại ở đây**.
 > **Tài liệu gốc để đối chiếu:** `MoTa_Doan_QLyViecSuDungPCCuaTre.docx`. **Cách chạy dự án:** xem [start_project.md](../start_project.md).
-> Nội dung cũ của file này (bảng lỗi BE-01…BE-18 đã sửa, cấu trúc thư mục, lược đồ CSDL) còn trong lịch sử git: `git log -- backend/readme.md`. **Chỉ liệt kê việc chưa xong**; đã xong: TOTP 2 lớp cho tài khoản đã có (backend + giao diện, chưa có QR), `test_backend.py` 25/25, `e2e_with_backend.py` 25/25, `.gitignore`, rà tên miền cấm.
+> Nội dung cũ của file này (bảng lỗi BE-01…BE-18 đã sửa, cấu trúc thư mục, lược đồ CSDL) còn trong lịch sử git: `git log -- backend/readme.md`. **Chỉ liệt kê việc chưa xong**; đã xong: TOTP 2 lớp cho tài khoản đã có (backend + giao diện, có QR), `test_backend.py` 33/33, `e2e_with_backend.py` 25/25, `.gitignore`, rà tên miền cấm.
 
 Ký hiệu: ☐ chưa làm · 🔍 đã có mã, cần kiểm tra · 🔴 bắt buộc theo đề · 🟡 nên có · ⚪ tùy chọn · NC-n = tính năng nâng cao số n. **NC-9 chưa có; NC-11b (nhiều phụ huynh) đã được nhóm quyết định TẠM HOÃN, không làm.**
 
 **Hiện trạng:** toàn bộ BE-01…BE-18 đã được sửa. Backend có đủ: Argon2id, khóa tạm 15 phút sau 5 lần sai, giới hạn tần suất theo IP, cookie HttpOnly/SameSite=Lax + CSRF, phiên 12 giờ, logout hủy phiên, mã ghép đôi 8 ký tự hạn 10 phút, token thiết bị 15 phút + refresh, chính sách ký HMAC, nhật ký kiểm toán có `ip_address` và giá trị cũ/mới, báo cáo (`period=day|week`, top 10, số lần chặn, danh sách yêu cầu), xóa dữ liệu của trẻ, tự xóa 90 ngày, TLS, ba vai trò + chống IDOR.
+
+> **Trạng thái 07/11 (nhánh `feature/tv2-nc`):** đã làm xong mục 1 (1.1–1.3), mục 2 (2.1–2.5), toàn bộ backend + web + giao diện máy con của NC-1…NC-8 và NC-11a, rà mục 5. Chi tiết từng việc giữ nguyên bên dưới để đối chiếu.
+> - Mã mới: `routers/features.py` (nhắc nhở, nhiệm vụ, thông báo, `/device/requests`), `notify.py`, `mailer.py`; export/suggestions/`daily_series`/`hourly_series` trong `routers/reports.py`; quên mật khẩu trong `routers/auth.py`; `proxy_headers=False` + `--no-proxy-headers`.
+> - Web: chuông thông báo, trang "Nhiệm vụ & Nhắc nhở", thẻ giờ tập trung (dashboard), Tải CSV + In/Lưu PDF + gợi ý + biểu đồ theo giờ (báo cáo), thẻ "Khi máy con mất mạng / Nhắc nghỉ mắt" (chính sách), QR TOTP (**thêm phụ thuộc `qrcode`**), Quên/Đặt lại mật khẩu.
+> - Máy con (`main_desktop_view.py`): tab "Việc của con" (giờ tập trung, nhắc nhở có đếm ngược, nhiệm vụ "Con đã xong"), băng giờ tập trung + nhắc nhở gần nhất ở đầu cửa sổ. **Chưa chạy pywebview thật**, mới thử HTML với dữ liệu mẫu trong trình duyệt.
+> - Tài liệu: [PRIVACY.md](../PRIVACY.md) mục 2b (mọi bảng, gồm 4 bảng mới); [docs/BAOCAO_SERVER.md](docs/BAOCAO_SERVER.md) gồm ERD, đặc tả giao thức có sơ đồ trình tự + mã lỗi, chương Server, bảo mật, hạn chế. **TV3 chép vào `BaoCao_Suon.md` chương 5.3, 5.5, 6.2, 7, 9.1** (TV2 không sửa tệp báo cáo của TV3).
+> - "Xóa toàn bộ dữ liệu của con tôi" nay xóa cả thông báo, nhắc nhở, nhiệm vụ. CORS chỉ còn cổng 5173.
 
 ---
 
@@ -15,19 +22,19 @@ Ký hiệu: ☐ chưa làm · 🔍 đã có mã, cần kiểm tra · 🔴 bắt 
 
 | # | Mức | Việc | Chi tiết |
 |:-:|:-:|---|---|
-| 1.1 | 🟡 | **Trạng thái yêu cầu của trẻ cho agent ngoại tuyến** | Agent đã xử lý phần nhận `ADD_TIME` / `REQUEST_REJECTED` qua WebSocket/heartbeat (có test đầu-cuối). Còn lại: nếu agent **ngoại tuyến** lúc phụ huynh duyệt thì lệnh nằm trong `pending_commands` (RAM, mất khi restart server, tối đa 50/thiết bị). Thêm `GET /api/v1/device/requests` (xác thực thiết bị) trả các yêu cầu đã duyệt/từ chối kèm lời nhắn; agent gọi mỗi heartbeat (báo TV1 nối). Hoặc ghi rõ hạn chế trong báo cáo |
-| 1.2 | 🔴 nếu thiếu | **Chuỗi dữ liệu theo từng ngày/giờ cho biểu đồ** (đề: "biểu đồ thời lượng theo ngày và theo tuần") | `reports.py` có `period=day|week`. TV3 kiểm tra dữ liệu có đủ vẽ biểu đồ không (frontend/readme.md 2B-II). Nếu chỉ có tổng, thêm chuỗi theo ngày/giờ (`daily_series`, `hourly_series`). Cũng là nền cho NC-3 và NC-8 |
-| 1.3 | 🟡 | Nếu TV3 phát hiện `ip_address` trong nhật ký kiểm toán tin `X-Forwarded-For` do client gửi thì sửa: chỉ tin header khi chạy sau proxy được khai báo | |
+| 1.1 | ✅ | **Trạng thái yêu cầu của trẻ cho agent ngoại tuyến** | Agent đã xử lý phần nhận `ADD_TIME` / `REQUEST_REJECTED` qua WebSocket/heartbeat (có test đầu-cuối). Còn lại: nếu agent **ngoại tuyến** lúc phụ huynh duyệt thì lệnh nằm trong `pending_commands` (RAM, mất khi restart server, tối đa 50/thiết bị). Thêm `GET /api/v1/device/requests` (xác thực thiết bị) trả các yêu cầu đã duyệt/từ chối kèm lời nhắn; agent gọi mỗi heartbeat (báo TV1 nối). Hoặc ghi rõ hạn chế trong báo cáo |
+| 1.2 | ✅ | **Chuỗi dữ liệu theo từng ngày/giờ cho biểu đồ** (đề: "biểu đồ thời lượng theo ngày và theo tuần") | `reports.py` có `period=day|week`. TV3 kiểm tra dữ liệu có đủ vẽ biểu đồ không (frontend/readme.md 2B-II). Nếu chỉ có tổng, thêm chuỗi theo ngày/giờ (`daily_series`, `hourly_series`). Cũng là nền cho NC-3 và NC-8 |
+| 1.3 | ✅ | Nếu TV3 phát hiện `ip_address` trong nhật ký kiểm toán tin `X-Forwarded-For` do client gửi thì sửa: chỉ tin header khi chạy sau proxy được khai báo | |
 
 ## 2. Tài liệu (phần Backend)
 
 | # | Mức | Việc |
 |:-:|:-:|---|
-| 2.1 | 🔴 | **PRIVACY.md:** bảng sự kiện 7 trường đã đủ 4 cột (trường ↔ mục đích ↔ thời hạn ↔ ai xem). Rà các bảng còn lại (`users`, `children`, `devices`, token, `audit_logs`, `unlock_requests`) và **các bảng mới của tính năng nâng cao** (`reminders`, `tasks`, `notifications`, `password_resets`): trường nào không giải thích được mục đích thì **loại khỏi lược đồ** |
-| 2.2 | 🔴 | **Đặc tả giao thức** cho báo cáo: ghép đôi, heartbeat 60 giây, lệnh khẩn qua WebSocket, ngoại tuyến + `idempotency_key` (lô ≤ 500 sự kiện), chính sách hết hạn. Kèm sơ đồ trình tự, mã lỗi. Thêm các lệnh/endpoint mới ở mục 3.0. Chương 5.5 của `BaoCao_Suon.md` |
-| 2.3 | 🔴 | Viết chương Server trong báo cáo (xác thực, phiên, thiết bị, phân quyền, chính sách + HMAC, kiểm toán, 90 ngày, TLS, thông báo, nhiệm vụ). Chương 6.2 và 7 của `BaoCao_Suon.md` |
-| 2.4 | 🔴 | Nêu **hạn chế đã biết** trong báo cáo: phiên và hàng đợi lệnh nằm trong RAM (restart server mất, BE-16); dev chạy HTTP thì cookie `Secure` không dùng được. một trẻ chỉ thuộc một tài khoản phụ huynh (đúng đề: 1 phụ huynh : n trẻ : m thiết bị); **nhiều phụ huynh cho một trẻ** đưa vào hướng phát triển |
-| 2.5 | 🔴 | **ERD** từ `models.py` (8 bảng + bảng mới) cho báo cáo |
+| 2.1 | ✅ | **PRIVACY.md:** bảng sự kiện 7 trường đã đủ 4 cột (trường ↔ mục đích ↔ thời hạn ↔ ai xem). Rà các bảng còn lại (`users`, `children`, `devices`, token, `audit_logs`, `unlock_requests`) và **các bảng mới của tính năng nâng cao** (`reminders`, `tasks`, `notifications`, `password_resets`): trường nào không giải thích được mục đích thì **loại khỏi lược đồ** |
+| 2.2 | ✅ | **Đặc tả giao thức** cho báo cáo: ghép đôi, heartbeat 60 giây, lệnh khẩn qua WebSocket, ngoại tuyến + `idempotency_key` (lô ≤ 500 sự kiện), chính sách hết hạn. Kèm sơ đồ trình tự, mã lỗi. Thêm các lệnh/endpoint mới ở mục 3.0. Chương 5.5 của `BaoCao_Suon.md` |
+| 2.3 | ✅ | Viết chương Server trong báo cáo (xác thực, phiên, thiết bị, phân quyền, chính sách + HMAC, kiểm toán, 90 ngày, TLS, thông báo, nhiệm vụ). Chương 6.2 và 7 của `BaoCao_Suon.md` |
+| 2.4 | ✅ | Nêu **hạn chế đã biết** trong báo cáo: phiên và hàng đợi lệnh nằm trong RAM (restart server mất, BE-16); dev chạy HTTP thì cookie `Secure` không dùng được. một trẻ chỉ thuộc một tài khoản phụ huynh (đúng đề: 1 phụ huynh : n trẻ : m thiết bị); **nhiều phụ huynh cho một trẻ** đưa vào hướng phát triển |
+| 2.5 | ✅ | **ERD** từ `models.py` (8 bảng + bảng mới) cho báo cáo |
 
 ## 3. Tính năng nâng cao
 
@@ -181,14 +188,14 @@ Quy tắc làm việc:
 
 ## 5. Rà soát trước khi nộp
 
-- [ ] Không commit `*.db`, `*.db-wal`, `*.db-shm`, `__pycache__/`, `.pytest_cache/`, `.env`, `certs/`, `backend/outbox/`, `~$*.docx`.
-- [ ] Không còn khóa bí mật ghi cứng; CORS chỉ mở `http://localhost:5173` và `http://127.0.0.1:5173`.
-- [ ] Không có tên miền người lớn hay cờ bạc thật trong mã, dữ liệu mẫu và ảnh chụp.
-- [ ] `/events/batch` chỉ lưu đúng 7 trường F3; `subject` là tên miền cấp hai hoặc tên `.exe` (hoặc mã ngắn); không URL đầy đủ, không tiêu đề cửa sổ. **Nhắc nhở và nhiệm vụ không đi qua kênh sự kiện này.**
-- [ ] Token đặt lại mật khẩu, lời mời phụ huynh chỉ lưu dạng băm; không ghi token/mật khẩu vào log.
-- [ ] Xóa `print()` debug và mã chú thích cũ.
-- [ ] `python test_backend.py` đạt toàn bộ; ghi số test vào báo cáo.
+- [x] Không commit `*.db`, `*.db-wal`, `*.db-shm`, `__pycache__/`, `.pytest_cache/`, `.env`, `certs/`, `backend/outbox/`, `~$*.docx`.
+- [x] Không còn khóa bí mật ghi cứng; CORS chỉ mở `http://localhost:5173` và `http://127.0.0.1:5173`.
+- [x] Không có tên miền người lớn hay cờ bạc thật trong mã, dữ liệu mẫu và ảnh chụp.
+- [x] `/events/batch` chỉ lưu đúng 7 trường F3; `subject` là tên miền cấp hai hoặc tên `.exe` (hoặc mã ngắn); không URL đầy đủ, không tiêu đề cửa sổ. **Nhắc nhở và nhiệm vụ không đi qua kênh sự kiện này.**
+- [x] Token đặt lại mật khẩu chỉ lưu dạng băm (lời mời phụ huynh thuộc NC-11b, đã hoãn); không ghi token/mật khẩu vào log.
+- [x] Xóa `print()` debug và mã chú thích cũ (`demo_flow.py` in ra có chủ đích, là kịch bản demo).
+- [x] `python test_backend.py` đạt toàn bộ (33/33); đã ghi số test vào `docs/BAOCAO_SERVER.md`.
 
 ## 6. Cách chạy
 
-Xem [start_project.md](../start_project.md). Tóm tắt: `cd backend`, kích hoạt `agent\.venv`, `python -m uvicorn main:app --host 127.0.0.1 --port 8000` (backend cần `.env`; thiếu khóa bí mật thì đặt `OGK_ENV=lab`). Kiểm thử: `python test_backend.py`.
+Xem [start_project.md](../start_project.md). Tóm tắt: `cd backend`, kích hoạt `agent\.venv`, `python -m uvicorn main:app --host 127.0.0.1 --port 8000 --no-proxy-headers` (backend cần `.env`; thiếu khóa bí mật thì đặt `OGK_ENV=lab`). Kiểm thử: `python test_backend.py`.

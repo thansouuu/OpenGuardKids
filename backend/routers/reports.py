@@ -19,10 +19,12 @@ from collections import Counter, defaultdict
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models import AuditLog, Child, Device, Event, UnlockRequest, User
+from models import AuditLog, Child, Device, Event, Notification, UnlockRequest, User, Reminder, Task
+from notify import create_notification
 from routers.policy import (
     build_signable_policy_payload,
     ensure_default_policy_for_child,
@@ -92,6 +94,11 @@ def create_unlock_request(
         policy_id=policy_version_label(policy),
     )
     db.add(f3_event)
+    label = "xin thêm giờ" if payload.request_type == "TIME_EXTENSION" else f"xin mở {payload.subject}"
+    create_notification(
+        db, device.child, "CHILD_REQUEST", f"{device.child.child_name} {label}: {payload.reason.strip()[:150]}",
+        device_id=device.id,
+    )
     db.commit()
     db.refresh(req_row)
 
@@ -279,7 +286,41 @@ def get_activity_summary(
     - Thống kê số lần bị chặn (`blocked_apps_count`, `blocked_domains_count`).
     - Danh sách sự kiện gần nhất chuẩn đúng 7 trường F3 (`recent_events_f3`).
     - Danh sách các yêu cầu của trẻ (`unlock_requests`).
+    - Chuỗi phút dùng máy theo ngày 7 ngày gần nhất (`daily_series`) và theo giờ hôm nay (`hourly_series`) để vẽ
+      biểu đồ (mục 1.2).
     """
+    return build_activity_summary(db, child, period)
+
+
+def _usage_series(db: Session, child_id: int, now_ts: int) -> Dict[str, Any]:
+    """Phút dùng ứng dụng theo từng ngày (7 ngày, giờ địa phương của server) và từng giờ của hôm nay."""
+    today = datetime.datetime.fromtimestamp(now_ts).replace(hour=0, minute=0, second=0, microsecond=0)
+    first_day = today - datetime.timedelta(days=6)
+    rows = (
+        db.query(Event.ts, Event.duration_sec)
+        .filter(
+            Event.child_id == child_id,
+            Event.type.in_(("app_start", "app_stop")),
+            Event.ts >= int(first_day.timestamp()),
+        )
+        .all()
+    )
+    days = [(first_day + datetime.timedelta(days=i)).date() for i in range(7)]
+    daily = {d: 0 for d in days}
+    hourly = [0] * 24
+    for ts, duration in rows:
+        moment = datetime.datetime.fromtimestamp(ts)
+        if moment.date() in daily:
+            daily[moment.date()] += duration
+        if moment.date() == today.date():
+            hourly[moment.hour] += duration
+    return {
+        "daily_series": [{"date": d.isoformat(), "minutes": round(daily[d] / 60.0, 1)} for d in days],
+        "hourly_series": [{"hour": h, "minutes": round(sec / 60.0, 1)} for h, sec in enumerate(hourly)],
+    }
+
+
+def build_activity_summary(db: Session, child: Child, period: str) -> Dict[str, Any]:
     now_ts = int(time.time())
     window_seconds = 86400 if period == "day" else 7 * 86400
     cutoff_ts = now_ts - window_seconds
@@ -340,6 +381,7 @@ def get_activity_summary(
         "period": period,
         "total_duration_sec": total_active_seconds,
         "total_duration_minutes": round(total_active_seconds / 60.0, 1),
+        **_usage_series(db, child.id, now_ts),
         "top_10_apps": top_10_apps,
         "top_10_domains": top_10_domains,
         "blocked_summary": {
@@ -443,6 +485,10 @@ async def wipe_child_data(
     deleted_requests = (
         db.query(UnlockRequest).filter(UnlockRequest.child_id == child.id).delete(synchronize_session=False)
     )
+    db.query(Notification).filter(Notification.child_id == child.id).delete(synchronize_session=False)
+    # Nhắc nhở và nhiệm vụ cũng là dữ liệu của trẻ (NC-4, NC-7)
+    db.query(Reminder).filter(Reminder.child_id == child.id).delete(synchronize_session=False)
+    db.query(Task).filter(Task.child_id == child.id).delete(synchronize_session=False)
 
     client_ip = request.client.host if request.client else "127.0.0.1"
     db.add(
@@ -478,3 +524,118 @@ async def wipe_child_data(
         "deleted_requests_count": deleted_requests,
         "agent_wipe_deliveries": ws_deliveries,
     }
+
+
+# ------------------------------------------------------------------------------
+# NC-3: XUẤT BÁO CÁO CSV (UTF-8 có BOM để Excel đọc đúng tiếng Việt)
+# ------------------------------------------------------------------------------
+def _csv_cell(value: Any) -> str:
+    text = str(value)
+    # Chống CSV injection: ô bắt đầu bằng = + - @ bị Excel hiểu là công thức
+    if text[:1] in ("=", "+", "-", "@"):
+        text = "'" + text
+    if any(ch in text for ch in (",", '"', "\n")):
+        text = '"' + text.replace('"', '""') + '"'
+    return text
+
+
+@router.get("/api/v1/reports/{child_id}/export")
+def export_activity_report(
+    child_id: int,
+    period: str = Query(default="week", pattern="^(day|week)$"),
+    format: str = Query(default="csv", pattern="^csv$"),
+    db: Session = Depends(get_db),
+    child: Child = Depends(verify_child_view_or_parent_access),
+):
+    """Báo cáo dạng CSV. Chỉ tên .exe, tên miền cấp hai và số phút (NT2): không URL đầy đủ, không tiêu đề cửa sổ."""
+    summary = build_activity_summary(db, child, period)
+    rows = [["muc", "ten", "gia_tri", "don_vi"]]
+    rows.append(["tong_quan", "tong_thoi_gian", summary["total_duration_minutes"], "phut"])
+    rows.append(["tong_quan", "so_lan_bi_chan", summary["blocked_summary"]["total_blocked"], "lan"])
+    for item in summary["daily_series"]:
+        rows.append(["theo_ngay", item["date"], item["minutes"], "phut"])
+    for app in summary["top_10_apps"]:
+        rows.append(["ung_dung", app["subject"], app["duration_minutes"], "phut"])
+    for dom in summary["top_10_domains"]:
+        rows.append(["ten_mien", dom["subject"], dom["queries"], "luot"])
+    for req in summary["unlock_requests"]:
+        rows.append(["yeu_cau", f"{req['request_type']}: {req['subject']}", req["status"], ""])
+
+    body = "\ufeff" + "\r\n".join(",".join(_csv_cell(c) for c in row) for row in rows) + "\r\n"
+    filename = f"ogk_bao_cao_{child.id}_{period}.csv"
+    return Response(
+        content=body.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+# ------------------------------------------------------------------------------
+# NC-8: GỢI Ý CHÍNH SÁCH (thống kê đơn giản trên sự kiện đã có, không dùng AI)
+# ------------------------------------------------------------------------------
+@router.get("/api/v1/reports/{child_id}/suggestions")
+def policy_suggestions(child_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_parent)):
+    child = verify_child_ownership(db, child_id, current_user)
+    policy = ensure_default_policy_for_child(db, child)
+    now_ts = int(time.time())
+    series = _usage_series(db, child.id, now_ts)["daily_series"]
+    used = [d["minutes"] for d in series]
+    if not any(used):
+        return {"items": []}
+
+    suggestions = []
+    active_days = [m for m in used if m > 0]
+    average = sum(active_days) / len(active_days)
+    limit = policy.weekday_limit_minutes
+    over_days = sum(1 for m in used if m > limit)
+
+    if limit >= 30 and average < limit * 0.5:
+        new_limit = max(15, int(round(average * 1.2 / 5.0)) * 5)
+        suggestions.append({
+            "id": "lower_weekday_limit",
+            "text": f"Con thường dùng ít hơn nhiều so với hạn mức. Có thể giảm hạn mức ngày thường còn {new_limit} phút.",
+            "evidence": f"Trung bình {average:.0f} phút/ngày trong {len(active_days)} ngày có dùng máy, hạn mức hiện tại {limit} phút.",
+            "patch": {"weekday_limit_minutes": new_limit},
+        })
+    if over_days >= 3 and policy.break_reminder_minutes == 0:
+        suggestions.append({
+            "id": "enable_break_reminder",
+            "text": "Con hay dùng quá hạn mức. Bật nhắc nghỉ 5 phút sau mỗi 45 phút dùng liên tục.",
+            "evidence": f"{over_days}/7 ngày gần nhất vượt hạn mức {limit} phút.",
+            "patch": {"break_reminder_minutes": 45, "break_length_minutes": 5},
+        })
+
+    late_cutoff = 21
+    week_start = now_ts - 7 * 86400
+    late_sec = sum(
+        duration
+        for ts, duration in db.query(Event.ts, Event.duration_sec)
+        .filter(Event.child_id == child.id, Event.type.in_(("app_start", "app_stop")), Event.ts >= week_start)
+        .all()
+        if datetime.datetime.fromtimestamp(ts).hour >= late_cutoff
+    )
+    if late_sec >= 30 * 60 and policy.curfew_start > f"{late_cutoff:02d}:00":
+        suggestions.append({
+            "id": "earlier_curfew",
+            "text": f"Con dùng máy khá nhiều sau {late_cutoff}:00. Có thể bắt đầu giờ giới nghiêm lúc {late_cutoff}:00.",
+            "evidence": f"{late_sec // 60} phút dùng máy sau {late_cutoff}:00 trong 7 ngày, giới nghiêm hiện bắt đầu {policy.curfew_start}.",
+            "patch": {"curfew_start": f"{late_cutoff:02d}:00"},
+        })
+
+    blocked = Counter(
+        subject
+        for (subject,) in db.query(Event.subject)
+        .filter(Event.child_id == child.id, Event.type == "blocked_domain", Event.ts >= week_start)
+        .all()
+    )
+    if blocked:
+        domain, count = blocked.most_common(1)[0]
+        if count >= 5:
+            suggestions.append({
+                "id": "review_blocked_domain",
+                "text": f"Trang {domain} bị chặn nhiều lần. Hãy hỏi con xem có phải trang học tập bị chặn nhầm không.",
+                "evidence": f"{count} lần bị chặn trong 7 ngày.",
+                "patch": None,
+            })
+    return {"items": suggestions[:5]}
+

@@ -123,6 +123,11 @@ class Policy(Base):
     safesearch_enabled = Column(Boolean, default=True, nullable=False)
     custom_blacklist_json = Column(Text, nullable=False)
     custom_whitelist_json = Column(Text, nullable=False)
+    # NC-1: giải trí tối đa khi máy mất kết nối quá hạn; NC-4: nhắc nghỉ giải lao (0 = tắt)
+    offline_weekday_limit_minutes = Column(Integer, default=30, nullable=False)
+    offline_weekend_limit_minutes = Column(Integer, default=45, nullable=False)
+    break_reminder_minutes = Column(Integer, default=0, nullable=False)
+    break_length_minutes = Column(Integer, default=5, nullable=False)
     hmac_signature = Column(String(128), nullable=False)
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow, nullable=False)
 
@@ -198,3 +203,61 @@ class AuditLog(Base):
     timestamp = Column(DateTime, default=_utcnow, nullable=False, index=True)
 
     child = relationship("Child", back_populates="audit_logs")
+
+
+# ==============================================================================
+# TÍNH NĂNG NÂNG CAO (NC-4, NC-5, NC-7, NC-11a)
+# ==============================================================================
+class Reminder(Base):
+    """NC-4: nhắc nhở do phụ huynh đặt cho trẻ ("còn N phút cho việc ___"). Nhắc nhở trẻ tự đặt chỉ nằm trên máy trẻ."""
+    __tablename__ = "reminders"
+
+    id = Column(Integer, primary_key=True, index=True)
+    child_id = Column(Integer, ForeignKey("children.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(60), nullable=False)
+    due_at = Column(DateTime, nullable=False)
+    remind_before_json = Column(Text, nullable=False)  # danh sách phút nhắc trước, VD [10, 5, 1]
+    created_at = Column(DateTime, default=_utcnow, nullable=False)
+
+
+class Task(Base):
+    """NC-7: nhiệm vụ phụ huynh giao; trẻ báo xong, phụ huynh duyệt thì thưởng thêm phút."""
+    __tablename__ = "tasks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    child_id = Column(Integer, ForeignKey("children.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(80), nullable=False)
+    reward_minutes = Column(Integer, nullable=False)
+    status = Column(String(16), default="ASSIGNED", nullable=False)  # ASSIGNED, CLAIMED, APPROVED, REJECTED
+    child_note = Column(String(200), nullable=True)
+    parent_note = Column(String(500), nullable=True)
+    claimed_device_id = Column(String(64), ForeignKey("devices.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=_utcnow, nullable=False)
+    claimed_at = Column(DateTime, nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+
+
+class Notification(Base):
+    """NC-5: thông báo cho phụ huynh (yêu cầu của trẻ, nhiệm vụ đã xong, thiết bị mất kết nối, can thiệp đồng hồ...)."""
+    __tablename__ = "notifications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    parent_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    child_id = Column(Integer, ForeignKey("children.id", ondelete="CASCADE"), nullable=False, index=True)
+    device_id = Column(String(64), nullable=True)  # chỉ để chống lặp 1 giờ / (thiết bị, loại)
+    kind = Column(String(32), nullable=False)
+    message = Column(String(300), nullable=False)
+    created_at = Column(DateTime, default=_utcnow, nullable=False, index=True)
+    read_at = Column(DateTime, nullable=True)
+
+
+class PasswordReset(Base):
+    """NC-11a: token đặt lại mật khẩu. Chỉ lưu bản băm SHA-256, sống 30 phút, dùng một lần."""
+    __tablename__ = "password_resets"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=_utcnow, nullable=False)

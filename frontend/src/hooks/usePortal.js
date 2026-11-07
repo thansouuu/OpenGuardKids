@@ -1,7 +1,8 @@
 // File: src/hooks/usePortal.js
 // Trạng thái và thao tác dùng chung của web phụ huynh (tách từ ParentPortal.jsx, không đổi hành vi).
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { LayoutDashboard, BarChart3, Sliders, Link2, LogIn, History, MessageSquare } from 'lucide-react';
+import { takeResetTokenFromUrl } from '../services/resetToken';
+import { LayoutDashboard, BarChart3, Sliders, Link2, LogIn, History, MessageSquare, ClipboardList } from 'lucide-react';
 
 // Làm sạch tiền tố tự động để không bị lồng chuỗi khi spam click Đổi trạng thái tên miền
 const stripAutoReasonWrapper = (reason = '') => {
@@ -30,7 +31,9 @@ export function usePortal(props) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // State Đăng nhập
-  const [authMode, setAuthMode] = useState('login');
+  // NC-11a: mở từ liên kết trong thư (?reset_token=...) thì vào thẳng màn đặt lại mật khẩu
+  const [resetToken, setResetToken] = useState(takeResetTokenFromUrl);
+  const [authMode, setAuthMode] = useState(() => (resetToken ? 'reset' : 'login'));
   const [nameInput, setNameInput] = useState('');
   const [emailInput, setEmailInput] = useState(data?.parent?.email || '');
   const [passwordInput, setPasswordInput] = useState('');
@@ -430,6 +433,14 @@ export function usePortal(props) {
           badge: pendingRequestsList.length,
         },
         {
+          route: '/tasks',
+          label: 'Nhiệm vụ & Nhắc nhở',
+          sub: 'Thưởng giờ, hạn nộp bài',
+          icon: ClipboardList,
+          iconColor: 'text-blue-700',
+          iconBg: 'bg-blue-50',
+        },
+        {
           route: '/activity',
           label: 'Báo cáo & Biểu đồ',
           sub: 'Thống kê sử dụng',
@@ -518,6 +529,6 @@ export function usePortal(props) {
 
   return {
     ...props,
-    selectedRoute, setActiveRoute, mobileMenuOpen, setMobileMenuOpen, authMode, setAuthMode, nameInput, setNameInput, emailInput, setEmailInput, passwordInput, setPasswordInput, totpInput, setTotpInput, authError, setAuthError, authLoading, setAuthLoading, customDomain, setCustomDomain, customAction, setCustomAction, customReason, setCustomReason, policyMessage, setPolicyMessage, editingCatId, setEditingCatId, editingCatReason, setEditingCatReason, editingDomainKey, setEditingDomainKey, editingDomainReason, setEditingDomainReason, replyInputs, setReplyInputs, editingReplyReqId, setEditingReplyReqId, editingReplyText, setEditingReplyText, wipeConfirming, setWipeConfirming, consentChecked, setConsentChecked, countdown, setCountdown, prevParentEmail, setPrevParentEmail, prevOtpCode, setPrevOtpCode, activeRoute, showPolicyBanner, isSpamClick, parentEmail, rawOtpCode, formatCountdown, quickReasons, screenTime, systemMinutes, totalUsedMinutes, remainingEntertainment, studyPercent, policies, pendingRequestsList, otpCode, maxWeeklyMinutes, overviewGaugeData, donutChartData, barChartData, handleLoginSubmit, handleLogout, triggerApproveWithReason, triggerRejectWithReason, handleSaveEditedReply, handleSubmitDomain, handleSaveCategoryReason, handleSelectCategoryStatus, handleSaveDomainReason, handleToggleDomainAction, handleApplyPreset6To11, handleSelectRoute, navItems, mobileBottomTabs,
+    selectedRoute, setActiveRoute, resetToken, setResetToken, mobileMenuOpen, setMobileMenuOpen, authMode, setAuthMode, nameInput, setNameInput, emailInput, setEmailInput, passwordInput, setPasswordInput, totpInput, setTotpInput, authError, setAuthError, authLoading, setAuthLoading, customDomain, setCustomDomain, customAction, setCustomAction, customReason, setCustomReason, policyMessage, setPolicyMessage, editingCatId, setEditingCatId, editingCatReason, setEditingCatReason, editingDomainKey, setEditingDomainKey, editingDomainReason, setEditingDomainReason, replyInputs, setReplyInputs, editingReplyReqId, setEditingReplyReqId, editingReplyText, setEditingReplyText, wipeConfirming, setWipeConfirming, consentChecked, setConsentChecked, countdown, setCountdown, prevParentEmail, setPrevParentEmail, prevOtpCode, setPrevOtpCode, activeRoute, showPolicyBanner, isSpamClick, parentEmail, rawOtpCode, formatCountdown, quickReasons, screenTime, systemMinutes, totalUsedMinutes, remainingEntertainment, studyPercent, policies, pendingRequestsList, otpCode, maxWeeklyMinutes, overviewGaugeData, donutChartData, barChartData, handleLoginSubmit, handleLogout, triggerApproveWithReason, triggerRejectWithReason, handleSaveEditedReply, handleSubmitDomain, handleSaveCategoryReason, handleSelectCategoryStatus, handleSaveDomainReason, handleToggleDomainAction, handleApplyPreset6To11, handleSelectRoute, navItems, mobileBottomTabs,
   };
 }

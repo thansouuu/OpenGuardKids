@@ -28,7 +28,7 @@ npm install --legacy-peer-deps
 ```powershell
 cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\backend"
 & "..\agent\.venv\Scripts\Activate.ps1"
-python -m uvicorn main:app --host 127.0.0.1 --port 8000
+python -m uvicorn main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
 
 Kiểm tra: mở http://127.0.0.1:8000/docs. Nếu báo thiếu khóa bí mật, chạy trước `$env:OGK_ENV = "lab"`.

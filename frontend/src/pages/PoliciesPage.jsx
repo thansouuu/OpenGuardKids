@@ -3,8 +3,9 @@
 import { Plus, Lock, Edit3, Check } from 'lucide-react';
 import WeeklyScheduleGrid from '../components/WeeklyScheduleGrid';
 import AppRulesTable from '../components/AppRulesTable';
+import { AdvancedPolicyCard } from '../components/AdvancedFeatures';
 
-export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdatePolicyField, customDomain, setCustomDomain, customAction, setCustomAction, customReason, setCustomReason, policyMessage, setPolicyMessage, editingCatId, setEditingCatId, editingCatReason, setEditingCatReason, editingDomainKey, setEditingDomainKey, editingDomainReason, setEditingDomainReason, quickReasons, screenTime, policies, handleSubmitDomain, handleSaveCategoryReason, handleSelectCategoryStatus, handleSaveDomainReason, handleToggleDomainAction, handleApplyPreset6To11 }) {
+export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdatePolicyField, customDomain, setCustomDomain, customAction, setCustomAction, customReason, setCustomReason, policyMessage, setPolicyMessage, editingCatId, setEditingCatId, editingCatReason, setEditingCatReason, editingDomainKey, setEditingDomainKey, editingDomainReason, setEditingDomainReason, quickReasons, screenTime, policies, handleSubmitDomain, handleSaveCategoryReason, handleSelectCategoryStatus, handleSaveDomainReason, handleToggleDomainAction, handleApplyPreset6To11, rawPolicy, onPatchPolicy }) {
   return (
         <div className="space-y-5">
           {/* MỤC F1: Thanh trượt Ngày thường / Cuối tuần & Bảng lưới 7 ngày x 48 khung 30 phút */}
@@ -16,6 +17,8 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               onUpdatePolicyField('weeklyScheduleConfig', { weekdayLimit, weekendLimit, weeklySchedule });
             }}
           />
+
+          <AdvancedPolicyCard key={rawPolicy?.version ?? 0} rawPolicy={rawPolicy} onPatchPolicy={onPatchPolicy} />
 
           {/* MỤC F2: Nút Preset 6-11 tuổi & Bảng kiểm soát ứng dụng (.exe) kèm SHA-256 */}
           <AppRulesTable
