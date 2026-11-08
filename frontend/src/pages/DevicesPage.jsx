@@ -1,7 +1,7 @@
 // File: src/pages/DevicesPage.jsx
 // Ghép đôi thiết bị và bảo mật tài khoản
 import { Link2, RefreshCw } from 'lucide-react';
-import TotpSettings from '../components/TotpSettings';
+import TotpSettings from '../components/security/TotpSettings';
 
 export default function DevicesPage({ data, onNotify, onProfileChanged, onGenerateOtp, consentChecked, setConsentChecked, countdown, rawOtpCode, formatCountdown, otpCode }) {
   return (

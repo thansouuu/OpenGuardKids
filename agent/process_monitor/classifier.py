@@ -9,7 +9,7 @@ Tiêu chí nghiệm thu F2:
 
 import hashlib
 import os
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 try:
     from .models import AppCategory
 except ImportError:
@@ -32,6 +32,10 @@ class AppClassifier:
         # Danh sách ứng dụng bị chặn (theo tên tiến trình viết thường hoặc mã băm SHA-256)
         self.blocked_apps: Set[str] = set()
         self.blocked_hashes: Dict[str, str] = {}  # sha256 -> lý do / tên gốc
+
+        # Phần do CHÍNH SÁCH của phụ huynh đặt (để gỡ đúng phần này khi phụ huynh xóa / đổi quy tắc)
+        self._policy_blocked_apps: Set[str] = set()
+        self._policy_hashes: Set[str] = set()
 
         # Bộ nhớ đệm (Cache) SHA-256 theo (exe_path, mtime, size) để không đọc đĩa lặp lại mỗi giây
         self._sha256_cache: Dict[Tuple[str, float, int], str] = {}
@@ -144,6 +148,34 @@ class AppClassifier:
             self.blocked_apps.add(pname)
         if sha256_hash:
             self.blocked_hashes[sha256_hash.lower().strip()] = pname or "blocked_app.exe"
+
+    def replace_policy_rules(self, rules: Any) -> None:
+        """
+        Áp dụng LẠI toàn bộ quy tắc ứng dụng của chính sách mới nhất (F2): gỡ sạch những gì chính sách trước đã đặt rồi
+        đặt theo danh sách hiện tại. Nhờ vậy phụ huynh XÓA một quy tắc chặn, hoặc đổi nó sang "cho phép", thì ứng dụng được
+        mở chặn ngay (trước đây agent chỉ thêm quy tắc mà không bao giờ gỡ, nên chặn kẹt cho tới khi khởi động lại).
+        """
+        for name in self._policy_blocked_apps:
+            self.blocked_apps.discard(name)
+        for digest in self._policy_hashes:
+            self.blocked_hashes.pop(digest, None)
+            self.hash_rules.pop(digest, None)
+        self._policy_blocked_apps = set()
+        self._policy_hashes = set()
+
+        for rule in rules or []:
+            if not isinstance(rule, dict):
+                continue
+            pname = str(rule.get("process_name", "")).lower().strip()
+            digest = str(rule.get("sha256", "")).lower().strip()
+            is_blocked = str(rule.get("action", "BLOCK")).upper() == "BLOCK"
+            category = AppCategory.__members__.get(str(rule.get("category", "GAMES")).upper(), AppCategory.ENTERTAINMENT)
+            if digest and len(digest) == 64:
+                self.register_app_hash(digest, pname or "app.exe", category, is_blocked=is_blocked)
+                self._policy_hashes.add(digest)
+            if is_blocked and pname and pname not in self.default_system_apps:
+                self.blocked_apps.add(pname)
+                self._policy_blocked_apps.add(pname)
 
     def remove_blocked_app(self, process_name: str, sha256_hash: Optional[str] = None) -> None:
         """Gỡ ứng dụng khỏi danh sách chặn."""

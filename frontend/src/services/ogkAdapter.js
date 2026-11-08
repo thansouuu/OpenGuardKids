@@ -265,6 +265,8 @@ export const emptyData = {
     screenTime: {
       entertainmentUsedMinutes: 0,
       entertainmentLimitMinutes: 60,
+      entertainmentBaseLimitMinutes: 60,
+      entertainmentExtraMinutes: 0,
       studyUsedMinutes: 0,
       systemUsedMinutes: 0,
     },
@@ -299,7 +301,11 @@ export function buildDashboardData({ profile, policy, daySummary, weekSummary, a
 
   const entertainmentSec = devices.reduce((s, d) => s + (d.entertainment_used_sec || 0), 0);
   const studySec = devices.reduce((s, d) => s + (d.study_used_sec || 0), 0);
-  const limitMinutes = policy ? policy[todayLimitField()] : 60;
+  // Giới hạn do chính sách đặt (thanh trượt chỉnh số này) và số phút phụ huynh đã cho THÊM hôm nay (lệnh +15 phút, duyệt yêu cầu,
+  // thưởng nhiệm vụ). Hiển thị "được dùng" = cả hai cộng lại, nếu không web sẽ không tăng dù máy con đã được cộng giờ.
+  const baseLimitMinutes = policy ? policy[todayLimitField()] : 60;
+  const extraMinutesToday = Math.max(0, Number(daySummary?.extra_minutes_today) || 0);
+  const limitMinutes = baseLimitMinutes + extraMinutesToday;
   const entertainmentUsed = Math.round(entertainmentSec / 60);
 
   const requestsHistory = (daySummary?.unlock_requests || weekSummary?.unlock_requests || []).map((r) =>
@@ -376,12 +382,15 @@ export function buildDashboardData({ profile, policy, daySummary, weekSummary, a
             isOnline: mainDevice.is_online,
             lastSeen: timeAgo(mainDevice.last_heartbeat_at),
             isLocked: Boolean(isLocked),
+            enforcing: Boolean(mainDevice.enforcing),
           }
         : { ...emptyData.child.device },
       deviceCount: devices.length,
       screenTime: {
         entertainmentUsedMinutes: entertainmentUsed,
         entertainmentLimitMinutes: limitMinutes,
+        entertainmentBaseLimitMinutes: baseLimitMinutes,
+        entertainmentExtraMinutes: extraMinutesToday,
         studyUsedMinutes: Math.round(studySec / 60),
         systemUsedMinutes: 0,
       },
@@ -434,6 +443,7 @@ export function buildDashboardData({ profile, policy, daySummary, weekSummary, a
     dnsRecentEvents: [...dnsMap.values()],
     webCategories,
     policies: {
+      curfewEnabled: policy ? policy.curfew_enabled !== false : true,
       curfewStart: policy?.curfew_start || '22:00',
       curfewEnd: policy?.curfew_end || '06:00',
       safeSearch: policy ? policy.safesearch_enabled : true,

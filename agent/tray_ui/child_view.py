@@ -17,9 +17,9 @@ import time
 from typing import Any, Dict, List, Optional
 
 try:
-    from .tray_manager import LocalIPCClient
+    from .ipc_client import LocalIPCClient
 except ImportError:  # chạy trực tiếp: python agent/tray_ui/Desktop_ui/desktop_ui.py (không có package cha)
-    from tray_manager import LocalIPCClient  # type: ignore
+    from ipc_client import LocalIPCClient  # type: ignore
 
 _AGENT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_IPC_PORT = 18153
@@ -153,8 +153,18 @@ def build_view_state(
     if locked:
         reason = status.get("lock_reason") or "Bố/Mẹ đã khóa máy."
         state["agent"]["notice"] = {"type": "warning", "text": f"Máy đang bị Bố/Mẹ khóa: {reason}"}
+    elif status.get("device_revoked"):
+        state["agent"]["notice"] = {
+            "type": "warning",
+            "text": "Bố/Mẹ đã gỡ máy này khỏi OpenGuard Kids nên máy ngừng đồng bộ. Nhờ Bố/Mẹ tạo mã ghép đôi mới nếu muốn kết nối lại.",
+        }
     elif grace > 0:
         state["agent"]["notice"] = {"type": "warning", "text": f"Hết giờ giải trí! Máy sẽ khóa sau {grace} giây."}
+    elif status.get("is_paired") and status.get("enforcing") is False and not notice:
+        state["agent"]["notice"] = {
+            "type": "info",
+            "text": "Đang ở chế độ thử: OpenGuard Kids chỉ nhắc và giải thích, chưa khóa máy hay tắt ứng dụng thật.",
+        }
     elif status.get("offline_expired"):
         state["agent"]["notice"] = {"type": "warning", "text": "Máy đã lâu chưa kết nối với Bố/Mẹ nên đang dùng luật an toàn mặc định."}
     elif notice:
@@ -261,6 +271,7 @@ FRONT_CATEGORIES = frozenset(
         "URGENT_LOCK_NT4",
         "CLOCK_TAMPER_NT4",
         "OFFLINE_EXPIRED_NT4",
+        "REVOKED_NT4",
         "OVERRIDE_GRANTED_NT3",
         "REQUEST_REJECTED_NT3",
     }

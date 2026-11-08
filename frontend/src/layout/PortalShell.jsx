@@ -1,7 +1,7 @@
 // File: src/layout/PortalShell.jsx
 // Khung trang web phụ huynh: thanh điều hướng ngang, trạng thái thiết bị, menu và thanh tab trên điện thoại.
 import { LogOut, Menu, Shield, X } from 'lucide-react';
-import NotificationBell from '../components/NotificationBell';
+import NotificationBell from '../components/notifications/NotificationBell';
 
 const getInitials = (fullName = '') => {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);

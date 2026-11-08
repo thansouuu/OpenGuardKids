@@ -1,7 +1,7 @@
 // File: src/pages/ActivityPage.jsx
 // Báo cáo hoạt động (F3)
-import { Doughnut, Bar } from '../components/LazyCharts';
-import { HourlyUsageCard, ReportToolbar, SuggestionsCard } from '../components/AdvancedFeatures';
+import { Doughnut, Bar } from '../components/charts/LazyCharts';
+import { HourlyUsageCard, ReportToolbar, SuggestionsCard } from '../components/advanced/AdvancedFeatures';
 
 export default function ActivityPage({ data, onWipeChildData, wipeConfirming, setWipeConfirming, donutChartData, barChartData, childId, onNotify, onPatchPolicy, rawWeekSummary }) {
   return (

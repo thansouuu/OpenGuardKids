@@ -23,7 +23,7 @@ for _p in (str(_CURRENT_DIR), str(_PARENT_DIR), str(_AGENT_DIR)):
         sys.path.insert(0, _p)
 
 from child_view import ChildWindowController  # noqa: E402
-from tray_manager import LocalIPCClient  # noqa: E402
+from ipc_client import LocalIPCClient  # noqa: E402
 
 
 class DesktopAgentController:

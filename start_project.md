@@ -12,7 +12,7 @@ cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\agent"
 python -m venv .venv
 & ".\.venv\Scripts\Activate.ps1"
 python -m pip install -r requirements.txt
-python -m pip install fastapi "uvicorn[standard]" sqlalchemy argon2-cffi pyjwt cryptography httpx pytest email-validator
+python -m pip install -r ..\backend\requirements.txt
 
 # Backend: tạo .env (tự sinh khóa bí mật khi OGK_ENV=lab)
 cd ..\backend
@@ -44,7 +44,13 @@ python service.py --run --server http://127.0.0.1:8000 --verbose
 
 Dòng cần thấy: `✔ OGK-Agent đang chạy. IPC: 127.0.0.1:18153 · DNS: 127.0.0.1:10053`.
 **Watchdog F5 (chống chạy ẩn) đã BẬT:** phải mở cửa sổ của trẻ (bước D) trong vòng **3 phút**, nếu không agent tự dừng. Khi chỉ muốn thử agent/backend mà không mở bước D, thêm `--no-tray-watchdog` vào lệnh trên.
-Mặc định agent **không** khóa máy và không đổi DNS (chế độ an toàn). Dữ liệu của agent nằm ở `agent\data`.
+Mặc định agent **không** khóa máy, không tắt ứng dụng và không đổi DNS (**chế độ thử**). Dữ liệu của agent nằm ở `agent\data`.
+Ở chế độ thử, giờ giới nghiêm, hết hạn mức và chặn ứng dụng chỉ **nhắc và giải thích**; cửa sổ của trẻ và trang web phụ huynh đều hiện dòng "chế độ thử" để không ai nhầm là tính năng hỏng. **Muốn máy bị khóa/ứng dụng bị tắt thật (kiểm thử giới nghiêm, hạn mức, chặn .exe) hãy thêm `--enforce`** (nên làm trên máy ảo hoặc khi chắc chắn có cách mở khóa).
+
+**Giải thích khi chặn (NT4), bật sẵn khi chạy lệnh trên:**
+- *Chặn ứng dụng:* hiện hộp thoại luôn nằm trên cùng nêu lý do và người đặt luật (tắt bằng `--no-block-popup`).
+- *Chặn web:* trình duyệt bị đưa về `127.0.0.1`, agent mở sẵn trang giải thích ở cổng **80 (HTTP)** và **443 (HTTPS)** (tắt bằng `--no-block-page`, chỉ HTTP bằng `--no-block-https`). Trang web HTTPS bị chặn sẽ hiện cảnh báo "không an toàn" vì chứng chỉ tự ký, chọn **Nâng cao → Tiếp tục** để xem trang giải thích (riêng trang bật HSTS như google.com thì trình duyệt không cho bỏ qua). Cổng 80/443 đang bận thì agent báo trong log và vẫn chạy.
+- Để trình duyệt **thực sự bị chặn** thì DNS của máy phải trỏ vào agent: chạy `--dns-port 53 --manage-dns` (cần Administrator, xem phần "Chế độ nâng cao"). Cổng DNS mặc định 10053 chỉ dùng cho `tools\acceptance\dnsq.py`, không áp dụng cho trình duyệt.
 
 ## C. Web phụ huynh (cổng 5173)
 
@@ -104,7 +110,7 @@ Cách A/B/C/D ở trên chạy HTTP (nhanh, dùng để phát triển). Muốn c
 # 1. Sinh chứng chỉ tự ký một lần (cho localhost, 127.0.0.1; thêm IP LAN nếu máy con ở máy khác: --host 192.168.1.10)
 cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\backend"
 & "..\agent\.venv\Scripts\Activate.ps1"
-python gen_cert.py                    # in ra OGK_PINNED_CERT_SHA256=<vân tay>; chép lại dòng này
+python scripts/gen_cert.py                    # in ra OGK_PINNED_CERT_SHA256=<vân tay>; chép lại dòng này
 
 # 2. Backend HTTPS (https://127.0.0.1:8443). Thêm $env:OGK_REQUIRE_HTTPS="1" để ép HTTPS (HTTP bị chuyển hướng 308)
 python main.py
@@ -123,7 +129,7 @@ python service.py --run --server https://127.0.0.1:8443 --verbose
 
 Lần đầu mở `https://localhost:5173` trình duyệt báo "không an toàn" vì chứng chỉ **tự ký**: chọn Nâng cao → Tiếp tục. Muốn hết cảnh báo, dùng `mkcert` (cài chứng chỉ gốc vào máy rồi trỏ `OGK_CERT_DIR` tới thư mục chứa `cert.pem`/`key.pem` do nó tạo). Quay lại HTTP thì dùng lại `npm run dev` + `uvicorn ... --port 8000`.
 
-Kiểm tra nhanh (đều đã có test tự động trong `test_backend.py`):
+Kiểm tra nhanh (đều đã có test tự động trong `tests/test_backend.py`):
 
 ```powershell
 curl.exe -sk -D - -o NUL https://127.0.0.1:8443/api/v1/health      # thấy strict-transport-security, content-security-policy, x-content-type-options...
@@ -141,15 +147,15 @@ Chạy tất cả trên laptop, nhưng thư vẫn gửi **thật** qua Gmail (la
 ```powershell
 cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\backend"
 & "..\agent\.venv\Scripts\Activate.ps1"
-python mailer.py setup
+python -m app.services.mailer setup
 ```
-Nhận được thư thử trong hộp thư (xem cả mục Thư rác) là xong. Kiểm tra lại bất cứ lúc nào: `python mailer.py check`, gửi thử: `python mailer.py send <email>`.
+Nhận được thư thử trong hộp thư (xem cả mục Thư rác) là xong. Kiểm tra lại bất cứ lúc nào: `python -m app.services.mailer check`, gửi thử: `python -m app.services.mailer send <email>`.
 
 **Khi demo:** chạy backend như bình thường (HTTP hoặc HTTPS), vào web, bấm "Quên mật khẩu?", nhập email đã đăng ký. Thư có nút "Đặt lại mật khẩu"; **mở thư ngay trên laptop đang chạy dự án** (liên kết trỏ `localhost`, điện thoại hay máy khác không mở được).
 - Liên kết **tự khớp** kiểu đang chạy: chạy `npm run dev` → `http://localhost:5173/?reset=...`; chạy `npm run dev:https` → `https://localhost:5173/?reset=...`. Không cần cấu hình thêm.
 - Bấm gửi lại trong vòng 60 giây sẽ **không có thư mới** (chống làm phiền). Khi demo muốn gửi liên tục, đặt `$env:OGK_RESET_COOLDOWN_SECONDS = "5"` **trước khi chạy backend**.
-- Mất mạng hoặc Gmail từ chối: web vẫn báo "đã gửi" (cố ý, không lộ tài khoản), nhưng thư được **lưu dự phòng** vào `backend\outbox\*.txt`; mở tệp mới nhất để lấy liên kết, demo không bị đứng. Lý do lỗi xem ở cửa sổ chạy backend hoặc bằng `python mailer.py send <email>`.
-- Chưa cấu hình `python mailer.py setup` thì không có thư thật nào được gửi, thư chỉ nằm trong `backend\outbox`.
+- Mất mạng hoặc Gmail từ chối: web vẫn báo "đã gửi" (cố ý, không lộ tài khoản), nhưng thư được **lưu dự phòng** vào `backend\outbox\*.txt`; mở tệp mới nhất để lấy liên kết, demo không bị đứng. Lý do lỗi xem ở cửa sổ chạy backend hoặc bằng `python -m app.services.mailer send <email>`.
+- Chưa cấu hình `python -m app.services.mailer setup` thì không có thư thật nào được gửi, thư chỉ nằm trong `backend\outbox`.
 
 ## Lệnh khẩn qua API (khóa, mở khóa, cộng giờ)
 
@@ -171,14 +177,15 @@ cmd "ADD_TIME" @{minutes=15}
 cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\agent"
 & ".\.venv\Scripts\Activate.ps1"
 $env:PYTHONUTF8 = 1
-python test_agent_fixes.py        # 39 test
-python test_advanced_features.py  # 12 test: nhắc nhở, tập trung, nhiệm vụ, DoH (NC-1,4,5,6,7,10)
-python test_child_view.py         # 13 test
-python test_agent_full.py
-python e2e_with_backend.py        # agent thật + backend thật, DB tạm
+python tests/test_agent_fixes.py        # 39 test
+python tests/test_advanced_features.py  # 15 test
+python tests/test_tester_fixes.py       # 10 test: lỗi tester báo (chặn/ bỏ chặn, giải thích, giới nghiêm): nhắc nhở, tập trung, nhiệm vụ, DoH (NC-1,4,5,6,7,10)
+python tests/test_child_view.py         # 13 test
+python tests/test_agent_full.py
+python tests/e2e_with_backend.py        # agent thật + backend thật, DB tạm
 
 cd ..\backend
-python test_backend.py             # 42 test
+python tests/test_backend.py             # 45 test
 ```
 
 ## Chế độ nâng cao (chỉ trên máy ảo, cần Administrator)
@@ -187,8 +194,9 @@ python test_backend.py             # 42 test
 # Khóa máy thật khi hết giờ / ngoài lịch / LOCK_NOW
 python service.py --run --enforce --server http://127.0.0.1:8000
 
-# Đổi DNS card mạng về agent, mở trang giải thích chặn ở cổng 8080
-python service.py --run --server http://127.0.0.1:8000 --dns-port 53 --manage-dns --block-port 8080
+# Đổi DNS card mạng về agent (trình duyệt bị chặn thật; trang giải thích chạy sẵn ở cổng 80/443). KHÔNG đổi cổng trang giải thích
+# bằng --block-port: DNS luôn đưa trình duyệt về cổng 80/443 nên cổng khác sẽ không bao giờ hiện ra
+python service.py --run --server http://127.0.0.1:8000 --dns-port 53 --manage-dns
 
 # Chặn DoH/DoT ở tầng mạng bằng Windows Firewall (NC-10, chỉ máy ảo; luật OGK-DoH-* được gỡ khi dừng agent)
 python service.py --run --server http://127.0.0.1:8000 --dns-port 53 --manage-dns --block-doh

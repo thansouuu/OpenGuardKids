@@ -1,11 +1,13 @@
 // File: src/pages/PoliciesPage.jsx
 // Lịch tuần, quy tắc ứng dụng, lọc web
 import { Plus, Lock, Edit3, Check } from 'lucide-react';
-import WeeklyScheduleGrid from '../components/WeeklyScheduleGrid';
-import AppRulesTable from '../components/AppRulesTable';
-import { AdvancedPolicyCard } from '../components/AdvancedFeatures';
+import WeeklyScheduleGrid from '../components/schedule/WeeklyScheduleGrid';
+import AppRulesTable from '../components/policies/AppRulesTable';
+import { AdvancedPolicyCard } from '../components/advanced/AdvancedFeatures';
 
 export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdatePolicyField, customDomain, setCustomDomain, customAction, setCustomAction, customReason, setCustomReason, policyMessage, setPolicyMessage, editingCatId, setEditingCatId, editingCatReason, setEditingCatReason, editingDomainKey, setEditingDomainKey, editingDomainReason, setEditingDomainReason, quickReasons, screenTime, policies, handleSubmitDomain, handleSaveCategoryReason, handleSelectCategoryStatus, handleSaveDomainReason, handleToggleDomainAction, handleApplyPreset6To11, rawPolicy, onPatchPolicy }) {
+  const baseLimit = screenTime.entertainmentBaseLimitMinutes ?? screenTime.entertainmentLimitMinutes;
+
   return (
         <div className="space-y-5">
           {/* MỤC F1: Thanh trượt Ngày thường / Cuối tuần & Bảng lưới 7 ngày x 48 khung 30 phút */}
@@ -386,22 +388,68 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
               <div className="flex justify-between items-center mb-2">
                 <span className="text-sm font-semibold text-slate-700">
-                  Giới hạn giải trí hàng ngày
+                  Giới hạn giải trí hôm nay
+                  <span className="ml-1.5 text-[11px] font-medium text-slate-400">
+                    ({new Date().getDay() === 0 || new Date().getDay() === 6 ? 'hôm nay là cuối tuần' : 'hôm nay là ngày thường'})
+                  </span>
                 </span>
                 <span className="text-sm font-extrabold text-blue-600">
-                  {screenTime.entertainmentLimitMinutes} phút
+                  {baseLimit} phút
                 </span>
               </div>
               <input
                 type="range"
-                min="15"
-                max="180"
+                min="5"
+                max="240"
                 step="5"
-                value={screenTime.entertainmentLimitMinutes}
+                value={Math.min(240, Math.max(5, baseLimit))}
                 onChange={(e) => onUpdateEntertainmentLimit(Number(e.target.value))}
                 className="w-full accent-blue-600 cursor-pointer"
               />
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                <label htmlFor="limit-minutes" className="font-semibold">
+                  Hoặc nhập số phút chính xác:
+                </label>
+                <input
+                  id="limit-minutes"
+                  type="number"
+                  min="1"
+                  max="1440"
+                  step="1"
+                  value={baseLimit}
+                  onChange={(e) => {
+                    const minutes = Math.round(Number(e.target.value));
+                    if (Number.isFinite(minutes) && minutes >= 1 && minutes <= 1440) {
+                      onUpdateEntertainmentLimit(minutes);
+                    }
+                  }}
+                  className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-800"
+                />
+                <span>phút (từ 1 đến 1440)</span>
+              </div>
+              {screenTime.entertainmentExtraMinutes > 0 && (
+                <p className="mt-2 text-[11px] font-semibold text-emerald-700">
+                  Hôm nay Bố/Mẹ đã cho thêm +{screenTime.entertainmentExtraMinutes} phút, nên con được dùng tổng cộng{' '}
+                  {screenTime.entertainmentLimitMinutes} phút. Số cho thêm chỉ áp dụng trong hôm nay.
+                </p>
+              )}
             </div>
+
+            <label className="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={policies.curfewEnabled !== false}
+                onChange={(e) => onUpdatePolicyField('curfewEnabled', e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-blue-600"
+              />
+              <span>
+                <span className="block text-sm font-semibold text-slate-700">Bật giờ giới nghiêm</span>
+                <span className="block text-[11px] text-slate-500">
+                  Trong khung giờ dưới đây máy của con tự khóa (không ân hạn); trước đó con nhận nhắc còn 10, 5 và 1 phút.
+                  Tắt thì chỉ còn giới hạn theo ngày và lưới lịch tuần.
+                </span>
+              </span>
+            </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">

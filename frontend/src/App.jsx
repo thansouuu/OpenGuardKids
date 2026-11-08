@@ -10,8 +10,8 @@ import {
   toApiAppRule,
   todayLimitField,
 } from './services/ogkAdapter';
-import { scheduleToMatrix } from './components/scheduleUtils';
-import ParentPortal from './ParentPortal';
+import { scheduleToMatrix } from './components/schedule/scheduleUtils';
+import ParentPortal from './layout/ParentPortal';
 
 const POLL_INTERVAL_MS = 10000;
 // Chỉ là dấu hiệu "có thể còn phiên", không chứa bí mật: giúp người chưa đăng nhập không gọi /auth/me rồi nhận 401
@@ -267,18 +267,16 @@ export default function App() {
     const targetReq =
       data.requestsHistory.find((r) => r.id === reqId) || data.child?.pendingRequest;
 
+    // extra_minutes chỉ có nghĩa khi DUYỆT yêu cầu xin thêm giờ. Từ chối hoặc duyệt yêu cầu mở web thì không gửi
+    // (trước đây gửi 0 và máy chủ báo "Input should be greater than or equal to 1").
     const isTimeExtension = targetReq?.type === 'TIME_EXTENSION';
-    const extraMinutes =
-      status === 'APPROVED' && isTimeExtension
-        ? Math.min(240, Math.max(1, parseInt(targetReq?.value, 10) || 15))
-        : 0;
+    const body = { status, parent_response_note: replyMessage };
+    if (status === 'APPROVED' && isTimeExtension) {
+      body.extra_minutes = Math.min(240, Math.max(1, parseInt(targetReq?.value, 10) || 15));
+    }
 
     try {
-      await ogkApi.reviewRequest(reqId, {
-        status,
-        parent_response_note: replyMessage,
-        extra_minutes: extraMinutes,
-      });
+      await ogkApi.reviewRequest(reqId, body);
       if (status === 'APPROVED' && targetReq?.type === 'UNBLOCK_WEB' && targetReq?.value) {
         updateOverlay((o) => {
           o.domains[targetReq.value.toLowerCase()] = replyMessage;
@@ -323,6 +321,8 @@ export default function App() {
     switch (field) {
       case 'safeSearch':
         return updatePolicy({ safesearch_enabled: value });
+      case 'curfewEnabled':
+        return updatePolicy({ curfew_enabled: Boolean(value) });
       case 'curfewStart':
         return updatePolicy({ curfew_start: value }, { debounce: true });
       case 'curfewEnd':

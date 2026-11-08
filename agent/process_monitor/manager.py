@@ -8,9 +8,10 @@ Mục đích: Quản lý ngân sách thời gian sử dụng màn hình (Screen-
 
 import logging
 import sys
+import threading
 import time
 import datetime
-from typing import Dict, List, Optional, Callable, Set, Any
+from typing import Dict, List, Optional, Callable, Set, Any, Tuple
 import ctypes
 import psutil
 
@@ -85,12 +86,17 @@ class ScreenTimeManager:
         enable_real_actions: bool = False,
         lock_fn: Optional[Callable[[], bool]] = None,
         lock_cooldown_seconds: float = 10.0,
+        popup_fn: Optional[Callable[[str, str], None]] = None,
     ):
         self.policy = policy or ScreenTimePolicy()
         self.tracker = tracker or WindowTracker()
         self.device_id = device_id
         self.child_id = child_id
         self.enable_ui_popup = enable_ui_popup
+        # popup_fn(tiêu đề, nội dung): thay được trong test; mặc định là hộp thoại Windows luôn nằm trên cùng
+        self._popup_fn = popup_fn
+        self._popup_open = False
+        self._last_policy_block_mono: Dict[str, float] = {}
 
         # on_event(evt): mọi sự kiện F3 phát sinh ở đây được chuyển tiếp (vd. vào hàng đợi SQLite để gửi lên server).
         self.on_event = on_event
@@ -469,21 +475,68 @@ class ScreenTimeManager:
 
         # Hiển thị cửa sổ giải thích minh bạch theo NT4 (nếu bật UI popup trên máy thật)
         if self.enable_ui_popup:
+            self._show_block_popup(subject_name, reason)
+
+    def _friendly_reason(self, reason: str) -> Tuple[str, str]:
+        """(lý do dễ hiểu, người đặt quy tắc) cho các mã lý do nội bộ."""
+        owner = f"Phụ huynh (Chính sách {self.policy.policy_id})"
+        if reason == "FOCUS_MODE" and self.focus is not None:
+            return self.focus.describe_reason(), self.focus.owner_label()
+        if reason == "APP_BUDGET_EXCEEDED":
+            return "Nhóm ứng dụng này đã dùng hết thời gian được phép trong ngày.", owner
+        return reason, owner
+
+    def _show_block_popup(self, subject_name: str, reason: str) -> None:
+        """
+        Hộp thoại giải thích (NT4) chạy ở LUỒNG RIÊNG nên không làm đứng vòng đếm giờ, và chỉ mở một hộp tại một thời điểm.
+        Trước đây hộp thoại chạy ngay trong vòng tick (chặn tới khi bấm OK) và bị tắt mặc định, nên trẻ không thấy giải thích.
+        """
+        if self._popup_open:
+            return
+        why, owner = self._friendly_reason(reason)
+        title = "OpenGuard Kids - Vì sao ứng dụng bị hạn chế"
+        message = (
+            f"Ứng dụng '{subject_name}' tạm thời bị hạn chế.\n\n"
+            f"• Lý do: {why}\n"
+            f"• Người đặt quy tắc: {owner}\n\n"
+            "Nếu con thấy chưa đúng, con có thể bấm 'Xin thêm giờ' hoặc gửi ý kiến cho Bố/Mẹ trong cửa sổ OpenGuard Kids."
+        )
+
+        def _run() -> None:
             try:
-                msg = (
-                    f"Ứng dụng '{subject_name}' tạm thời bị hạn chế.\n\n"
-                    f"• Lý do: {reason}\n"
-                    f"• Người đặt quy tắc: Phụ huynh (Chính sách {self.policy.policy_id})\n\n"
-                    f"Con có thể bấm nút 'Xin thêm giờ / Gửi ý kiến' trên khay hệ thống OpenGuard Kids."
-                )
-                ctypes.windll.user32.MessageBoxW(
-                    0,
-                    msg,
-                    "OpenGuard Kids - Giải Thích Quy Tắc (NT4)",
-                    0x00000040 | 0x00040000  # MB_ICONINFORMATION | MB_TOPMOST
-                )
+                if self._popup_fn is not None:
+                    self._popup_fn(title, message)
+                else:
+                    # MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST: luôn nằm trên cùng, không bị cửa sổ khác che
+                    ctypes.windll.user32.MessageBoxW(0, message, title, 0x00000040 | 0x00010000 | 0x00040000)
+            except Exception:
+                logger.exception("Không hiện được hộp thoại giải thích")
+            finally:
+                self._popup_open = False
+
+        self._popup_open = True
+        threading.Thread(target=_run, name="ogk-block-popup", daemon=True).start()
+
+    def _terminate_if_real(self, window: WindowInfo) -> None:
+        if self.enable_real_actions and window.pid > 0 and window.category != AppCategory.SYSTEM:
+            try:
+                psutil.Process(window.pid).terminate()
             except Exception:
                 pass
+
+    def _handle_policy_blocked_app(self, window: WindowInfo, subject: str, reason: str) -> None:
+        """
+        Ứng dụng nằm trong danh sách chặn của phụ huynh: LUÔN kết thúc (khi chạy thật) nhưng chỉ ghi sự kiện, thông báo và hộp
+        thoại giải thích tối đa 1 lần / 30 giây cho mỗi ứng dụng. Trước đây mỗi chu kỳ 2 giây đều ghi sự kiện và thông báo
+        (ở chế độ thử, ứng dụng không bị tắt nên lặp mãi, làm ngập hàng đợi).
+        """
+        now = time.monotonic()
+        last = self._last_policy_block_mono.get(subject)
+        if last is not None and (now - last) < 30.0:
+            self._terminate_if_real(window)
+            return
+        self._last_policy_block_mono[subject] = now
+        self.explain_and_block_app(window, reason, terminate=True)
 
     def tick(self, elapsed_seconds: float) -> Optional[WindowInfo]:
         """
@@ -530,7 +583,7 @@ class ScreenTimeManager:
             )
             if is_blocked:
                 window.canonical_name = canonical_blocked
-                self.explain_and_block_app(window, block_reason, terminate=True)
+                self._handle_policy_blocked_app(window, canonical_blocked or pname, block_reason)
                 return window
 
         # NC-6: giờ tập trung -> chặn ứng dụng giải trí / trò chơi / mạng xã hội (ứng dụng học tập, hệ thống, chưa phân loại vẫn dùng được)

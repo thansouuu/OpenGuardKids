@@ -1,8 +1,8 @@
 // File: src/pages/DashboardPage.jsx
 // Trang tổng quan
 import { Bell, Sliders, Laptop, Clock, BookOpen } from 'lucide-react';
-import { Doughnut } from '../components/LazyCharts';
-import { FocusCard } from '../components/AdvancedFeatures';
+import { Doughnut } from '../components/charts/LazyCharts';
+import { FocusCard } from '../components/advanced/AdvancedFeatures';
 
 export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, replyInputs, setReplyInputs, screenTime, totalUsedMinutes, remainingEntertainment, studyPercent, policies, maxWeeklyMinutes, overviewGaugeData, triggerApproveWithReason, triggerRejectWithReason, handleSelectRoute, childId, onNotify }) {
   return (
@@ -16,6 +16,13 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                 Thiết bị <strong>{data?.child?.device?.name}</strong> đang{' '}
                 {data?.child?.device?.isOnline ? 'hoạt động công khai' : 'ngoại tuyến'}.
               </p>
+              {data?.child?.device?.isOnline && data?.child?.device?.enforcing === false && (
+                <p className="mt-2 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 max-w-xl">
+                  Máy của con đang chạy ở <strong>chế độ thử</strong>: OpenGuard Kids chỉ nhắc và giải thích, chưa khóa
+                  máy hay tắt ứng dụng thật. Khi cài đặt chính thức (dịch vụ Windows) hoặc chạy với <code>--enforce</code>,
+                  các giới hạn giờ, giờ giới nghiêm và chặn ứng dụng mới có hiệu lực thật.
+                </p>
+              )}
             </div>
             <button
               onClick={() => handleSelectRoute('/policies')}
@@ -118,6 +125,11 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                   <span className="text-[11px] text-slate-400">
                     / {screenTime.entertainmentLimitMinutes} phút
                   </span>
+                  {screenTime.entertainmentExtraMinutes > 0 && (
+                    <span className="text-[10px] font-semibold text-emerald-600">
+                      gồm +{screenTime.entertainmentExtraMinutes} phút Bố/Mẹ cho thêm
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -239,7 +251,13 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
               <div className="pt-3 border-t border-slate-200/80 flex items-center justify-between text-xs">
                 <span className="text-slate-500">Giờ giới nghiêm ban đêm</span>
                 <span className="font-bold text-slate-800">
-                  {policies.curfewStart} – {policies.curfewEnd}
+                  {policies.curfewEnabled === false ? (
+                    <span className="font-semibold text-slate-400">Đang tắt</span>
+                  ) : (
+                    <>
+                      {policies.curfewStart} – {policies.curfewEnd}
+                    </>
+                  )}
                 </span>
               </div>
             </div>

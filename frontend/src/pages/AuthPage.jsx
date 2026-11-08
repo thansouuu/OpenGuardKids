@@ -1,7 +1,7 @@
 // File: src/pages/AuthPage.jsx
 // Đăng nhập / Đăng ký / Quên mật khẩu (NC-11a) / Đặt lại mật khẩu từ liên kết email
 import { useEffect, useState } from 'react';
-import { ForgotPasswordForm, ResetPasswordForm } from '../components/PasswordRecovery';
+import { ForgotPasswordForm, ResetPasswordForm } from '../components/security/PasswordRecovery';
 
 // Liên kết trong email có dạng /?reset=<token>; đọc một lần rồi xóa khỏi thanh địa chỉ (không để token trong lịch sử)
 const readResetTokenFromUrl = () => {

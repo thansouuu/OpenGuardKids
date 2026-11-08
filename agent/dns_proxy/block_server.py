@@ -8,10 +8,14 @@ Tuân thủ:
 - NT5: Minh bạch hai chiều (Trẻ xem được báo cáo "Hôm nay em đã dùng gì" và nhật ký thay đổi luật của phụ huynh)
 """
 
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import HTTPServer, BaseHTTPRequestHandler, ThreadingHTTPServer
+import datetime
+import ipaddress
 import json
 import html
-from typing import Callable, Optional
+import os
+import ssl
+from typing import Callable, Optional, Tuple
 try:
     from .rules import PolicyRuleEngine, extract_registered_domain
 except ImportError:
@@ -134,6 +138,7 @@ class BlockPageHandler(BaseHTTPRequestHandler):
 
     on_unblock_request_callback: Optional[Callable[[str, str], None]] = None
     rule_engine: PolicyRuleEngine = PolicyRuleEngine()
+    timeout = 5  # giây: kết nối rỗng/chậm bị cắt, không giữ luồng mãi
 
     def do_GET(self):
         raw_host = self.headers.get("Host", "Trang web không xác định").split(":")[0]
@@ -189,12 +194,97 @@ class BlockPageHandler(BaseHTTPRequestHandler):
         pass
 
 
-def create_block_server(port: int = 80, on_unblock_callback=None, rule_engine: Optional[PolicyRuleEngine] = None):
-    """Tạo (chưa chạy) Mini HTTP Block Server để service có thể chạy trong luồng nền và dừng bằng `shutdown()`."""
+class _BlockHTTPServer(ThreadingHTTPServer):
+    """
+    Máy chủ trang giải thích. ĐA LUỒNG: trình duyệt hay mở sẵn kết nối rỗng (Chrome mở nhiều kết nối dự phòng), nếu máy chủ
+    đơn luồng chờ một kết nối rỗng thì mọi yêu cầu sau bị đứng và trẻ chỉ thấy "không tải được trang".
+    Khi có `ssl_context`, bắt tay TLS được làm ở luồng xử lý riêng (không chặn vòng nhận kết nối).
+    """
+
+    daemon_threads = True
+    allow_reuse_address = True
+    ssl_context: Optional[ssl.SSLContext] = None
+
+    def get_request(self):
+        sock, addr = self.socket.accept()
+        sock.settimeout(5.0)
+        return sock, addr
+
+    def finish_request(self, request, client_address):
+        if self.ssl_context is not None:
+            try:
+                request = self.ssl_context.wrap_socket(request, server_side=True)
+            except (ssl.SSLError, OSError):
+                return  # trình duyệt từ chối chứng chỉ tự ký / ngắt kết nối: bỏ qua, không làm hỏng máy chủ
+        super().finish_request(request, client_address)
+
+
+def ensure_block_certificate(directory: str) -> Tuple[str, str]:
+    """
+    Chứng chỉ TỰ KÝ cho trang giải thích HTTPS (127.0.0.1 / localhost), sinh một lần và dùng lại; sinh lại khi sắp hết hạn.
+    Vì trình duyệt không tin chứng chỉ này nên trang web HTTPS bị chặn sẽ hiện cảnh báo "không an toàn" trước, chọn "Tiếp tục"
+    thì thấy trang giải thích (trừ trang bật HSTS như google.com, trình duyệt không cho bỏ qua cảnh báo).
+    """
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    os.makedirs(directory, exist_ok=True)
+    cert_path = os.path.join(directory, "block_page_cert.pem")
+    key_path = os.path.join(directory, "block_page_key.pem")
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if os.path.isfile(cert_path) and os.path.isfile(key_path):
+        try:
+            existing = x509.load_pem_x509_certificate(open(cert_path, "rb").read())
+            if existing.not_valid_after_utc > now + datetime.timedelta(days=30):
+                return cert_path, key_path
+        except Exception:
+            pass
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "OpenGuard Kids - trang giải thích chặn")])
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - datetime.timedelta(minutes=5))
+        .not_valid_after(now + datetime.timedelta(days=825))
+        .add_extension(
+            x509.SubjectAlternativeName([x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
+            critical=False,
+        )
+        .sign(key, hashes.SHA256())
+    )
+    with open(key_path, "wb") as fh:
+        fh.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    with open(cert_path, "wb") as fh:
+        fh.write(cert.public_bytes(serialization.Encoding.PEM))
+    return cert_path, key_path
+
+
+def create_block_server(
+    port: int = 80,
+    on_unblock_callback=None,
+    rule_engine: Optional[PolicyRuleEngine] = None,
+    certfile: Optional[str] = None,
+    keyfile: Optional[str] = None,
+):
+    """
+    Tạo (chưa chạy) Mini Block Server để service có thể chạy trong luồng nền và dừng bằng `shutdown()`.
+    Truyền `certfile` + `keyfile` để phục vụ HTTPS (TLS >= 1.2) thay vì HTTP.
+    """
     BlockPageHandler.on_unblock_request_callback = on_unblock_callback
     if rule_engine is not None:
         BlockPageHandler.rule_engine = rule_engine
-    return HTTPServer(("127.0.0.1", port), BlockPageHandler)
+    server = _BlockHTTPServer(("127.0.0.1", port), BlockPageHandler)
+    if certfile and keyfile:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.load_cert_chain(certfile, keyfile)
+        server.ssl_context = ctx
+    return server
 
 
 def run_block_server(port: int = 80, on_unblock_callback=None, rule_engine: Optional[PolicyRuleEngine] = None):
