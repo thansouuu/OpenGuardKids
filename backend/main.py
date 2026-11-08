@@ -115,7 +115,14 @@ async def global_api_rate_limit(request: Request, call_next):
     return await call_next(request)
 
 
-# Cấu hình CORS cho phép Dashboard Phụ huynh & Màn hình Minh bạch của Trẻ kết nối kèm Cookie
+# Cấu hình CORS cho phép Dashboard Phụ huynh & Màn hình Minh bạch của Trẻ kết nối kèm Cookie.
+# Triển khai web ở địa chỉ khác (ví dụ Netlify): đặt OGK_CORS_ORIGINS=https://ten-site.netlify.app (cách nhau bằng dấu phẩy).
+# Chỉ nhận địa chỉ có giao thức http(s) cụ thể; KHÔNG nhận "*" vì đang dùng allow_credentials.
+_EXTRA_CORS_ORIGINS = [
+    o.strip().rstrip("/")
+    for o in os.getenv("OGK_CORS_ORIGINS", "").split(",")
+    if o.strip().startswith(("http://", "https://")) and "*" not in o
+]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -123,11 +130,56 @@ app.add_middleware(
         "http://127.0.0.1:5173",
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        *_EXTRA_CORS_ORIGINS,
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# ---------------------------------------------------------------------------------------------------------------
+# HEADER BẢO MẬT HTTP + ÉP HTTPS (F5). Khai báo SAU CORSMiddleware nên là lớp NGOÀI CÙNG: mọi phản hồi (kể cả 401, 429,
+# lỗi CORS) đều có header, và yêu cầu HTTP thường bị chuyển hướng trước khi chạm tới bất kỳ xử lý nào.
+# ---------------------------------------------------------------------------------------------------------------
+HSTS_MAX_AGE_SECONDS = int(os.getenv("OGK_HSTS_MAX_AGE", "31536000"))  # 1 năm
+HTTPS_PORT = int(os.getenv("OGK_HTTPS_PORT", "8443"))
+
+
+def request_is_https(request: Request) -> bool:
+    """HTTPS thật (uvicorn có chứng chỉ), hoặc đặt OGK_COOKIE_SECURE=1 khi chạy sau proxy giải mã TLS (cùng quy ước với cookie)."""
+    return request.url.scheme == "https" or os.getenv("OGK_COOKIE_SECURE", "").strip() == "1"
+
+
+def _hostname_allows_hsts(request: Request) -> bool:
+    """Không gửi HSTS cho `localhost`: trình duyệt nhớ theo TÊN MIỀN (không theo cổng), sẽ ép mọi cổng localhost sang HTTPS."""
+    host = (request.url.hostname or "").lower()
+    return host != "localhost" and not host.endswith(".localhost")
+
+
+@app.middleware("http")
+async def security_headers_and_https(request: Request, call_next):
+    if os.getenv("OGK_REQUIRE_HTTPS", "").strip() == "1" and not request_is_https(request):
+        target = request.url.replace(scheme="https", port=HTTPS_PORT)
+        return JSONResponse(
+            status_code=308,
+            content={"detail": "Chỉ chấp nhận HTTPS. Hãy dùng địa chỉ https."},
+            headers={"Location": str(target)},
+        )
+    response = await call_next(request)
+    headers = response.headers
+    headers.setdefault("X-Content-Type-Options", "nosniff")
+    headers.setdefault("X-Frame-Options", "DENY")
+    headers.setdefault("Referrer-Policy", "no-referrer")
+    headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+    headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    if request.url.path.startswith("/api/"):
+        # API chỉ trả JSON: không cho nhúng, không chạy script, không lưu đệm dữ liệu cá nhân
+        headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+        headers.setdefault("Cache-Control", "no-store")
+    if request_is_https(request) and _hostname_allows_hsts(request):
+        headers.setdefault("Strict-Transport-Security", f"max-age={HSTS_MAX_AGE_SECONDS}; includeSubDomains")
+    return response
+
 
 # Gắn 5 cụm Router theo kiến trúc trong road_backend.txt
 app.include_router(auth.router)

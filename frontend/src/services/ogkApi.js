@@ -10,6 +10,9 @@ const ogkApi = {
   setupTotp: () => api.post('/auth/totp/setup'),
   enableTotp: (body) => api.post('/auth/totp/enable', body),
   disableTotp: (body) => api.post('/auth/totp/disable', body),
+  forgotPassword: (body) => api.post('/auth/password/forgot', body),
+  checkResetToken: (token) => api.get('/auth/password/reset/check', { params: { token } }),
+  resetPassword: (body) => api.post('/auth/password/reset', body),
 
   getPolicy: (childId) => api.get(`/policy/${childId}`),
   updatePolicy: (childId, patch) => api.put(`/policy/${childId}`, patch),

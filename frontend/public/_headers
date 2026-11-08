@@ -1,0 +1,11 @@
+# Header bảo mật cho bản triển khai (Netlify đọc tệp này từ thư mục build). Chỉ có hiệu lực khi triển khai, không áp dụng cho `npm run dev`.
+# CSP: chỉ chạy mã từ chính trang; API gọi cùng địa chỉ gốc (đặt quy tắc chuyển tiếp /api/* trong netlify.toml).
+# Nếu web gọi API ở địa chỉ KHÁC, thêm địa chỉ đó vào connect-src (và cần cấu hình CORS + cookie SameSite=None;Secure).
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'

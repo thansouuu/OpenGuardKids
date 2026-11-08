@@ -21,6 +21,8 @@ LOGIN_LIMIT = (20, 60)          # dò mật khẩu nhiều tài khoản từ 1 I
 REGISTER_LIMIT = (10, 60)       # spam tạo tài khoản
 PAIR_LIMIT = (10, 60)           # dò mã ghép đôi 8 ký tự
 REFRESH_LIMIT = (30, 60)        # xoay vòng token thiết bị
+FORGOT_LIMIT = (5, 60)          # yêu cầu quên mật khẩu (chống gửi thư hàng loạt)
+RESET_LIMIT = (10, 60)          # kiểm tra / dùng token đặt lại mật khẩu (chống dò token)
 GLOBAL_API_LIMIT = (600, 60)    # lưới an toàn cho toàn bộ /api (web phụ huynh poll ~25 request/phút)
 
 MAX_TRACKED_KEYS = 50000        # giới hạn bộ nhớ: bỏ khóa cũ nhất khi vượt

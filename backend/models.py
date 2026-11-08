@@ -198,3 +198,20 @@ class AuditLog(Base):
     timestamp = Column(DateTime, default=_utcnow, nullable=False, index=True)
 
     child = relationship("Child", back_populates="audit_logs")
+
+
+class PasswordReset(Base):
+    """
+    Token đặt lại mật khẩu (NC-11a "Quên mật khẩu"). CHỈ lưu băm SHA-256 của token (không lưu token gốc);
+    sống 30 phút, dùng một lần. `failed_attempts` đếm lần nhập sai mã TOTP với token này (quá 5 lần thì hủy token).
+    """
+    __tablename__ = "password_resets"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    created_at = Column(DateTime, default=_utcnow, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    failed_attempts = Column(Integer, default=0, nullable=False)
+    requested_ip = Column(String(64), nullable=True)

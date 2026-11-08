@@ -1488,6 +1488,584 @@ def test_me_returns_csrf_for_cookie_only_session():
         ).status_code == 201
 
 
+def _extract_reset_token(mail_path) -> str:
+    import re
+
+    body = mail_path.read_text(encoding="utf-8")
+    found = re.search(r"/\?reset=([A-Za-z0-9_\-]+)", body)
+    assert found, "Thư phải chứa liên kết đặt lại mật khẩu"
+    return found.group(1)
+
+
+def test_nc11a_forgot_password_email_link_and_reset():
+    """
+    Quên mật khẩu (NC-11a): gửi liên kết về email, không lộ email có tồn tại, token chỉ lưu băm / sống 30 phút / dùng một lần,
+    đặt lại xong hủy mọi phiên cũ + mở khóa tạm.
+    """
+    import datetime
+    import hashlib
+    import tempfile
+    from pathlib import Path
+
+    import mailer
+    from models import PasswordReset
+
+    os.environ.pop("OGK_SMTP_HOST", None)  # chế độ lab: thư ghi vào outbox, không gửi đi đâu
+    reset_test_db()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        mailer.OUTBOX_DIR = Path(tmp)
+        with TestClient(app) as client:
+            creds = {"email": "quen-mk@example.com", "password": "MatKhauCu@2026ok"}
+            assert client.post("/api/v1/auth/register", json={**creds, "full_name": "Phụ huynh quên MK"}).status_code == 201
+            old_login = client.post("/api/v1/auth/login", json=creds).json()
+            old_headers = {"Authorization": f"Bearer {old_login['access_token']}"}
+            assert client.get("/api/v1/auth/me", headers=old_headers).status_code == 200
+
+            # 1. Email có và không có tài khoản: CÙNG phản hồi; chỉ email thật mới có thư
+            real = client.post("/api/v1/auth/password/forgot", json={"email": " Quen-MK@Example.com "})
+            fake = client.post("/api/v1/auth/password/forgot", json={"email": "khong-ton-tai@example.com"})
+            assert real.status_code == fake.status_code == 202 and real.json() == fake.json()
+            assert client.post("/api/v1/auth/password/forgot", json={"email": "khong-phai-email"}).status_code == 422
+            assert mailer.latest_outbox_file("khong-ton-tai@example.com") is None, "Email lạ không được nhận thư"
+            mail = mailer.latest_outbox_file("quen-mk@example.com")
+            assert mail is not None
+            token = _extract_reset_token(mail)
+            assert mailer.public_web_url() in mail.read_text(encoding="utf-8")
+
+            # 2. Chỉ lưu băm, không lưu token gốc
+            with SessionLocal() as db:
+                rows = db.query(PasswordReset).all()
+                assert len(rows) == 1 and rows[0].token_hash == hashlib.sha256(token.encode()).hexdigest()
+                assert token != rows[0].token_hash and rows[0].used_at is None
+                assert (rows[0].expires_at - rows[0].created_at) <= datetime.timedelta(minutes=30, seconds=5)
+
+            # 3. Yêu cầu lại ngay (trong 60 giây) không tạo thêm token / thư
+            client.post("/api/v1/auth/password/forgot", json={"email": "quen-mk@example.com"})
+            with SessionLocal() as db:
+                assert db.query(PasswordReset).count() == 1
+
+            # 4. Kiểm tra token trước khi hiện form
+            ok = client.get("/api/v1/auth/password/reset/check", params={"token": token})
+            assert ok.status_code == 200 and ok.json() == {"valid": True, "requires_totp": False}
+            assert client.get("/api/v1/auth/password/reset/check", params={"token": "x" * 40}).status_code == 400
+
+            # 5. Mật khẩu yếu / token sai bị từ chối, token vẫn dùng được sau đó
+            assert client.post("/api/v1/auth/password/reset", json={"token": token, "new_password": "ngan"}).status_code == 422
+            assert client.post("/api/v1/auth/password/reset", json={"token": "y" * 43, "new_password": "MatKhauMoi@2026ok"}).status_code == 400
+
+            # 6. Tài khoản đang bị khóa tạm vì nhập sai -> đặt lại xong đăng nhập được ngay
+            for _ in range(5):
+                client.post("/api/v1/auth/login", json={**creds, "password": "sai-mat-khau-1234"})
+            assert client.post("/api/v1/auth/login", json=creds).status_code == 429
+            rate_limiter.reset()
+
+            done = client.post("/api/v1/auth/password/reset", json={"token": token, "new_password": "MatKhauMoi@2026ok"})
+            assert done.status_code == 200, done.text
+            assert done.json()["sessions_revoked"] >= 1
+            assert client.get("/api/v1/auth/me", headers=old_headers).status_code == 401, "Phiên cũ phải bị hủy"
+            assert client.post("/api/v1/auth/login", json=creds).status_code == 401, "Mật khẩu cũ không còn dùng được"
+            assert client.post("/api/v1/auth/login", json={**creds, "password": "MatKhauMoi@2026ok"}).status_code == 200
+
+            # 7. Token dùng một lần
+            again = client.post("/api/v1/auth/password/reset", json={"token": token, "new_password": "MatKhauKhac@2026ok"})
+            assert again.status_code == 400
+            assert client.get("/api/v1/auth/password/reset/check", params={"token": token}).status_code == 400
+
+            def age_all_tokens():
+                with SessionLocal() as db:  # tua lại thời gian: bỏ qua giãn cách 60 giây
+                    for r in db.query(PasswordReset).all():
+                        r.created_at = r.created_at - datetime.timedelta(minutes=5)
+                    db.commit()
+
+            # 8. Token hết hạn
+            age_all_tokens()
+            client.post("/api/v1/auth/password/forgot", json={"email": "quen-mk@example.com"})
+            token2 = _extract_reset_token(mailer.latest_outbox_file("quen-mk@example.com"))
+            assert token2 != token
+            with SessionLocal() as db:
+                row = db.query(PasswordReset).filter(PasswordReset.token_hash == hashlib.sha256(token2.encode()).hexdigest()).one()
+                row.expires_at = datetime.datetime.utcnow() - datetime.timedelta(seconds=1)
+                db.commit()
+            assert client.post("/api/v1/auth/password/reset", json={"token": token2, "new_password": "MatKhauKhac@2026ok"}).status_code == 400
+
+            # 9. Yêu cầu mới thì token cũ còn sống bị hủy (chỉ token mới nhất dùng được)
+            age_all_tokens()
+            client.post("/api/v1/auth/password/forgot", json={"email": "quen-mk@example.com"})
+            token3 = _extract_reset_token(mailer.latest_outbox_file("quen-mk@example.com"))
+            age_all_tokens()
+            client.post("/api/v1/auth/password/forgot", json={"email": "quen-mk@example.com"})
+            token4 = _extract_reset_token(mailer.latest_outbox_file("quen-mk@example.com"))
+            assert token4 != token3
+            assert client.post("/api/v1/auth/password/reset", json={"token": token3, "new_password": "MatKhauKhac@2026ok"}).status_code == 400
+            assert client.post("/api/v1/auth/password/reset", json={"token": token4, "new_password": "MatKhauKhac@2026ok"}).status_code == 200
+
+
+def test_nc11a_reset_requires_totp_and_is_rate_limited():
+    """Tài khoản bật TOTP vẫn phải nhập mã khi đặt lại mật khẩu (không vượt được 2 lớp); sai mã quá 5 lần thì hủy token."""
+    import datetime
+    import tempfile
+    from pathlib import Path
+
+    import mailer
+    import routers.auth as auth_router
+    from models import PasswordReset
+    from security import totp_now
+
+    os.environ.pop("OGK_SMTP_HOST", None)
+    reset_test_db()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        mailer.OUTBOX_DIR = Path(tmp)
+        with TestClient(app) as client:
+            creds = {"email": "totp-quen@example.com", "password": "MatKhauCu@2026ok"}
+            reg = client.post("/api/v1/auth/register", json={**creds, "full_name": "Có TOTP", "enable_totp": True}).json()
+            secret = reg["totp_secret"]
+            new_pw = "MatKhauMoi@2026ok"
+            wrong = "000000" if totp_now(secret) != "000000" else "111111"
+
+            client.post("/api/v1/auth/password/forgot", json={"email": creds["email"]})
+            token = _extract_reset_token(mailer.latest_outbox_file(creds["email"]))
+            assert client.get("/api/v1/auth/password/reset/check", params={"token": token}).json()["requires_totp"] is True
+
+            # thiếu mã / sai mã -> 401 và mật khẩu KHÔNG đổi
+            r = client.post("/api/v1/auth/password/reset", json={"token": token, "new_password": new_pw})
+            assert r.status_code == 401 and "TOTP" in r.json()["detail"]
+            assert client.post("/api/v1/auth/password/reset", json={"token": token, "new_password": new_pw, "totp_code": wrong}).status_code == 401
+            assert client.post("/api/v1/auth/password/reset", json={"token": token, "new_password": new_pw, "totp_code": "12ab56"}).status_code == 422
+            rate_limiter.reset()
+            auth_router._LAST_TOTP_STEP.clear()
+            assert client.post("/api/v1/auth/login", json={**creds, "totp_code": totp_now(secret)}).status_code == 200, "Mật khẩu cũ chưa đổi"
+
+            auth_router._LAST_TOTP_STEP.clear()
+            ok = client.post("/api/v1/auth/password/reset", json={"token": token, "new_password": new_pw, "totp_code": totp_now(secret)})
+            assert ok.status_code == 200, ok.text
+            auth_router._LAST_TOTP_STEP.clear()
+            assert client.post("/api/v1/auth/login", json={**creds, "password": new_pw, "totp_code": totp_now(secret)}).status_code == 200
+
+            # sai mã quá 5 lần -> token bị hủy, kể cả khi sau đó nhập đúng
+            with SessionLocal() as db:
+                for r_ in db.query(PasswordReset).all():
+                    r_.created_at = r_.created_at - datetime.timedelta(minutes=5)
+                db.commit()
+            client.post("/api/v1/auth/password/forgot", json={"email": creds["email"]})
+            token2 = _extract_reset_token(mailer.latest_outbox_file(creds["email"]))
+            statuses = []
+            for _ in range(5):
+                rate_limiter.reset()
+                statuses.append(client.post("/api/v1/auth/password/reset", json={"token": token2, "new_password": new_pw, "totp_code": wrong}).status_code)
+            assert statuses == [401, 401, 401, 401, 400], statuses
+            rate_limiter.reset()
+            auth_router._LAST_TOTP_STEP.clear()
+            assert client.post("/api/v1/auth/password/reset", json={"token": token2, "new_password": new_pw, "totp_code": totp_now(secret)}).status_code == 400
+
+            # giới hạn tần suất: quá 5 yêu cầu quên mật khẩu/phút/IP -> 429
+            rate_limiter.reset()
+            codes = [client.post("/api/v1/auth/password/forgot", json={"email": f"spam{i}@example.com"}).status_code for i in range(7)]
+            assert codes[:5] == [202] * 5 and codes[5] == 429, codes
+
+
+def test_mailer_smtp_failure_is_swallowed_and_never_logs_body():
+    """Gửi thư lỗi (SMTP sập) không làm hỏng API và không ghi nội dung thư (có liên kết đặt lại) vào log."""
+    import logging
+
+    import mailer
+
+    class Capture(logging.Handler):
+        def __init__(self):
+            super().__init__()
+            self.lines = []
+
+        def emit(self, record):
+            self.lines.append(record.getMessage() + (record.exc_text or ""))
+
+    import tempfile
+    from pathlib import Path
+
+    cap = Capture()
+    logging.getLogger("ogk.mailer").addHandler(cap)
+    os.environ["OGK_SMTP_HOST"] = "127.0.0.1"
+    os.environ["OGK_SMTP_PORT"] = "1"      # không có máy chủ nào nghe
+    _old_outbox = mailer.OUTBOX_DIR
+    _tmp_outbox = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    mailer.OUTBOX_DIR = Path(_tmp_outbox.name)  # thư dự phòng khi SMTP lỗi ghi vào thư mục tạm
+    try:
+        assert mailer.send_mail("a@example.com", "Chủ đề", "LIEN-KET-BI-MAT-http://x/?reset=abc") == ""
+    finally:
+        os.environ.pop("OGK_SMTP_HOST", None)
+        os.environ.pop("OGK_SMTP_PORT", None)
+        logging.getLogger("ogk.mailer").removeHandler(cap)
+        mailer.OUTBOX_DIR = _old_outbox
+        _tmp_outbox.cleanup()
+    assert cap.lines and not any("LIEN-KET-BI-MAT" in line for line in cap.lines)
+
+
+def _start_fake_smtp(require_auth: bool = False, drop_on_plain: bool = False, good_login=("bot@example.com", "app-password-ok")):
+    """Máy chủ SMTP tối giản (chỉ để test): ghi lại tài khoản đăng nhập và thư nhận được."""
+    import base64
+    import socketserver
+    import threading
+
+    received = {"mails": [], "auth": [], "mail_from": []}
+
+    class Handler(socketserver.StreamRequestHandler):
+        def send(self, line):
+            self.wfile.write((line + "\r\n").encode())
+
+        def handle(self):
+            self.send("220 fake-smtp ready")
+            authed = not require_auth
+            while True:
+                raw = self.rfile.readline()
+                if not raw:
+                    return
+                line = raw.decode(errors="replace").strip()
+                cmd = line.upper()
+                if cmd.startswith("EHLO") or cmd.startswith("HELO"):
+                    self.wfile.write(b"250-fake-smtp\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n")
+                elif cmd.startswith("AUTH LOGIN"):
+                    # AUTH LOGIN [tên-đăng-nhập-base64]: máy chủ hỏi mật khẩu rồi trả 235 hoặc 535 (như Gmail)
+                    pieces = line.split()
+                    if len(pieces) > 2:
+                        user_b64 = pieces[2]
+                    else:
+                        self.send("334 VXNlcm5hbWU6")
+                        user_b64 = self.rfile.readline().decode().strip()
+                    self.send("334 UGFzc3dvcmQ6")
+                    pass_b64 = self.rfile.readline().decode().strip()
+                    login_pair = (base64.b64decode(user_b64).decode(), base64.b64decode(pass_b64).decode())
+                    received["auth"].append(login_pair)
+                    authed = login_pair == good_login
+                    self.send("235 ok" if authed else "535 5.7.8 Username and Password not accepted")
+                elif cmd.startswith("AUTH PLAIN") and drop_on_plain:
+                    return  # ngắt kết nối thay vì trả 535: hành vi của Gmail khi nhận AUTH PLAIN sai thông tin
+                elif cmd.startswith("AUTH PLAIN"):
+                    parts = base64.b64decode(line.split()[2]).split(b"\x00")
+                    received["auth"].append((parts[1].decode(), parts[2].decode()))
+                    authed = parts[1].decode() == "bot@example.com" and parts[2].decode() == "app-password-ok"
+                    self.send("235 ok" if authed else "535 5.7.8 bad credentials")
+                elif cmd.startswith("MAIL FROM"):
+                    if not authed:
+                        self.send("530 authentication required")
+                    else:
+                        received["mail_from"].append(line)
+                        self.send("250 ok")
+                elif cmd.startswith("RCPT TO"):
+                    self.send("250 ok")
+                elif cmd == "DATA":
+                    self.send("354 end with <CRLF>.<CRLF>")
+                    chunks = []
+                    while True:
+                        data_line = self.rfile.readline()
+                        if data_line in (b".\r\n", b""):
+                            break
+                        chunks.append(data_line)
+                    received["mails"].append(b"".join(chunks))
+                    self.send("250 queued")
+                elif cmd == "QUIT":
+                    self.send("221 bye")
+                    return
+                else:
+                    self.send("250 ok")
+
+    server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, received
+
+
+def test_mailer_sends_real_smtp_with_auth_utf8_and_clear_errors():
+    """Gửi email THẬT qua giao thức SMTP (máy chủ giả cục bộ): đăng nhập, người gửi/nhận, tiếng Việt UTF-8, lỗi mật khẩu có giải thích."""
+    import email
+    from email import policy
+
+    import mailer
+
+    server, got = _start_fake_smtp(require_auth=True)
+    port = server.server_address[1]
+    saved = {k: os.environ.get(k) for k in ("OGK_SMTP_HOST", "OGK_SMTP_PORT", "OGK_SMTP_SECURITY", "OGK_SMTP_USER",
+                                           "OGK_SMTP_PASSWORD", "OGK_SMTP_FROM", "OGK_SMTP_FROM_NAME")}
+    try:
+        import tempfile
+        from pathlib import Path
+
+        _old_outbox = mailer.OUTBOX_DIR
+        _tmp_outbox = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        mailer.OUTBOX_DIR = Path(_tmp_outbox.name)
+        os.environ.update({"OGK_SMTP_HOST": "127.0.0.1", "OGK_SMTP_PORT": str(port), "OGK_SMTP_SECURITY": "none",
+                           "OGK_SMTP_USER": "bot@example.com", "OGK_SMTP_PASSWORD": "app-password-ok",
+                           "OGK_SMTP_FROM": "bot@example.com", "OGK_SMTP_FROM_NAME": "OpenGuard Kids"})
+        assert mailer.smtp_configured() and mailer.smtp_settings()["security"] == "none"
+        assert mailer.send_mail("phuhuynh@example.com", "OpenGuard Kids: đặt lại mật khẩu", "Chào bạn,\nLiên kết: http://localhost:5173/?reset=abc") == "smtp"
+        assert got["auth"] == [("bot@example.com", "app-password-ok")]
+        msg = email.message_from_bytes(got["mails"][0], policy=policy.default)
+        assert msg["To"] == "phuhuynh@example.com" and msg["Subject"] == "OpenGuard Kids: đặt lại mật khẩu"
+        assert "OpenGuard Kids" in msg["From"] and "bot@example.com" in msg["From"]
+        assert "?reset=abc" in msg.get_content() and "Chào bạn" in msg.get_content()
+
+        # mật khẩu sai -> không ném lỗi ra ngoài, trả "" và giải thích bằng tiếng Việt (không chứa mật khẩu)
+        os.environ["OGK_SMTP_PASSWORD"] = "sai-mat-khau-bi-mat"
+        assert mailer.send_mail("phuhuynh@example.com", "x", "y") == ""
+        assert "Mật khẩu ứng dụng" in mailer.last_error and "sai-mat-khau-bi-mat" not in mailer.last_error
+        assert len(got["mails"]) == 1, "Đăng nhập thất bại thì không có thư nào được gửi"
+
+        # cổng 465 mặc định chọn ssl; không có tài khoản thì không đăng nhập
+        os.environ.update({"OGK_SMTP_PORT": "465"})
+        os.environ.pop("OGK_SMTP_SECURITY")
+        assert mailer.smtp_settings()["security"] == "ssl"
+    finally:
+        mailer.OUTBOX_DIR = _old_outbox
+        _tmp_outbox.cleanup()
+        server.shutdown()
+        server.server_close()
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def test_nc11a_forgot_password_sends_real_smtp_mail_end_to_end():
+    """Luồng thật: bấm quên mật khẩu -> thư được gửi qua SMTP (không ghi outbox) -> dùng liên kết trong thư để đặt lại."""
+    import email
+    import re
+    from email import policy
+
+    import mailer
+
+    server, got = _start_fake_smtp(require_auth=False)
+    saved = {k: os.environ.get(k) for k in ("OGK_SMTP_HOST", "OGK_SMTP_PORT", "OGK_SMTP_SECURITY", "OGK_SMTP_USER",
+                                           "OGK_SMTP_PASSWORD", "OGK_SMTP_FROM", "OGK_PUBLIC_WEB_URL")}
+    try:
+        for k in ("OGK_SMTP_USER", "OGK_SMTP_PASSWORD", "OGK_SMTP_FROM"):
+            os.environ.pop(k, None)
+        os.environ.update({"OGK_SMTP_HOST": "127.0.0.1", "OGK_SMTP_PORT": str(server.server_address[1]),
+                           "OGK_SMTP_SECURITY": "none", "OGK_PUBLIC_WEB_URL": "https://ogk-demo.netlify.app/"})
+        reset_test_db()
+        with TestClient(app) as client:
+            creds = {"email": "smtp-flow@example.com", "password": "MatKhauCu@2026ok"}
+            assert client.post("/api/v1/auth/register", json={**creds, "full_name": "Qua SMTP"}).status_code == 201
+            assert client.post("/api/v1/auth/password/forgot", json={"email": "smtp-flow@example.com"}).status_code == 202
+            assert client.post("/api/v1/auth/password/forgot", json={"email": "khong-co@example.com"}).status_code == 202
+            assert len(got["mails"]) == 1, "Chỉ email có tài khoản mới nhận thư"
+            msg = email.message_from_bytes(got["mails"][0], policy=policy.default)
+            assert msg["To"] == "smtp-flow@example.com"
+            token = re.search(r"https://ogk-demo\.netlify\.app/\?reset=([A-Za-z0-9_\-]+)", msg.get_body(("plain",)).get_content()).group(1)
+            done = client.post("/api/v1/auth/password/reset", json={"token": token, "new_password": "MatKhauMoi@2026ok"})
+            assert done.status_code == 200, done.text
+            assert client.post("/api/v1/auth/login", json={**creds, "password": "MatKhauMoi@2026ok"}).status_code == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def test_cors_extra_origins_come_from_env_and_reject_wildcards():
+    """Địa chỉ web triển khai (Netlify) được thêm bằng OGK_CORS_ORIGINS; '*' bị bỏ qua vì đang dùng cookie."""
+    import importlib
+
+    os.environ["OGK_CORS_ORIGINS"] = "https://ogk-demo.netlify.app/, *, https://*.evil.com, ftp://x, http://127.0.0.1:4000"
+    try:
+        import main as main_module
+
+        importlib.reload(main_module)
+        assert main_module._EXTRA_CORS_ORIGINS == ["https://ogk-demo.netlify.app", "http://127.0.0.1:4000"]
+    finally:
+        os.environ.pop("OGK_CORS_ORIGINS", None)
+        import main as main_module
+
+        importlib.reload(main_module)
+
+
+def test_https_security_headers_hsts_only_over_tls_and_csp_on_api():
+    """F5: header bảo mật trên mọi phản hồi; HSTS chỉ khi HTTPS (và không cho `localhost`); CSP + no-store cho /api."""
+    reset_test_db()
+    with TestClient(app, base_url="http://testserver") as http_client, TestClient(app, base_url="https://testserver") as tls_client:
+        plain = http_client.get("/api/v1/health")
+        secure = tls_client.get("/api/v1/health")
+        for res in (plain, secure):
+            assert res.headers["X-Content-Type-Options"] == "nosniff"
+            assert res.headers["X-Frame-Options"] == "DENY"
+            assert res.headers["Referrer-Policy"] == "no-referrer"
+            assert "camera=()" in res.headers["Permissions-Policy"]
+            assert "default-src 'none'" in res.headers["Content-Security-Policy"]
+            assert "frame-ancestors 'none'" in res.headers["Content-Security-Policy"]
+            assert res.headers["Cache-Control"] == "no-store"
+        assert "Strict-Transport-Security" not in plain.headers, "HTTP thường không được gửi HSTS"
+        hsts = secure.headers["Strict-Transport-Security"]
+        assert hsts.startswith("max-age=31536000") and "includeSubDomains" in hsts
+
+        # lỗi (401) và giới hạn tần suất (429) cũng có header: middleware nằm ngoài cùng
+        denied = tls_client.get("/api/v1/auth/me")
+        assert denied.status_code == 401 and denied.headers["X-Content-Type-Options"] == "nosniff"
+        assert "Strict-Transport-Security" in denied.headers
+
+        # trang không phải API (/docs, /demo) không bị CSP quá chặt làm hỏng, nhưng vẫn có header cơ bản
+        docs = http_client.get("/docs")
+        assert docs.status_code == 200 and "Content-Security-Policy" not in docs.headers
+        assert docs.headers["X-Content-Type-Options"] == "nosniff"
+
+    # `localhost` không nhận HSTS (trình duyệt sẽ nhớ theo tên miền, ép mọi cổng localhost sang HTTPS)
+    with TestClient(app, base_url="https://localhost") as local_tls:
+        assert "Strict-Transport-Security" not in local_tls.get("/api/v1/health").headers
+
+
+def test_https_can_be_enforced_by_redirect_and_cookie_secure_over_tls():
+    """OGK_REQUIRE_HTTPS=1: yêu cầu HTTP bị chuyển hướng 308 sang HTTPS; qua HTTPS cookie phiên có Secure + HttpOnly + SameSite."""
+    reset_test_db()
+    creds = {"email": "https-cookie@example.com", "password": "MatKhauAnToan@2026"}
+    os.environ["OGK_REQUIRE_HTTPS"] = "1"
+    try:
+        with TestClient(app, base_url="http://testserver") as http_client:
+            res = http_client.get("/api/v1/health?x=1", follow_redirects=False)
+            assert res.status_code == 308
+            assert res.headers["Location"] == "https://testserver:8443/api/v1/health?x=1"
+            assert http_client.post("/api/v1/auth/register", json={**creds, "full_name": "A"}, follow_redirects=False).status_code == 308
+
+        with TestClient(app, base_url="https://testserver") as tls_client:
+            assert tls_client.get("/api/v1/health").status_code == 200
+            assert tls_client.post("/api/v1/auth/register", json={**creds, "full_name": "Cookie TLS"}).status_code == 201
+            login = tls_client.post("/api/v1/auth/login", json=creds)
+            assert login.status_code == 200
+            cookie = login.headers["set-cookie"].lower()
+            assert "httponly" in cookie and "secure" in cookie and "samesite=lax" in cookie
+    finally:
+        os.environ.pop("OGK_REQUIRE_HTTPS", None)
+
+
+def test_mail_demo_local_https_link_html_part_fallback_setup_and_cooldown():
+    """Demo local có gửi thư thật: liên kết tự khớp http/https, thư có bản HTML an toàn, SMTP lỗi vẫn có thư dự phòng, nhập khóa an toàn."""
+    import email
+    import re
+    import tempfile
+    from email import policy
+    from pathlib import Path
+
+    import mailer
+
+    saved = {k: os.environ.get(k) for k in ("OGK_SMTP_HOST", "OGK_SMTP_PORT", "OGK_SMTP_SECURITY", "OGK_SMTP_USER", "OGK_SMTP_PASSWORD",
+                                           "OGK_SMTP_FROM", "OGK_PUBLIC_WEB_URL", "OGK_RESET_COOLDOWN_SECONDS", "OGK_MAIL_FALLBACK_OUTBOX")}
+    server, got = _start_fake_smtp(require_auth=False)
+    try:
+        # 1. Địa chỉ trong liên kết: tự khớp giao thức; OGK_PUBLIC_WEB_URL (nếu đặt) luôn thắng
+        os.environ.pop("OGK_PUBLIC_WEB_URL", None)
+        assert mailer.public_web_url("http") == "http://localhost:5173"
+        assert mailer.public_web_url("https") == "https://localhost:5173"
+        os.environ["OGK_PUBLIC_WEB_URL"] = "https://demo.example.org/"
+        assert mailer.public_web_url("http") == "https://demo.example.org"
+        os.environ.pop("OGK_PUBLIC_WEB_URL")
+
+        # 2. Gửi thật qua SMTP giả: có cả bản chữ và bản HTML; tên người dùng chứa HTML bị thoát; chạy HTTPS thì liên kết là https
+        for k in ("OGK_SMTP_USER", "OGK_SMTP_PASSWORD", "OGK_SMTP_FROM"):
+            os.environ.pop(k, None)
+        os.environ.update({"OGK_SMTP_HOST": "127.0.0.1", "OGK_SMTP_PORT": str(server.server_address[1]),
+                           "OGK_SMTP_SECURITY": "none", "OGK_RESET_COOLDOWN_SECONDS": "0"})
+        reset_test_db()
+        with TestClient(app, base_url="https://testserver") as client:
+            creds = {"email": "demo-local@example.com", "password": "MatKhauCu@2026ok"}
+            evil_name = '<script>alert(1)</script> Mẹ "An"'
+            assert client.post("/api/v1/auth/register", json={**creds, "full_name": evil_name}).status_code == 201
+            assert client.post("/api/v1/auth/password/forgot", json={"email": creds["email"]}).status_code == 202
+            # cooldown = 0 (demo): bấm gửi lại ngay vẫn ra thư mới, khác token
+            assert client.post("/api/v1/auth/password/forgot", json={"email": creds["email"]}).status_code == 202
+        assert len(got["mails"]) == 2
+        msg = email.message_from_bytes(got["mails"][1], policy=policy.default)
+        assert msg.is_multipart() and {p.get_content_type() for p in msg.iter_parts()} == {"text/plain", "text/html"}
+        plain = msg.get_body(preferencelist=("plain",)).get_content()
+        page = msg.get_body(preferencelist=("html",)).get_content()
+        assert re.search(r"https://localhost:5173/\?reset=[A-Za-z0-9_\-]{20,}", plain), "Chạy HTTPS thì liên kết phải là https"
+        assert "<script>" not in page and "&lt;script&gt;" in page, "Tên người dùng phải được thoát ký tự trong bản HTML"
+        assert 'href="https://localhost:5173/?reset=' in page and "Đặt lại mật khẩu" in page
+        t1 = re.search(r"reset=([A-Za-z0-9_\-]+)", email.message_from_bytes(got["mails"][0], policy=policy.default).get_body(("plain",)).get_content()).group(1)
+        t2 = re.search(r"reset=([A-Za-z0-9_\-]+)", plain).group(1)
+        assert t1 != t2
+
+        # 3. SMTP lỗi: API không hỏng, thư vẫn được lưu dự phòng để demo không đứng; tắt dự phòng được
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            old_dir = mailer.OUTBOX_DIR
+            mailer.OUTBOX_DIR = Path(tmp)
+            try:
+                os.environ["OGK_SMTP_PORT"] = "1"
+                assert mailer.send_mail("a@example.com", "Chủ đề", "NOI-DUNG-THU http://x/?reset=zzz") == ""
+                saved_file = mailer.latest_outbox_file("a@example.com")
+                assert saved_file and "NOI-DUNG-THU" in saved_file.read_text(encoding="utf-8")
+                assert mailer.last_error
+                os.environ["OGK_MAIL_FALLBACK_OUTBOX"] = "0"
+                before = len(list(Path(tmp).glob("*.txt")))
+                assert mailer.send_mail("b@example.com", "Chủ đề", "x") == ""
+                assert len(list(Path(tmp).glob("*.txt"))) == before, "Tắt dự phòng thì không ghi tệp"
+            finally:
+                mailer.OUTBOX_DIR = old_dir
+
+        # 4. Nhập khóa Gmail an toàn: ghi .env (không nhân đôi khóa), nạp vào môi trường, mật khẩu không bị in ra
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text("OGK_ENV=lab\nOGK_JWT_SECRET=giu-nguyen\nOGK_SMTP_USER=cu@gmail.com\n", encoding="utf-8")
+            import io
+            from contextlib import redirect_stdout
+
+            out = io.StringIO()
+            with redirect_stdout(out):
+                values = mailer.setup_gmail(input_fn=lambda _p: " me@gmail.com ", getpass_fn=lambda _p: "abcd efgh ijkl mnop", env_path=env_file)
+            text = env_file.read_text(encoding="utf-8")
+            assert values["OGK_SMTP_PASSWORD"] == "abcdefghijklmnop" and "abcdefghijklmnop" not in out.getvalue()
+            assert text.count("OGK_SMTP_USER=") == 1 and "OGK_SMTP_USER=me@gmail.com" in text
+            assert "OGK_JWT_SECRET=giu-nguyen" in text and "OGK_SMTP_HOST=smtp.gmail.com" in text
+            for bad in (("khong-phai-email", "abcdefghijkl"), ("me@gmail.com", "ngan")):
+                try:
+                    mailer.setup_gmail(input_fn=lambda _p, b=bad: b[0], getpass_fn=lambda _p, b=bad: b[1], env_path=env_file)
+                    raise AssertionError("Phải từ chối đầu vào không hợp lệ")
+                except ValueError:
+                    pass
+    finally:
+        server.shutdown()
+        server.server_close()
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def test_mailer_retries_auth_login_when_server_drops_plain_like_gmail():
+    """Gmail ngắt kết nối khi AUTH PLAIN bị từ chối: mailer thử lại AUTH LOGIN để (1) gửi được nếu đúng, (2) báo đúng lỗi đăng nhập nếu sai."""
+    import tempfile
+    from pathlib import Path
+
+    import mailer
+
+    saved = {k: os.environ.get(k) for k in ("OGK_SMTP_HOST", "OGK_SMTP_PORT", "OGK_SMTP_SECURITY", "OGK_SMTP_USER", "OGK_SMTP_PASSWORD", "OGK_SMTP_FROM")}
+    old_dir = mailer.OUTBOX_DIR
+    tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    mailer.OUTBOX_DIR = Path(tmp.name)
+    server, got = _start_fake_smtp(require_auth=True, drop_on_plain=True, good_login=("bot@example.com", "app-password-ok"))
+    try:
+        os.environ.update({"OGK_SMTP_HOST": "127.0.0.1", "OGK_SMTP_PORT": str(server.server_address[1]), "OGK_SMTP_SECURITY": "none",
+                           "OGK_SMTP_USER": "bot@example.com", "OGK_SMTP_FROM": "bot@example.com"})
+        # đúng mật khẩu: PLAIN bị ngắt nhưng LOGIN thành công -> thư được gửi
+        os.environ["OGK_SMTP_PASSWORD"] = "app-password-ok"
+        assert mailer.send_mail("x@example.com", "Chủ đề", "Nội dung") == "smtp"
+        assert len(got["mails"]) == 1 and ("bot@example.com", "app-password-ok") in got["auth"]
+        # sai mật khẩu: báo ĐÚNG là từ chối đăng nhập (không phải "ngắt kết nối/không hỗ trợ bảo mật"), không gửi thư
+        os.environ["OGK_SMTP_PASSWORD"] = "mat-khau-sai"
+        assert mailer.send_mail("x@example.com", "Chủ đề", "Nội dung") == ""
+        assert "Mật khẩu ứng dụng" in mailer.last_error and "TÀI KHOẢN GỬI" in mailer.last_error
+        assert "không hỗ trợ" not in mailer.last_error and "mat-khau-sai" not in mailer.last_error
+        assert len(got["mails"]) == 1
+    finally:
+        server.shutdown()
+        server.server_close()
+        mailer.OUTBOX_DIR = old_dir
+        tmp.cleanup()
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -1540,5 +2118,25 @@ if __name__ == "__main__":
     print("[PASS] Chính sách: từ chối trường lạ, lưu lịch 7x48 & quy tắc app (không dùng hash giả)")
     test_me_returns_csrf_for_cookie_only_session()
     print("[PASS] /auth/me trả CSRF token cho phiên chỉ dùng Cookie")
+    test_nc11a_forgot_password_email_link_and_reset()
+    print("[PASS] NC-11a: Quên mật khẩu qua liên kết email (không lộ email, token băm/30 phút/một lần, hủy phiên cũ)")
+    test_nc11a_reset_requires_totp_and_is_rate_limited()
+    print("[PASS] NC-11a: Đặt lại mật khẩu vẫn bắt buộc TOTP, sai mã quá 5 lần hủy token, giới hạn tần suất")
+    test_mailer_smtp_failure_is_swallowed_and_never_logs_body()
+    print("[PASS] Mailer: lỗi SMTP không làm hỏng API, không ghi nội dung thư vào log")
+    test_mailer_sends_real_smtp_with_auth_utf8_and_clear_errors()
+    print("[PASS] Mailer: gửi SMTP thật (đăng nhập, UTF-8, người gửi/nhận), lỗi mật khẩu được giải thích")
+    test_nc11a_forgot_password_sends_real_smtp_mail_end_to_end()
+    print("[PASS] NC-11a: quên mật khẩu gửi thư qua SMTP, liên kết dùng địa chỉ web triển khai, đặt lại thành công")
+    test_cors_extra_origins_come_from_env_and_reject_wildcards()
+    print("[PASS] CORS: thêm địa chỉ web triển khai bằng OGK_CORS_ORIGINS, không nhận ký tự đại diện")
+    test_https_security_headers_hsts_only_over_tls_and_csp_on_api()
+    print("[PASS] HTTPS: header bảo mật (nosniff, X-Frame, CSP, no-store), HSTS chỉ khi TLS và không cho localhost")
+    test_https_can_be_enforced_by_redirect_and_cookie_secure_over_tls()
+    print("[PASS] HTTPS: ép HTTPS bằng chuyển hướng 308, cookie phiên Secure+HttpOnly+SameSite qua TLS")
+    test_mail_demo_local_https_link_html_part_fallback_setup_and_cooldown()
+    print("[PASS] Demo local: liên kết khớp http/https, thư HTML an toàn, SMTP lỗi có thư dự phòng, nhập khóa Gmail an toàn")
+    test_mailer_retries_auth_login_when_server_drops_plain_like_gmail()
+    print("[PASS] Mailer: Gmail ngắt kết nối khi AUTH PLAIN sai -> thử lại AUTH LOGIN, báo đúng lỗi đăng nhập")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")

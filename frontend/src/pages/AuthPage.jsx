@@ -1,7 +1,53 @@
 // File: src/pages/AuthPage.jsx
-// Đăng nhập / Đăng ký
+// Đăng nhập / Đăng ký / Quên mật khẩu (NC-11a) / Đặt lại mật khẩu từ liên kết email
+import { useEffect, useState } from 'react';
+import { ForgotPasswordForm, ResetPasswordForm } from '../components/PasswordRecovery';
+
+// Liên kết trong email có dạng /?reset=<token>; đọc một lần rồi xóa khỏi thanh địa chỉ (không để token trong lịch sử)
+const readResetTokenFromUrl = () => {
+  try {
+    return new URLSearchParams(window.location.search).get('reset') || '';
+  } catch {
+    return '';
+  }
+};
 
 export default function AuthPage({ authMode, setAuthMode, nameInput, setNameInput, emailInput, setEmailInput, passwordInput, setPasswordInput, totpInput, setTotpInput, authError, setAuthError, authLoading, handleLoginSubmit }) {
+  const [resetToken, setResetToken] = useState(readResetTokenFromUrl);
+
+  useEffect(() => {
+    if (resetToken) window.history.replaceState(null, '', window.location.pathname);
+  }, [resetToken]);
+
+  if (resetToken) {
+    return (
+      <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs max-w-md mx-auto">
+        <ResetPasswordForm
+          token={resetToken}
+          onDone={() => {
+            setResetToken('');
+            setAuthMode('login');
+            setAuthError('');
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (authMode === 'forgot') {
+    return (
+      <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs max-w-md mx-auto">
+        <ForgotPasswordForm
+          initialEmail={emailInput}
+          onBack={() => {
+            setAuthMode('login');
+            setAuthError('');
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
         <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs max-w-md mx-auto space-y-4">
 
@@ -90,6 +136,20 @@ export default function AuthPage({ authMode, setAuthMode, nameInput, setNameInpu
                   placeholder="6 số từ ứng dụng Authenticator"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-mono tracking-widest"
                 />
+              </div>
+            )}
+            {authMode === 'login' && (
+              <div className="text-right -mt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('forgot');
+                    setAuthError('');
+                  }}
+                  className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                >
+                  Quên mật khẩu?
+                </button>
               </div>
             )}
             {authError && (

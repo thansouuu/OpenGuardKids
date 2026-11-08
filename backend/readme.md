@@ -3,7 +3,7 @@
 > **Hạn chót cả nhóm: 22:00 Thứ Sáu 06/11/2026.** **Đóng băng mã 12:00 Thứ Sáu.** Sau giờ này chỉ sửa lỗi nhỏ và nộp, không thêm tính năng.
 > **Người phụ trách:** TV2 (Backend; sửa giao diện web phụ huynh và vẽ lại giao diện máy con). Logic/IPC của máy con là việc của TV1 ([agent/readme.md](../agent/readme.md)). **Kiểm thử thủ công** do TV3 làm, nằm ở [frontend/readme.md](../frontend/readme.md) mục 2B và 2C, **không lặp lại ở đây**.
 > **Tài liệu gốc để đối chiếu:** `MoTa_Doan_QLyViecSuDungPCCuaTre.docx`. **Cách chạy dự án:** xem [start_project.md](../start_project.md).
-> Nội dung cũ của file này (bảng lỗi BE-01…BE-18 đã sửa, cấu trúc thư mục, lược đồ CSDL) còn trong lịch sử git: `git log -- backend/readme.md`. **Chỉ liệt kê việc chưa xong**; đã xong: TOTP 2 lớp cho tài khoản đã có (backend + giao diện, chưa có QR), `test_backend.py` 25/25, `e2e_with_backend.py` 25/25, `.gitignore`, rà tên miền cấm.
+> Nội dung cũ của file này (bảng lỗi BE-01…BE-18 đã sửa, cấu trúc thư mục, lược đồ CSDL) còn trong lịch sử git: `git log -- backend/readme.md`. **Chỉ liệt kê việc chưa xong**; đã xong: TOTP 2 lớp cho tài khoản đã có (backend + giao diện, chưa có QR), **NC-11a quên mật khẩu (backend + giao diện, gửi SMTP thật, 34/34 test)**, `test_backend.py` 25/25, `e2e_with_backend.py` 25/25, `.gitignore`, rà tên miền cấm.
 
 Ký hiệu: ☐ chưa làm · 🔍 đã có mã, cần kiểm tra · 🔴 bắt buộc theo đề · 🟡 nên có · ⚪ tùy chọn · NC-n = tính năng nâng cao số n. **NC-9 chưa có; NC-11b (nhiều phụ huynh) đã được nhóm quyết định TẠM HOÃN, không làm.**
 
@@ -34,7 +34,7 @@ Ký hiệu: ☐ chưa làm · 🔍 đã có mã, cần kiểm tra · 🔴 bắt 
 > **Thứ tự ưu tiên và quy tắc cắt** (còn ~2,5 ngày): làm theo bậc, xong bậc trước mới sang bậc sau. Mục nào chưa xong lúc **12:00 Thứ Sáu** thì cắt và ghi vào "hướng phát triển" của báo cáo; không để tính năng dang dở lọt vào bản nộp.
 > - **Bậc A (rẻ, rủi ro thấp):** NC-1, NC-2, NC-3, NC-5, NC-8.
 > - **Bậc B (có cả agent + giao diện):** NC-4, NC-6, NC-7.
-> - **Bậc C (rủi ro cao):** NC-10 (agent, chỉ máy ảo), NC-11a (quên mật khẩu, **backend làm**).
+> - **Bậc C (rủi ro cao):** NC-10 (agent, chỉ máy ảo). NC-11a (quên mật khẩu) **đã xong**, xem ghi chú dưới.
 > - **Tạm hoãn:** NC-11b (nhiều phụ huynh).
 > Tính năng nào xong thì **báo TV3** để đưa vào kiểm thử lượt 2 (frontend/readme.md 2C). Mỗi tính năng có **test tự động** trong `test_backend.py` (gồm kiểm tra phân quyền/IDOR cho endpoint mới) trước khi báo.
 
@@ -79,6 +79,10 @@ Agent tính HMAC trên mọi khóa nhận được (trừ `hmac_signature`, `upd
 
 > **Ghi chú từ TV1 (agent đã cài đặt xong, chi tiết ở [agent/readme.md](../agent/readme.md) mục 1):** (1) 4 trường chính sách mới phải **có trong gói trả về và trong phần ký**; (2) `GET /device/reminders` trả `{items:[{id,title,due_ts|due_at,remind_before_minutes}]}`; `GET /device/tasks` trả `{items:[{id,title,reward_minutes,status,parent_note}]}`; claim trả 200/201/409; duyệt gửi `ADD_TIME {minutes, task_id, parent_note}`, từ chối chỉ cần `status=REJECTED` + `parent_note` trong danh sách; (3) `/events/batch` **không được từ chối** các `subject` `clock_tamper_detected`, `agent_stopping`, `offline_expired`, `break_reminder`, `focus_start`, `focus_end` (type `quota_warning`); (4) endpoint chưa có thì agent bỏ qua êm (404), nên backend có thể giao từng phần.
 
+> **NC-11a Quên mật khẩu: ĐÃ XONG (backend + giao diện).** `POST /auth/password/forgot` (luôn 202, giới hạn 5/phút/IP, mỗi tài khoản cách nhau 60 giây), `GET /auth/password/reset/check?token=`, `POST /auth/password/reset`. Token 32 byte ngẫu nhiên, **chỉ lưu băm SHA-256** (bảng `password_resets`), sống 30 phút, dùng một lần; yêu cầu mới thì hủy token cũ; đặt lại xong hủy mọi phiên cũ, mở khóa tạm; tài khoản bật TOTP phải nhập mã (sai quá 5 lần thì hủy token). Gửi thư ở tác vụ nền (`mailer.py`). **Cấu hình email:** đặt `OGK_SMTP_HOST` (+ `OGK_SMTP_PORT`, `OGK_SMTP_USER`, `OGK_SMTP_PASSWORD`, `OGK_SMTP_FROM`, `OGK_SMTP_SECURITY=starttls|ssl|none`) để gửi thật; **không đặt thì thư được ghi vào `backend/outbox/*.txt`** (mở tệp lấy liên kết, đã `.gitignore`). `OGK_PUBLIC_WEB_URL` (mặc định `http://localhost:5173`) là địa chỉ web trong liên kết; `OGK_CORS_ORIGINS` thêm địa chỉ web triển khai (Netlify) vào danh sách CORS. Kiểm tra bằng `python mailer.py check` / `python mailer.py send <email>`; mẫu cấu hình ở `backend/.env.example`. **Demo local:** `python mailer.py setup` (nhập Gmail + mật khẩu ứng dụng, ghi `.env`, gửi thư thử); liên kết trong thư tự dùng `http://` hoặc `https://localhost:5173` theo kết nối thật (không tin header Host/Origin, chống đầu độc liên kết); thư có bản HTML (nút bấm, mọi giá trị đã thoát ký tự) kèm bản chữ; SMTP lỗi thì thư vẫn lưu vào `backend/outbox` (tắt bằng `OGK_MAIL_FALLBACK_OUTBOX=0` khi chạy thật); `OGK_RESET_COOLDOWN_SECONDS` đổi khoảng chờ giữa hai thư (mặc định 60). Giao diện: `frontend/src/components/PasswordRecovery.jsx` + nút "Quên mật khẩu?" ở `pages/AuthPage.jsx`; liên kết có dạng `/?reset=<token>` và token được xóa khỏi thanh địa chỉ ngay khi mở.
+
+> **HTTPS (F5): ĐÃ CẤU HÌNH, kiểm chứng thật ngày 05/11.** Backend chạy TLS 1.2+ khi có `certs/` (`python gen_cert.py` rồi `python main.py` → `https://127.0.0.1:8443`); web chạy `npm run dev:https`; agent ghim chứng chỉ bằng `OGK_PINNED_CERT_SHA256` (pin đúng nhận 200, pin sai bị từ chối `CertificatePinningError`). Middleware ngoài cùng trong `main.py` thêm header cho mọi phản hồi: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`; riêng `/api/`: `Content-Security-Policy: default-src 'none'`, `Cache-Control: no-store`; **HSTS chỉ khi kết nối là HTTPS** và không gửi cho tên `localhost` (trình duyệt nhớ HSTS theo tên miền, sẽ ép mọi cổng localhost sang HTTPS). `OGK_REQUIRE_HTTPS=1` ép HTTPS bằng chuyển hướng 308 (đổi cổng đích bằng `OGK_HTTPS_PORT`); `OGK_HSTS_MAX_AGE` đổi thời hạn HSTS; chạy sau proxy giải mã TLS thì đặt `OGK_COOKIE_SECURE=1`. Cookie phiên qua HTTPS có `HttpOnly; Secure; SameSite=Lax`. Bản triển khai web dùng `frontend/public/_headers` (CSP, HSTS...). **Hạn chế đã biết (ghi vào báo cáo):** chứng chỉ tự ký nên trình duyệt cảnh báo lần đầu; agent khi ghim chứng chỉ chỉ so vân tay SHA-256, không kiểm tra tên máy chủ (an toàn nếu vân tay đúng, vì chứng chỉ được chọn đích danh); proxy của Vite dùng `secure:false` chỉ để chấp nhận chứng chỉ tự ký của chính máy chủ API cùng máy.
+
 ### 3.1 Việc của Backend
 
 | # | Tính năng | Việc | Test tự động bắt buộc |
@@ -90,7 +94,6 @@ Agent tính HMAC trên mọi khóa nhận được (trừ `hmac_signature`, `upd
 | NC-6 | Chế độ tập trung | Cho phép `FOCUS_START` / `FOCUS_STOP` trong lệnh khẩn (kiểm `minutes`, giới hạn tần suất), audit, đẩy WebSocket | Kiểu sai bị 422; child-view không gọi được; tới agent < 5 giây (e2e) |
 | NC-7 | Nhiệm vụ + thưởng giờ | Bảng `tasks`, endpoint phụ huynh + thiết bị (3.0), duyệt có điều kiện chống duyệt hai lần, `ADD_TIME` kèm `task_id`, `SYNC_TASKS` | Vòng đời đầy đủ; duyệt hai lần 409; trẻ không claim được nhiệm vụ của trẻ khác; thưởng đúng số phút |
 | NC-8 | Gợi ý chính sách | Endpoint suggestions (3.0): 3 đến 5 quy tắc đơn giản có `evidence` | Dữ liệu mẫu cho ra đúng gợi ý; trẻ không có dữ liệu thì danh sách rỗng |
-| NC-11a | Quên mật khẩu | `routers/auth.py` + `mailer.py` + bảng `password_resets` (băm token, hạn 30 phút, một lần) | Không lộ email; token dùng lại/hết hạn bị từ chối; mọi phiên cũ bị hủy; có TOTP thì bắt buộc mã |
 
 ### 3.2 Việc giao diện (TV2: web phụ huynh `frontend/src/` và vẽ giao diện máy con `agent/tray_ui/Desktop_ui/`)
 
@@ -106,7 +109,6 @@ Giao diện máy con: **TV1 cung cấp dữ liệu qua IPC** (agent/readme.md m�
 | NC-6 | Chế độ tập trung | Nút "Bắt đầu giờ tập trung" (chọn 15/30/60 phút hoặc nhập) và "Dừng" ở trang lệnh khẩn | Ô trạng thái "Đang giờ tập trung đến HH:MM" với đếm ngược; nút "Con muốn tập trung" (chọn phút); lý do chặn nêu rõ do chế độ tập trung và ai đặt |
 | NC-7 | Nhiệm vụ + thưởng giờ | Trang "Nhiệm vụ": tạo/xóa nhiệm vụ (+phút thưởng), danh sách chờ duyệt (Duyệt/Từ chối + lời nhắn) | Danh sách nhiệm vụ của con, nút "Con đã xong" , hiển thị "Đã duyệt: +15 phút" hoặc lời nhắn từ chối |
 | NC-8 | Gợi ý chính sách | Thẻ "Gợi ý" trong dashboard: văn bản + bằng chứng + nút "Áp dụng" (mở xác nhận trước khi `PUT /policy`) | |
-| NC-11a | Quên mật khẩu | Liên kết "Quên mật khẩu?" ở form đăng nhập; trang nhập email; trang đặt mật khẩu mới (có ô mã TOTP nếu cần) | |
 
 ### 3.3 Sửa giao diện toàn hệ thống và hệ thống lại project
 
@@ -136,7 +138,7 @@ Giao diện máy con: **TV1 cung cấp dữ liệu qua IPC** (agent/readme.md m�
 | B1 | Sắp xếp lại cấu trúc thư mục, tách `ParentPortal.jsx` (~2300 dòng) thành trang + component, gom lời gọi API vào `services/` | Phần tái cấu trúc mà đề cho nhóm chọn backend **hoặc** frontend. Commit bắt đầu bằng `[REFACTOR-FE]` (hoặc `[REFACTOR-BE]` nếu tách `routers/`). Việc này làm **trước** các màn hình mới để không phải làm hai lần |
 | B2 | Dọn mã chết, `print()` debug, tệp tạm, tên không nhất quán | Không đổi đường dẫn mà `start_project.md`, test và readme đang dùng; nếu đổi thì sửa luôn các tệp đó |
 | B3 | Cập nhật `start_project.md` và 3 readme nếu đổi cấu trúc | Tài liệu cả nhóm dùng để chạy |
-| B4 | Chạy lại toàn bộ test sau tái cấu trúc | `python test_backend.py` (25), `python agent/test_agent_fixes.py` (39), `test_child_view.py` (13), `e2e_with_backend.py` (25), `npx eslint .`, `npx vite build` |
+| B4 | Chạy lại toàn bộ test sau tái cấu trúc | `python test_backend.py` (34), `python agent/test_agent_fixes.py` (39), `test_child_view.py` (13), `e2e_with_backend.py` (25), `npx eslint .`, `npx vite build` |
 
 ### 3.4 Phân vùng tệp và quy tắc tránh xung đột git (TV1, TV2, TV3 đều đọc)
 
@@ -174,7 +176,7 @@ Quy tắc làm việc:
 | Thứ Tư 04/11, tối | Backend NC-1 (nhỏ nhất), khung bảng/endpoint cho NC-4, NC-7 để TV1 nối |
 | Thứ Năm 05/11, sáng | Bậc A: NC-1, NC-3, NC-5, NC-8 (backend) + NC-2, NC-3, NC-5 (giao diện) |
 | Thứ Năm 05/11, chiều | Bậc B: NC-4, NC-6, NC-7 (backend + giao diện, kiểm cùng TV1); **đẩy bản cho TV3 kiểm thử lượt 2 trước 18:00** |
-| Thứ Năm 05/11, tối | Bậc C: NC-11a (quên mật khẩu) |
+| Thứ Năm 05/11, tối | Bậc C: chạy thử NC-10 trên máy ảo (agent); sửa lỗi TV3 báo |
 | Thứ Sáu 06/11, 12:00 | **Đóng băng mã.** Xong mục 2 (PRIVACY, ERD, đặc tả giao thức). Mục chưa xong → "hướng phát triển" |
 | Thứ Sáu 06/11, 12:00 → 20:00 | Chạy lại toàn bộ test; hoàn thiện chương Server trong báo cáo; rà checklist dưới đây |
 | Thứ Sáu 06/11, **22:00** | **Nộp** |
