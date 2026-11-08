@@ -205,6 +205,18 @@ class ParentRegisterRequest(BaseModel):
         return v
 
 
+class PasswordForgotRequest(BaseModel):
+    """Quên mật khẩu (NC-11a): chỉ cần email. Phản hồi luôn như nhau dù email có tồn tại hay không."""
+    email: EmailStr
+
+
+class PasswordResetRequest(BaseModel):
+    """Đặt lại mật khẩu bằng token trong liên kết email. Tài khoản bật TOTP phải kèm `totp_code`."""
+    token: str = Field(..., min_length=20, max_length=200)
+    new_password: str = Field(..., min_length=10, max_length=256, description="Mật khẩu mới tối thiểu 10 ký tự (F5)")
+    totp_code: Optional[str] = Field(default=None, pattern=r"^[0-9]{6}$")
+
+
 class ParentLoginRequest(BaseModel):
     email: EmailStr
     password: str
@@ -582,14 +594,3 @@ class TaskClaim(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     note: str = Field(default="", max_length=200)
-
-
-class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
-
-
-class ResetPasswordRequest(BaseModel):
-    token: str = Field(..., min_length=20, max_length=200)
-    new_password: str = Field(..., min_length=10, description="Mật khẩu mới tối thiểu 10 ký tự (F5)")
-    totp_code: Optional[str] = None
-

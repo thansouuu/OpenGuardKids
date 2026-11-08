@@ -62,3 +62,6 @@ Thumbs.db
 # Dữ liệu chạy của agent (khóa mã hóa, DB cục bộ, ipc.json) và tệp khóa tạm của Office
 agent/data/
 ~$*
+
+# Thư thử nghiệm của OGK-Server khi chưa cấu hình SMTP (chứa liên kết đặt lại mật khẩu)
+backend/outbox/

@@ -96,6 +96,61 @@ python tools\acceptance\dns_acceptance.py --mode proxy --port 10053  # hỏi DNS
 
 Tên miền chặn chỉ có hiệu lực sau khi bạn thêm nó vào danh sách chặn trên web phụ huynh và chính sách đã đồng bộ.
 
+## Chạy bằng HTTPS (F5: TLS 1.2+, chứng chỉ tự ký, agent ghim chứng chỉ)
+
+Cách A/B/C/D ở trên chạy HTTP (nhanh, dùng để phát triển). Muốn chạy **HTTPS đầy đủ** (để demo/chấm bảo mật), làm theo thứ tự:
+
+```powershell
+# 1. Sinh chứng chỉ tự ký một lần (cho localhost, 127.0.0.1; thêm IP LAN nếu máy con ở máy khác: --host 192.168.1.10)
+cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\backend"
+& "..\agent\.venv\Scripts\Activate.ps1"
+python gen_cert.py                    # in ra OGK_PINNED_CERT_SHA256=<vân tay>; chép lại dòng này
+
+# 2. Backend HTTPS (https://127.0.0.1:8443). Thêm $env:OGK_REQUIRE_HTTPS="1" để ép HTTPS (HTTP bị chuyển hướng 308)
+python main.py
+
+# 3. Web HTTPS (https://localhost:5173), chuyển tiếp API sang https://127.0.0.1:8443
+cd ..\frontend
+npm run dev:https
+
+# 4. Agent ghim chứng chỉ (dán vân tay ở bước 1)
+cd ..\agent
+& ".\.venv\Scripts\Activate.ps1"
+$env:PYTHONUTF8 = 1
+$env:OGK_PINNED_CERT_SHA256 = "<vân tay SHA-256 ở bước 1>"
+python service.py --run --server https://127.0.0.1:8443 --verbose
+```
+
+Lần đầu mở `https://localhost:5173` trình duyệt báo "không an toàn" vì chứng chỉ **tự ký**: chọn Nâng cao → Tiếp tục. Muốn hết cảnh báo, dùng `mkcert` (cài chứng chỉ gốc vào máy rồi trỏ `OGK_CERT_DIR` tới thư mục chứa `cert.pem`/`key.pem` do nó tạo). Quay lại HTTP thì dùng lại `npm run dev` + `uvicorn ... --port 8000`.
+
+Kiểm tra nhanh (đều đã có test tự động trong `test_backend.py`):
+
+```powershell
+curl.exe -sk -D - -o NUL https://127.0.0.1:8443/api/v1/health      # thấy strict-transport-security, content-security-policy, x-content-type-options...
+curl.exe -s -m 4 http://127.0.0.1:8443/api/v1/health                # HTTP thường tới cổng HTTPS: bị từ chối
+```
+
+## Quên mật khẩu (gửi thư thật khi demo trên máy)
+
+Chạy tất cả trên laptop, nhưng thư vẫn gửi **thật** qua Gmail (laptop cần có internet).
+
+**Chuẩn bị một lần (làm trước ngày demo):**
+1. Tài khoản Google: bật **Xác minh 2 bước**, rồi vào https://myaccount.google.com/apppasswords tạo "Mật khẩu ứng dụng" (16 ký tự).
+2. Nhập vào dự án bằng lệnh (mật khẩu gõ không hiện, tự ghi vào `backend\.env`, không lên Git, rồi tự gửi một thư thử):
+
+```powershell
+cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\backend"
+& "..\agent\.venv\Scripts\Activate.ps1"
+python mailer.py setup
+```
+Nhận được thư thử trong hộp thư (xem cả mục Thư rác) là xong. Kiểm tra lại bất cứ lúc nào: `python mailer.py check`, gửi thử: `python mailer.py send <email>`.
+
+**Khi demo:** chạy backend như bình thường (HTTP hoặc HTTPS), vào web, bấm "Quên mật khẩu?", nhập email đã đăng ký. Thư có nút "Đặt lại mật khẩu"; **mở thư ngay trên laptop đang chạy dự án** (liên kết trỏ `localhost`, điện thoại hay máy khác không mở được).
+- Liên kết **tự khớp** kiểu đang chạy: chạy `npm run dev` → `http://localhost:5173/?reset=...`; chạy `npm run dev:https` → `https://localhost:5173/?reset=...`. Không cần cấu hình thêm.
+- Bấm gửi lại trong vòng 60 giây sẽ **không có thư mới** (chống làm phiền). Khi demo muốn gửi liên tục, đặt `$env:OGK_RESET_COOLDOWN_SECONDS = "5"` **trước khi chạy backend**.
+- Mất mạng hoặc Gmail từ chối: web vẫn báo "đã gửi" (cố ý, không lộ tài khoản), nhưng thư được **lưu dự phòng** vào `backend\outbox\*.txt`; mở tệp mới nhất để lấy liên kết, demo không bị đứng. Lý do lỗi xem ở cửa sổ chạy backend hoặc bằng `python mailer.py send <email>`.
+- Chưa cấu hình `python mailer.py setup` thì không có thư thật nào được gửi, thư chỉ nằm trong `backend\outbox`.
+
 ## Lệnh khẩn qua API (khóa, mở khóa, cộng giờ)
 
 ```powershell
@@ -123,7 +178,7 @@ python test_agent_full.py
 python e2e_with_backend.py        # agent thật + backend thật, DB tạm
 
 cd ..\backend
-python test_backend.py
+python test_backend.py             # 42 test
 ```
 
 ## Chế độ nâng cao (chỉ trên máy ảo, cần Administrator)

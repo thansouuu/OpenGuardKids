@@ -11,7 +11,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from mailer import send_mail
+from mailer import send_mail_background as send_mail  # gửi nền: SMTP chậm không được làm treo yêu cầu HTTP
 from models import Child, Device, Notification, User
 
 DEDUPE_WINDOW = datetime.timedelta(hours=1)

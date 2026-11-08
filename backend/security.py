@@ -165,6 +165,14 @@ def create_session_token(user_id: int, role: str = "parent") -> Tuple[str, str]:
     return token, csrf_token
 
 
+def revoke_user_sessions(user_id: int) -> int:
+    """Hủy MỌI phiên đăng nhập của một phụ huynh (sau khi đặt lại mật khẩu). Trả số phiên đã hủy."""
+    jtis = [jti for jti, info in ACTIVE_SESSIONS.items() if info.get("user_id") == user_id]
+    for jti in jtis:
+        ACTIVE_SESSIONS.pop(jti, None)
+    return len(jtis)
+
+
 def revoke_session_token(token: str) -> None:
     """Hủy phiên làm việc phía máy chủ khi Phụ huynh đăng xuất (F5)."""
     try:

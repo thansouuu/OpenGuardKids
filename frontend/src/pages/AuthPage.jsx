@@ -1,32 +1,53 @@
 // File: src/pages/AuthPage.jsx
-// Đăng nhập / Đăng ký / Quên và đặt lại mật khẩu (NC-11a)
+// Đăng nhập / Đăng ký / Quên mật khẩu (NC-11a) / Đặt lại mật khẩu từ liên kết email
+import { useEffect, useState } from 'react';
 import { ForgotPasswordForm, ResetPasswordForm } from '../components/PasswordRecovery';
 
-export default function AuthPage({ authMode, setAuthMode, nameInput, setNameInput, emailInput, setEmailInput, passwordInput, setPasswordInput, totpInput, setTotpInput, authError, setAuthError, authLoading, handleLoginSubmit, resetToken, setResetToken, onNotify }) {
-  const backToLogin = () => {
-    setAuthMode('login');
-    setAuthError('');
-    setResetToken?.(null);
-  };
-  if (authMode === 'forgot' || authMode === 'reset') {
+// Liên kết trong email có dạng /?reset=<token>; đọc một lần rồi xóa khỏi thanh địa chỉ (không để token trong lịch sử)
+const readResetTokenFromUrl = () => {
+  try {
+    return new URLSearchParams(window.location.search).get('reset') || '';
+  } catch {
+    return '';
+  }
+};
+
+export default function AuthPage({ authMode, setAuthMode, nameInput, setNameInput, emailInput, setEmailInput, passwordInput, setPasswordInput, totpInput, setTotpInput, authError, setAuthError, authLoading, handleLoginSubmit }) {
+  const [resetToken, setResetToken] = useState(readResetTokenFromUrl);
+
+  useEffect(() => {
+    if (resetToken) window.history.replaceState(null, '', window.location.pathname);
+  }, [resetToken]);
+
+  if (resetToken) {
     return (
       <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs max-w-md mx-auto">
-        {authMode === 'reset' && resetToken ? (
-          <ResetPasswordForm
-            token={resetToken}
-            onBack={backToLogin}
-            onDone={() => {
-              backToLogin();
-              setPasswordInput('');
-              onNotify?.('Đã đổi mật khẩu. Hãy đăng nhập bằng mật khẩu mới.', 'success');
-            }}
-          />
-        ) : (
-          <ForgotPasswordForm initialEmail={emailInput} onBack={backToLogin} />
-        )}
+        <ResetPasswordForm
+          token={resetToken}
+          onDone={() => {
+            setResetToken('');
+            setAuthMode('login');
+            setAuthError('');
+          }}
+        />
       </div>
     );
   }
+
+  if (authMode === 'forgot') {
+    return (
+      <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs max-w-md mx-auto">
+        <ForgotPasswordForm
+          initialEmail={emailInput}
+          onBack={() => {
+            setAuthMode('login');
+            setAuthError('');
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
         <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs max-w-md mx-auto space-y-4">
 
@@ -118,16 +139,18 @@ export default function AuthPage({ authMode, setAuthMode, nameInput, setNameInpu
               </div>
             )}
             {authMode === 'login' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('forgot');
-                  setAuthError('');
-                }}
-                className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
-              >
-                Quên mật khẩu?
-              </button>
+              <div className="text-right -mt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('forgot');
+                    setAuthError('');
+                  }}
+                  className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                >
+                  Quên mật khẩu?
+                </button>
+              </div>
             )}
             {authError && (
               <p className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">

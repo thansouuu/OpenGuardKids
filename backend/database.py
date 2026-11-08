@@ -69,6 +69,9 @@ _ADDED_COLUMNS = [
     ("policies", "offline_weekend_limit_minutes", "INTEGER NOT NULL DEFAULT 45"),
     ("policies", "break_reminder_minutes", "INTEGER NOT NULL DEFAULT 0"),
     ("policies", "break_length_minutes", "INTEGER NOT NULL DEFAULT 5"),
+    # NC-11a: CSDL tạo từ bản đầu của bảng password_resets (chưa có đếm lần nhập sai TOTP / IP yêu cầu)
+    ("password_resets", "failed_attempts", "INTEGER NOT NULL DEFAULT 0"),
+    ("password_resets", "requested_ip", "VARCHAR(64)"),
 ]
 
 
