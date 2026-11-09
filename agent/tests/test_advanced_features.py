@@ -24,7 +24,7 @@ sys.path.insert(0, AGENT_DIR)
 
 from dns_proxy.doh_firewall import RULE_PREFIX, DohFirewall
 from dns_proxy.rules import PolicyRuleEngine
-from features import FocusSession, ReminderManager
+from features import BypassDetector, FocusSession, ReminderManager, dns_changed_away
 from local_cache.cache_manager import LocalAgentCache
 from process_monitor.manager import ScreenTimeManager
 from process_monitor.models import AppCategory, ScreenTimePolicy
@@ -626,6 +626,86 @@ def test_nc10_agent_applies_only_when_enabled_and_always_removes_on_stop():
 
 
 # ------------------------------------------------------------------------------
+# NC-9
+# ------------------------------------------------------------------------------
+def _fake_runner(adapters: str = "", tasks: str = "", dns: str = "127.0.0.1"):
+    def run(cmd):
+        if cmd[0] == "tasklist":
+            return 0, tasks
+        script = cmd[-1]
+        if "Get-NetAdapter" in script:
+            return 0, adapters
+        if "Get-DnsClientServerAddress" in script:
+            return 0, dns
+        return 1, ""
+    return run
+
+
+def test_nc9_detects_vpn_adapter_process_proxy_and_ignores_hyperv():
+    clean = _fake_runner(adapters="Ethernet|Intel(R) Ethernet\nvEthernet (Default Switch)|Hyper-V Virtual Ethernet Adapter",
+                         tasks='"chrome.exe","123","Console","1","10 K"\n')
+    assert BypassDetector(runner=clean, proxy_reader=lambda: []).scan() == {}, "Máy sạch và card Hyper-V không bị báo"
+
+    vpn = _fake_runner(adapters="Local Area Connection 2|TAP-Windows Adapter V9", tasks='"chrome.exe","1"\n')
+    assert "vpn" in BypassDetector(runner=vpn, proxy_reader=lambda: []).scan()
+    by_proc = _fake_runner(adapters="Ethernet|Intel", tasks='"Tor.exe","55","Console"\n')
+    assert "vpn" in BypassDetector(runner=by_proc, proxy_reader=lambda: []).scan(), "Tên tiến trình không phân biệt hoa thường"
+    assert BypassDetector(runner=clean, proxy_reader=lambda: ["manual"]).scan() == {"proxy": "thủ công"}
+    assert BypassDetector(runner=clean, proxy_reader=lambda: ["pac"]).scan() == {"proxy": "PAC"}
+    assert "dns" in BypassDetector(runner=clean, proxy_reader=lambda: [], check_dns=lambda: True).scan()
+
+    # lệnh hệ thống lỗi/ném ngoại lệ -> không làm hỏng vòng tick, không báo oan
+    def boom(cmd):
+        raise OSError("không có powershell")
+    assert BypassDetector(runner=boom, proxy_reader=lambda: [], check_dns=lambda: False).scan() == {}
+
+    assert dns_changed_away(["Wi-Fi"], runner=_fake_runner(dns="8.8.8.8,8.8.4.4")) is True
+    assert dns_changed_away(["Wi-Fi"], runner=_fake_runner(dns="127.0.0.1")) is False
+    assert dns_changed_away(["Wi-Fi"], runner=lambda c: (1, "")) is False
+    assert dns_changed_away([], runner=_fake_runner(dns="8.8.8.8")) is False
+
+
+def test_nc9_poll_reports_each_new_signal_once_and_rate_limits_scans():
+    clock = Clock(100.0)
+    state = {"proxy": []}
+    det = BypassDetector(runner=_fake_runner(), proxy_reader=lambda: state["proxy"], min_interval=30.0, clock=clock)
+    assert det.poll() == []
+    state["proxy"] = ["manual"]
+    assert det.poll() == [], "Chưa đủ 30 giây: không quét lại"
+    clock.now += 31
+    assert det.poll() == ["proxy"] and det.active == {"proxy": "thủ công"}
+    clock.now += 31
+    assert det.poll() == [], "Vẫn đang bật proxy: không báo lặp"
+    state["proxy"] = []
+    clock.now += 31
+    assert det.poll() == [] and det.active == {}
+    state["proxy"] = ["manual"]
+    clock.now += 31
+    assert det.poll() == ["proxy"], "Tắt rồi bật lại thì báo lại"
+
+
+def test_nc9_agent_emits_bypass_event_notifies_child_and_off_by_default():
+    with _tmpdir() as tmp:
+        off = _agent(tmp, "off.db")
+        assert off.bypass_detector is None
+        off._check_bypass()  # không lỗi khi tắt
+        assert off.get_live_agent_status()["bypass_active"] == []
+
+        det = BypassDetector(runner=_fake_runner(adapters="Local|WireGuard Tunnel"), proxy_reader=lambda: ["manual"], min_interval=0)
+        a = _agent(tmp, "on.db", bypass_detector=det)
+        a._check_bypass()
+        a.event_writer.flush()
+        events = [e for e in a.cache.get_unsynced_events(50) if e.get("type") == "quota_warning"]
+        subjects = sorted(e["subject"] for e in events)
+        assert subjects == ["bypass_proxy", "bypass_vpn"], subjects
+        assert a.get_live_agent_status()["bypass_active"] == ["proxy", "vpn"]
+        assert any(n.get("category") == "BYPASS_NT1" for n in a.tray_ui.get_notifications_since(-1)), "Trẻ phải biết Bố/Mẹ được báo (NT1)"
+        a._check_bypass()
+        a.event_writer.flush()
+        assert len([e for e in a.cache.get_unsynced_events(50) if e["subject"].startswith("bypass_")]) == 2, "Không báo lặp"
+
+
+# ------------------------------------------------------------------------------
 # 2.2: thiết bị bị thu hồi
 # ------------------------------------------------------------------------------
 def test_revoked_device_stops_syncing_tells_child_and_can_be_paired_again():
@@ -716,7 +796,7 @@ def test_offline_request_decisions_are_recovered_via_device_requests_endpoint():
 def run_all() -> int:
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     print("=" * 72)
-    print("🧪 TEST TÍNH NĂNG NÂNG CAO CỦA AGENT (NC-1, NC-4, NC-5, NC-6, NC-7, NC-10)")
+    print("🧪 TEST TÍNH NĂNG NÂNG CAO CỦA AGENT (NC-1, NC-4, NC-5, NC-6, NC-7, NC-9, NC-10)")
     print("=" * 72)
     failed = 0
     for name, fn in tests:

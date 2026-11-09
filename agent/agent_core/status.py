@@ -37,6 +37,7 @@ class AgentStatusMixin:
             "focus": self.focus.snapshot(),
             "next_reminder": self.reminders.next_reminder(),
             "block_doh_active": self._doh_active,
+            "bypass_active": sorted(self.bypass_detector.active) if self.bypass_detector else [],
         }
 
     def _offline_limit_minutes_today(self) -> int:

@@ -14,6 +14,9 @@ const KIND_ROUTE = {
   CLOCK_TAMPER: '/logs',
   AGENT_STOPPED: '/dashboard',
   POLICY_EXPIRED: '/dashboard',
+  BYPASS_VPN: '/logs',
+  BYPASS_PROXY: '/logs',
+  BYPASS_DNS: '/logs',
 };
 
 const formatTime = (iso) => {

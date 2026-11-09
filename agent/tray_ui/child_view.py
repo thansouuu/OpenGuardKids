@@ -270,6 +270,7 @@ FRONT_CATEGORIES = frozenset(
         "LOCKED_NT4",
         "URGENT_LOCK_NT4",
         "CLOCK_TAMPER_NT4",
+        "BYPASS_NT1",
         "OFFLINE_EXPIRED_NT4",
         "REVOKED_NT4",
         "OVERRIDE_GRANTED_NT3",

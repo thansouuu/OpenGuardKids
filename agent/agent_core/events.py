@@ -9,6 +9,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from dns_proxy.rules import extract_registered_domain
+from features.bypass_detector import CODE_LABELS as BYPASS_LABELS, dns_changed_away
 
 logger = logging.getLogger("ogk.agent")
 
@@ -57,6 +58,30 @@ class AgentEventsMixin:
     # --------------------------------------------------------------------------
     # CALLBACKS NỘI BỘ KẾT NỐI CÁC PHÂN HỆ (NT1, NT2, NT4, F3)
     # --------------------------------------------------------------------------
+    # --------------------------------------------------------------------------
+    # NC-9: PHÁT HIỆN LÁCH LUẬT (VPN / PROXY / ĐỔI DNS)
+    # --------------------------------------------------------------------------
+    def _dns_was_changed(self) -> bool:
+        """Chỉ có ý nghĩa khi agent đang quản lý DNS card mạng; ngược lại DNS do người dùng đặt, không phải vi phạm."""
+        adapters = getattr(self, "_adapters_changed", None)
+        return bool(adapters) and dns_changed_away(adapters)
+
+    def _check_bypass(self) -> None:
+        """Gọi trong vòng tick. Mỗi tín hiệu MỚI -> sự kiện quota_warning `bypass_<mã>` (server tạo thông báo cho phụ huynh)
+        + thông báo cho trẻ biết (NT1: không giám sát lén)."""
+        if self.bypass_detector is None:
+            return
+        for code in self.bypass_detector.poll():
+            label = BYPASS_LABELS.get(code, code)
+            logger.warning("NC-9: phát hiện trẻ %s", label)
+            self.event_writer.put("quota_warning", f"bypass_{code}", 0, self.dns_server.rule_engine.policy_id)
+            self.tray_ui.notify(
+                title="🛡️ Bố/Mẹ sẽ được báo",
+                message=f"Máy đang {label}. Việc này có thể làm bộ lọc không hoạt động nên Bố/Mẹ sẽ nhận được thông báo. "
+                        "Con hãy tắt đi hoặc nói chuyện với Bố/Mẹ nhé.",
+                category="BYPASS_NT1",
+            )
+
     def _on_manager_event(self, evt) -> None:
         """Mọi sự kiện F3 do ScreenTimeManager phát sinh (app_start/app_stop/quota_warning/locked...) -> hàng đợi ghi nền."""
         self.event_writer.put(str(evt.type), evt.subject, evt.duration_sec, evt.policy_id, evt.ts)

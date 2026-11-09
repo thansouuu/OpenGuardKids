@@ -198,6 +198,7 @@ python service.py --run --enforce --server http://127.0.0.1:8000
 # bằng --block-port: DNS luôn đưa trình duyệt về cổng 80/443 nên cổng khác sẽ không bao giờ hiện ra
 python service.py --run --server http://127.0.0.1:8000 --dns-port 53 --manage-dns
 
+# NC-9 phát hiện VPN / proxy / đổi DNS: BẬT MẶC ĐỊNH (chỉ đọc trạng thái hệ thống và báo phụ huynh); tắt bằng --no-detect-bypass
 # Chặn DoH/DoT ở tầng mạng bằng Windows Firewall (NC-10, chỉ máy ảo; luật OGK-DoH-* được gỡ khi dừng agent)
 python service.py --run --server http://127.0.0.1:8000 --dns-port 53 --manage-dns --block-doh
 

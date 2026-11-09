@@ -21,6 +21,10 @@ OFFLINE_AFTER = datetime.timedelta(minutes=10)
 EVENT_SUBJECT_KINDS = {
     "clock_tamper_detected": ("CLOCK_TAMPER", "Máy của {child} vừa bị chỉnh lùi đồng hồ hệ thống."),
     "agent_stopping": ("AGENT_STOPPED", "Phần mềm trên máy của {child} vừa bị dừng."),
+    # NC-9: agent phát hiện trẻ lách luật chặn (mã nằm trong subject: bypass_<vpn|proxy|dns>)
+    "bypass_vpn": ("BYPASS_VPN", "Máy của {child} đang bật VPN hoặc công cụ vượt chặn. Bộ lọc của OpenGuard Kids có thể bị vô hiệu."),
+    "bypass_proxy": ("BYPASS_PROXY", "Máy của {child} vừa bật proxy hệ thống. Bộ lọc của OpenGuard Kids có thể bị vô hiệu."),
+    "bypass_dns": ("BYPASS_DNS", "Máy của {child} vừa đổi máy chủ DNS ra khỏi bộ lọc của OpenGuard Kids."),
     "offline_expired": ("POLICY_EXPIRED", "Máy của {child} mất kết nối quá lâu, đang dùng mức an toàn khi mất kết nối."),
 }
 

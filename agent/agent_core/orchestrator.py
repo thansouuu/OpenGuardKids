@@ -14,7 +14,7 @@ from typing import Any, Deque, Dict, List, Optional
 
 from dns_proxy.dns_server import DNSProxyServer
 from dns_proxy.doh_firewall import DohFirewall, is_admin as _is_admin
-from features import FocusSession, ReminderManager
+from features import BypassDetector, FocusSession, ReminderManager, dns_changed_away
 from process_monitor.classifier import AppClassifier
 from process_monitor.manager import ScreenTimeManager
 from process_monitor.models import ScreenTimePolicy
@@ -79,6 +79,8 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
         offline_check_interval: float = 60.0,
         block_doh: bool = False,
         doh_firewall: Optional[DohFirewall] = None,
+        detect_bypass: bool = False,
+        bypass_detector: Optional[BypassDetector] = None,
     ):
         self.enforce = enforce
         self.tick_interval = tick_interval
@@ -86,6 +88,7 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
         self._doh_injected = doh_firewall is not None
         self.doh_firewall = doh_firewall or DohFirewall()
         self._doh_active = False
+        self.bypass_detector = bypass_detector or (BypassDetector(check_dns=self._dns_was_changed) if detect_bypass else None)
         self.start_block_server = start_block_server
         self.block_server_port = block_server_port
         self.start_block_https = start_block_https
@@ -243,6 +246,7 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
                 self._check_tray_watchdog()
                 self.reminders.check()
                 self._poll_focus_end()
+                self._check_bypass()
                 if now - last_save >= self.usage_save_interval:
                     last_save = now
                     self._save_usage_state()

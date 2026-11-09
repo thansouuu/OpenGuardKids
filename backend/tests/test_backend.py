@@ -1723,7 +1723,7 @@ def test_nc5_notifications():
         special = [
             {"idempotency_key": f"nt-{s}", "ts": now_ts, "device_id": a["device_id"], "child_id": a["child_id"],
              "type": "quota_warning", "subject": s, "duration_sec": 0, "policy_id": "p"}
-            for s in ("clock_tamper_detected", "agent_stopping", "offline_expired")
+            for s in ("clock_tamper_detected", "agent_stopping", "offline_expired", "bypass_vpn", "bypass_proxy", "bypass_dns")
         ]
         assert client.post("/api/v1/events/batch", json=special, headers=a["headers_device"]).status_code == 201
 
@@ -1740,15 +1740,15 @@ def test_nc5_notifications():
 
         res = client.get("/api/v1/notifications", headers=a["headers_parent"]).json()
         kinds = sorted(n["kind"] for n in res["items"])
-        assert kinds == sorted(["CHILD_REQUEST", "TASK_CLAIMED", "CLOCK_TAMPER", "AGENT_STOPPED", "POLICY_EXPIRED", "DEVICE_OFFLINE"])
-        assert res["unread_count"] == 6 and len(sent) == 6
+        assert kinds == sorted(["CHILD_REQUEST", "TASK_CLAIMED", "CLOCK_TAMPER", "AGENT_STOPPED", "POLICY_EXPIRED", "DEVICE_OFFLINE", "BYPASS_VPN", "BYPASS_PROXY", "BYPASS_DNS"])
+        assert res["unread_count"] == 9 and len(sent) == 9
 
         assert client.get("/api/v1/notifications", headers=b["headers_parent"]).json()["items"] == []
         first = res["items"][0]["id"]
         assert client.post(f"/api/v1/notifications/{first}/read", headers=b["headers_parent"]).status_code == 404
         assert client.post(f"/api/v1/notifications/{first}/read", headers=a["headers_parent"]).status_code == 200
-        assert client.get("/api/v1/notifications?unread=1", headers=a["headers_parent"]).json()["unread_count"] == 5
-        assert client.post("/api/v1/notifications/read-all", headers=a["headers_parent"]).json()["marked"] == 5
+        assert client.get("/api/v1/notifications?unread=1", headers=a["headers_parent"]).json()["unread_count"] == 8
+        assert client.post("/api/v1/notifications/read-all", headers=a["headers_parent"]).json()["marked"] == 8
         assert client.get("/api/v1/notifications?unread=1", headers=a["headers_parent"]).json()["items"] == []
 
 

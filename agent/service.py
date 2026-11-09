@@ -64,6 +64,7 @@ def _run_forever(args) -> None:
         publish_ipc_endpoint=True,
         strict_acl=args.strict_acl,
         block_doh=args.block_doh,
+        detect_bypass=not args.no_detect_bypass,  # NC-9: chỉ ĐỌC trạng thái hệ thống và báo, không đổi gì
         # Nhóm CHỐT chế độ khi mất kết nối quá hạn: SAFE_EDUCATIONAL (giữ lọc an toàn + học tập, giải trí tối đa 30/45 phút)
         offline_expiry_days=args.offline_days,
         expiry_mode="SAFE_EDUCATIONAL",
@@ -118,6 +119,8 @@ if __name__ == "__main__":
     parser.add_argument("--strict-acl", action="store_true", help="Gỡ kế thừa quyền thư mục dữ liệu; chỉ SYSTEM/Administrators được ghi")
     parser.add_argument("--block-doh", action="store_true",
                         help="NC-10: chặn DoH/DoT ở tầng mạng bằng Windows Firewall (cần Administrator; chỉ dùng trên máy ảo/máy thật có chủ đích)")
+    parser.add_argument("--no-detect-bypass", action="store_true",
+                        help="NC-9: tắt phát hiện VPN / proxy / đổi DNS (mặc định bật, chỉ báo cho phụ huynh)")
     parser.add_argument("--offline-days", type=float, default=7.0,
                         help="Số ngày mất kết nối tới server thì áp dụng chế độ hết hạn SAFE_EDUCATIONAL (mặc định 7)")
     parser.add_argument("--tray-watchdog-seconds", type=float, default=180.0,
