@@ -90,7 +90,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
 
                     <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1 w-full sm:w-auto shrink-0">
                       {[
-                        { code: 'BLOCK', label: 'Chặn', activeClass: 'bg-rose-600 text-white' },
+                        { code: 'BLOCK', label: 'Chặn', activeClass: 'bg-slate-900 text-white' },
                         { code: 'ALLOW', label: 'Cho phép', activeClass: 'bg-emerald-600 text-white' },
                       ].map((btn) => (
                         <button
@@ -201,8 +201,8 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                     onChange={(e) => setCustomAction(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold"
                   >
-                    <option value="BLOCKED">🚫 Chặn trang web này</option>
-                    <option value="ALLOWED">✅ Cho phép trang web này</option>
+                    <option value="BLOCKED">Chặn trang web này</option>
+                    <option value="ALLOWED">Cho phép trang web này</option>
                   </select>
                 </div>
 
@@ -255,7 +255,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               <div
                 className={`p-3 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
                   policyMessage.type === 'error'
-                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                    ? 'bg-slate-100 text-slate-900 border border-slate-200'
                     : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                 }`}
               >
@@ -291,7 +291,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                           <span
                             className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                               item.action === 'BLOCKED'
-                                ? 'bg-rose-100 text-rose-700'
+                                ? 'bg-slate-100 text-slate-900'
                                 : item.action === 'SAFESEARCH'
                                 ? 'bg-amber-100 text-amber-700'
                                 : 'bg-emerald-100 text-emerald-700'
@@ -322,7 +322,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                             className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
                               item.action === 'BLOCKED'
                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                                : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
+                                : 'bg-slate-100 text-slate-900 border border-slate-200 hover:bg-slate-200'
                             }`}
                           >
                             {item.action === 'BLOCKED' ? 'Đổi sang Cho phép' : 'Đổi sang Chặn'}

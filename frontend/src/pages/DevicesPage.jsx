@@ -28,7 +28,7 @@ export default function DevicesPage({ data, onNotify, onProfileChanged, onGenera
               ? 'Tích ô xác nhận bên dưới rồi bấm tạo mã.'
               : countdown > 0
               ? `⏱ Mã dùng 1 lần, có hiệu lực trong: ${formatCountdown(countdown)}`
-              : '⚠ Mã đã hết hạn, hãy tạo mã mới.'}
+              : 'Mã đã hết hạn. Tạo mã mới để ghép đôi.'}
           </p>
           <p className="text-xs text-slate-400">
             Đã ghép đôi: {data?.child?.deviceCount || 0} máy.

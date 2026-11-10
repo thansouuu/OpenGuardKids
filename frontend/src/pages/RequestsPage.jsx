@@ -46,7 +46,7 @@ export default function RequestsPage({ data, replyInputs, setReplyInputs, editin
                       {req.parentReply && (
                         <div className="mt-1.5 flex flex-wrap items-center gap-2">
                           <div className="text-xs text-teal-700 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-lg">
-                            💬 Lý do phản hồi của Bố/Mẹ: <strong>"{req.parentReply}"</strong>
+                            Bố/Mẹ trả lời: <strong>"{req.parentReply}"</strong>
                           </div>
                           <button
                             type="button"
@@ -70,7 +70,7 @@ export default function RequestsPage({ data, replyInputs, setReplyInputs, editin
                       </span>
                     )}
                     {req.status === 'REJECTED' && (
-                      <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold border border-rose-200">
+                      <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-900 text-xs font-bold border border-slate-200">
                         <XCircle className="w-3.5 h-3.5" /> Đã từ chối
                       </span>
                     )}

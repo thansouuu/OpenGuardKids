@@ -189,7 +189,7 @@ export function usePortal(props) {
     datasets: [
       {
         data: [screenTime.entertainmentUsedMinutes, remainingEntertainment],
-        backgroundColor: ['#16756c', '#eef0eb'],
+        backgroundColor: ['#2a2c33', '#eeeff3'],
         borderWidth: 0,
         cutout: '76%',
       },
@@ -205,7 +205,7 @@ export function usePortal(props) {
           screenTime.entertainmentUsedMinutes,
           systemMinutes,
         ],
-        backgroundColor: ['#16756c', '#ea8a3a', '#949d91'],
+        backgroundColor: ['#2a2c33', '#8a8d98', '#d6d8de'],
         borderWidth: 2,
       },
     ],
@@ -219,10 +219,10 @@ export function usePortal(props) {
         data: (data?.appUsageTop || []).map((app) => app.minutes),
         backgroundColor: (data?.appUsageTop || []).map((app) =>
           app.category === 'STUDY'
-            ? '#16756c'
+            ? '#2a2c33'
             : app.category === 'ENTERTAINMENT'
-            ? '#ea8a3a'
-            : '#949d91'
+            ? '#8a8d98'
+            : '#d6d8de'
         ),
         borderRadius: 8,
       },

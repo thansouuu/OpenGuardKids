@@ -98,7 +98,7 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-sm text-slate-900">{item.domain}</span>
                     {item.action === 'BLOCKED' && (
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-600 border border-rose-200">
+                      <span className="px-2.5 py-0.5 rounded-md text-xs font-bold bg-slate-100 text-slate-900 border border-slate-200">
                         Đã chặn
                       </span>
                     )}
@@ -151,7 +151,7 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
                         </td>
                         <td className="py-3 px-4">
                           {item.action === 'BLOCKED' && (
-                            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-600 border border-rose-200">
+                            <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-slate-100 text-slate-900 border border-slate-200">
                               Đã chặn
                             </span>
                           )}
@@ -194,7 +194,7 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
                       await onWipeChildData();
                       setWipeConfirming(false);
                     }}
-                    className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                    className="h-9 px-3.5 rounded-lg bg-rose-600/10 hover:bg-rose-600/20 text-rose-600 font-medium text-sm cursor-pointer active:scale-[0.97] transition-[background-color,scale]"
                   >
                     Xác nhận xóa
                   </button>
@@ -213,7 +213,7 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
                 onClick={() => setWipeConfirming(true)}
                 className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold cursor-pointer"
               >
-                🗑️ Xóa toàn bộ dữ liệu của con tôi
+                Xóa toàn bộ dữ liệu của con tôi
               </button>
             )}
           </div>

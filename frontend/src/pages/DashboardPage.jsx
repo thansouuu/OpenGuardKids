@@ -36,14 +36,14 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
 
           {/* Banner khi có yêu cầu chờ duyệt */}
           {data?.child?.pendingRequest && (
-            <div className="bg-white border border-rose-200 rounded-2xl p-4 space-y-3 shadow-2xs">
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-2xs">
               <div className="flex items-start sm:items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
                   <Bell className="w-5 h-5 animate-bounce" />
                 </div>
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-900">
                       Yêu cầu mới từ con
                     </span>
                     <span className="text-xs text-slate-400">
@@ -59,7 +59,7 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-rose-100 flex flex-col sm:flex-row gap-2">
+              <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   value={replyInputs[data.child.pendingRequest.id] || ''}
@@ -208,8 +208,8 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                     onClick={onToggleDeviceLock}
                     className={`text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
                       data?.child?.device?.isLocked
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                        : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                        ? 'bg-slate-100 border-slate-200 text-slate-900 hover:bg-slate-200'
+                        : 'bg-slate-100 border-slate-200 text-slate-900 hover:bg-slate-200'
                     }`}
                   >
                     {data?.child?.device?.isLocked ? 'Mở khóa máy' : 'Khóa máy ngay'}
@@ -231,14 +231,14 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                 <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold">
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      data?.child?.device?.isOnline ? 'bg-emerald-500' : 'bg-rose-500'
+                      data?.child?.device?.isOnline ? 'bg-slate-900' : 'bg-slate-300'
                     }`}
                   />
                   <span
                     className={
                       data?.child?.device?.isOnline
                         ? 'text-emerald-700'
-                        : 'text-rose-600'
+                        : 'text-slate-900'
                     }
                   >
                     {data?.child?.device?.isOnline

@@ -177,7 +177,7 @@ export default function TotpSettings({ enabled, onChanged, onNotify }) {
             <button
               type="submit"
               disabled={busy || code.length !== 6 || !password}
-              className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+              className="h-9 px-3.5 rounded-lg bg-rose-600/10 hover:bg-rose-600/20 text-rose-600 font-medium disabled:opacity-50 text-sm cursor-pointer active:scale-[0.97] transition-[background-color,scale]"
             >
               Xác nhận tắt
             </button>

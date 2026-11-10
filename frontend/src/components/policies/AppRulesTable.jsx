@@ -125,7 +125,7 @@ export default function AppRulesTable({
         );
       case 'INAPPROPRIATE':
         return (
-          <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-slate-100 text-slate-900 border border-slate-200">
             Không phù hợp
           </span>
         );
@@ -147,7 +147,7 @@ export default function AppRulesTable({
   const renderActionBadge = (act) => {
     if (act === 'BLOCKED' || act === 'BLOCK') {
       return (
-        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-600 border border-rose-200">
+        <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-slate-100 text-slate-900 border border-slate-200">
           Chặn (.exe)
         </span>
       );
@@ -186,9 +186,8 @@ export default function AppRulesTable({
         <button
           type="button"
           onClick={handleTriggerPreset}
-          className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs md:text-sm font-bold shadow-sm transition cursor-pointer shrink-0"
+          className="inline-flex h-9 items-center justify-center gap-2 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-900/80 text-white text-sm font-medium transition-[background-color,scale] active:scale-[0.97] cursor-pointer shrink-0"
         >
-          <span className="text-base leading-none">👶</span>
           <span>Áp dụng nhanh chính sách mặc định cho trẻ 6–11 tuổi</span>
         </button>
       </div>
@@ -202,23 +201,23 @@ export default function AppRulesTable({
           </div>
           {presetAppliedBanner && (
             <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-              ✓ Đã kích hoạt chính sách 6–11 tuổi
+              Đã kích hoạt chính sách 6–11 tuổi
             </span>
           )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1">
-          <div className="p-2.5 rounded-lg bg-white border border-rose-200/80 flex items-center justify-between">
+          <div className="p-2.5 rounded-lg bg-white border border-slate-200 flex items-center justify-between">
             <span className="text-slate-700 font-medium">
-              🚫 Mạng xã hội, Trò chơi, Nội dung không phù hợp
+              Mạng xã hội, Trò chơi, Nội dung không phù hợp
             </span>
-            <span className="px-2 py-0.5 rounded text-xs font-bold bg-rose-50 text-rose-700">
+            <span className="px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-900">
               Tự động Chặn
             </span>
           </div>
           <div className="p-2.5 rounded-lg bg-white border border-emerald-200/80 flex items-center justify-between">
             <span className="text-slate-700 font-medium">
-              ✅ Giáo dục & Giải trí phù hợp lứa tuổi
+              Giáo dục & Giải trí phù hợp lứa tuổi
             </span>
             <span className="px-2 py-0.5 rounded text-xs font-bold bg-emerald-50 text-emerald-700">
               Tự động Mở
@@ -293,11 +292,11 @@ export default function AppRulesTable({
               onChange={(e) => setCategory(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold"
             >
-              <option value="GAME">🎮 Trò chơi (Game)</option>
-              <option value="SOCIAL">💬 Mạng xã hội</option>
-              <option value="EDUCATION">📚 Giáo dục & Học tập</option>
-              <option value="AGE_ENTERTAINMENT">🎨 Giải trí phù hợp lứa tuổi</option>
-              <option value="INAPPROPRIATE">🚫 Không phù hợp lứa tuổi</option>
+              <option value="GAME">Trò chơi (Game)</option>
+              <option value="SOCIAL">Mạng xã hội</option>
+              <option value="EDUCATION">Giáo dục & Học tập</option>
+              <option value="AGE_ENTERTAINMENT">Giải trí phù hợp lứa tuổi</option>
+              <option value="INAPPROPRIATE">Không phù hợp lứa tuổi</option>
             </select>
           </div>
 
@@ -310,9 +309,9 @@ export default function AppRulesTable({
               onChange={(e) => setAction(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold"
             >
-              <option value="BLOCKED">🚫 Chặn chạy (.exe)</option>
+              <option value="BLOCKED">Chặn chạy (.exe)</option>
               <option value="LIMIT">⏳ Giới hạn theo giờ giải trí</option>
-              <option value="ALLOWED">✅ Cho phép chạy</option>
+              <option value="ALLOWED">Cho phép chạy</option>
             </select>
           </div>
         </div>

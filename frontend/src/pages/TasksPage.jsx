@@ -11,7 +11,7 @@ const TASK_STATUS = {
   ASSIGNED: { label: 'Đang làm', cls: 'bg-slate-100 text-slate-600' },
   CLAIMED: { label: 'Con báo đã xong', cls: 'bg-amber-100 text-amber-800' },
   APPROVED: { label: 'Đã thưởng', cls: 'bg-emerald-100 text-emerald-700' },
-  REJECTED: { label: 'Chưa đạt', cls: 'bg-rose-100 text-rose-700' },
+  REJECTED: { label: 'Chưa đạt', cls: 'bg-slate-100 text-slate-900' },
 };
 
 const inputCls =
@@ -148,7 +148,7 @@ function TasksSection({ childId, onNotify }) {
                   <button type="button" disabled={busy} onClick={() => review(t, 'APPROVED')} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer">
                     <Check className="w-4 h-4" /> Duyệt & thưởng
                   </button>
-                  <button type="button" disabled={busy} onClick={() => review(t, 'REJECTED')} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-rose-300 text-rose-700 text-xs font-semibold disabled:opacity-50 cursor-pointer">
+                  <button type="button" disabled={busy} onClick={() => review(t, 'REJECTED')} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 text-slate-900 text-xs font-semibold disabled:opacity-50 cursor-pointer">
                     <X className="w-4 h-4" /> Chưa đạt
                   </button>
                 </div>

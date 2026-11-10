@@ -61,7 +61,7 @@ export default function WeeklyScheduleGrid({
 
   // State phục vụ thao tác kéo chuột tô màu (drag-to-paint)
   const [isDragging, setIsDragging] = useState(false);
-  const [paintValue, setPaintValue] = useState(true); // true = Cho phép (Xanh), false = Khóa máy (Đỏ)
+  const [paintValue, setPaintValue] = useState(true); // true = Cho phép (ô nhạt), false = Khóa máy (ô đậm)
   const [brushMode, setBrushMode] = useState('AUTO'); // 'AUTO' | 'ALLOW' | 'LOCK'
   const gridRef = useRef(grid);
 
@@ -254,8 +254,8 @@ export default function WeeklyScheduleGrid({
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             Tách biệt hạn mức Ngày thường / Cuối tuần và kéo chuột trực tiếp trên bảng để chọn khung giờ{' '}
-            <strong className="text-emerald-600">Cho phép (Xanh)</strong> hoặc{' '}
-            <strong className="text-rose-600">Khóa máy (Đỏ)</strong>.
+            <strong className="text-slate-900">Cho phép (ô nhạt)</strong> hoặc{' '}
+            <strong className="text-slate-900">Khóa máy (ô đậm)</strong>.
           </p>
         </div>
 
@@ -394,8 +394,8 @@ export default function WeeklyScheduleGrid({
           <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
             {[
               { id: 'AUTO', label: 'Tự động đảo chiều' },
-              { id: 'ALLOW', label: 'Tô vùng Cho phép (Xanh)' },
-              { id: 'LOCK', label: 'Tô vùng Khóa máy (Đỏ)' },
+              { id: 'ALLOW', label: 'Tô vùng Cho phép (ô nhạt)' },
+              { id: 'LOCK', label: 'Tô vùng Khóa máy (ô đậm)' },
             ].map((mode) => (
               <button
                 key={mode.id}
@@ -416,13 +416,13 @@ export default function WeeklyScheduleGrid({
         {/* Chú thích màu sắc */}
         <div className="flex flex-wrap items-center gap-4 text-xs">
           <div className="flex items-center gap-1.5">
-            <span className="w-3.5 h-3.5 rounded bg-emerald-500 inline-block shadow-2xs" />
+            <span className="size-3.5 rounded-sm bg-slate-200 inline-block" />
             <span className="font-semibold text-slate-700">
               Cho phép ({ (totalAllowedSlots * 0.5).toFixed(1) }h / tuần)
             </span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-3.5 h-3.5 rounded bg-rose-500 inline-block shadow-2xs" />
+            <span className="size-3.5 rounded-sm bg-slate-800 inline-block" />
             <span className="font-semibold text-slate-700">
               Khóa máy ({ ((336 - totalAllowedSlots) * 0.5).toFixed(1) }h / tuần)
             </span>
@@ -500,8 +500,8 @@ export default function WeeklyScheduleGrid({
                           }`}
                           className={`h-7 rounded-[3px] transition-colors cursor-pointer ${
                             isAllowed
-                              ? 'bg-emerald-500 hover:bg-emerald-400'
-                              : 'bg-rose-500 hover:bg-rose-400'
+                              ? 'bg-slate-200 hover:bg-slate-300'
+                              : 'bg-slate-800 hover:bg-slate-700'
                           } ${isHourStart ? 'ml-[1px]' : ''}`}
                         />
                       );

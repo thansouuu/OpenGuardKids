@@ -124,7 +124,7 @@ export function HourlyUsageCard({ weekSummary }) {
   if (!Array.isArray(series) || !series.length) return null;
   const chart = {
     labels: series.map((s) => `${s.hour}h`),
-    datasets: [{ label: 'Phút', data: series.map((s) => Math.round(s.minutes)), backgroundColor: '#16756c', borderRadius: 4 }],
+    datasets: [{ label: 'Phút', data: series.map((s) => Math.round(s.minutes)), backgroundColor: '#2a2c33', borderRadius: 4 }],
   };
   return (
     <div className={card}>
