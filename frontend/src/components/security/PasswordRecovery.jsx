@@ -1,20 +1,20 @@
-// File: src/components/PasswordRecovery.jsx
+// File: src/components/security/PasswordRecovery.jsx
 // Quên mật khẩu (NC-11a): (1) nhập email để nhận liên kết; (2) trang đặt mật khẩu mới khi mở liên kết trong email.
 // Token trong liên kết chỉ nằm trong bộ nhớ trang (đã được xóa khỏi thanh địa chỉ), không lưu localStorage.
+// Trình bày theo vertigo/DESIGN.md, giống màn đăng nhập.
 import { useEffect, useState } from 'react';
-import { KeyRound, MailCheck } from 'lucide-react';
 import ogkApi from '../../services/ogkApi';
 import { getErrorMessage } from '../../services/api';
+import Field from '../ui/Field';
+import { buttonClass, errorClass, titleClass } from '../ui/vertigo';
 
-const inputClass = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm';
-const primaryBtn =
-  'w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold rounded-xl text-sm transition cursor-pointer';
-const linkBtn = 'text-xs font-semibold text-blue-600 hover:underline cursor-pointer';
-
-function ErrorBox({ text }) {
-  if (!text) return null;
-  return <p className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">{text}</p>;
-}
+const backButton = (onClick, text = 'Quay lại đăng nhập') => (
+  <div className="-ml-2.5">
+    <button type="button" onClick={onClick} className={buttonClass('ghost', 'sm')}>
+      {text}
+    </button>
+  </div>
+);
 
 // Bước 1: xin liên kết đặt lại mật khẩu
 export function ForgotPasswordForm({ initialEmail = '', onBack }) {
@@ -40,49 +40,41 @@ export function ForgotPasswordForm({ initialEmail = '', onBack }) {
 
   if (sentMessage) {
     return (
-      <div className="space-y-4 text-left">
-        <div className="flex items-center gap-2 text-emerald-700 font-bold text-sm">
-          <MailCheck className="w-5 h-5" /> Đã gửi yêu cầu
-        </div>
-        <p className="text-sm text-slate-600 leading-relaxed">{sentMessage}</p>
-        <p className="text-xs text-slate-500">
-          Liên kết có hiệu lực 30 phút và chỉ dùng được một lần. Nếu không thấy thư, hãy kiểm tra mục thư rác hoặc thử
-          lại sau 1 phút.
+      <div className="reveal flex flex-col gap-4">
+        <h1 className={titleClass}>Kiểm tra hộp thư</h1>
+        <p className="text-sm text-ink">{sentMessage}</p>
+        <p className="text-xs text-pencil">
+          Liên kết dùng được một lần trong 30 phút. Không thấy thư thì xem mục thư rác hoặc gửi lại sau 1 phút.
         </p>
-        <button type="button" onClick={onBack} className={linkBtn}>
-          ← Quay lại đăng nhập
-        </button>
+        {backButton(onBack)}
       </div>
     );
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 text-left">
-      <div className="flex items-center gap-2 font-bold text-sm text-slate-800">
-        <KeyRound className="w-5 h-5 text-blue-600" /> Quên mật khẩu
-      </div>
-      <p className="text-xs text-slate-500">
-        Nhập email Phụ huynh đã đăng ký. Chúng tôi sẽ gửi một liên kết để bạn đặt lại mật khẩu.
-      </p>
-      <div>
-        <label className="block text-xs font-semibold text-slate-600 mb-1">Email Phụ huynh</label>
-        <input
+    <div className="reveal flex flex-col gap-6">
+      <h1 className={titleClass}>Quên mật khẩu</h1>
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <Field
+          label="Email đã đăng ký"
           type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          autoComplete="email"
           required
           autoFocus
-          className={inputClass}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
         />
-      </div>
-      <ErrorBox text={error} />
-      <button type="submit" disabled={busy || !email.trim()} className={primaryBtn}>
-        {busy ? 'Đang gửi...' : 'Gửi liên kết đặt lại mật khẩu'}
-      </button>
-      <button type="button" onClick={onBack} className={linkBtn}>
-        ← Quay lại đăng nhập
-      </button>
-    </form>
+        {error && (
+          <p role="alert" className={errorClass}>
+            {error}
+          </p>
+        )}
+        <button type="submit" disabled={busy || !email.trim()} className={`${buttonClass('primary')} w-full mt-1`}>
+          {busy ? 'Đang gửi...' : 'Gửi liên kết'}
+        </button>
+      </form>
+      {backButton(onBack)}
+    </div>
   );
 }
 
@@ -141,94 +133,82 @@ export function ResetPasswordForm({ token, onDone }) {
   };
 
   if (state === 'checking') {
-    return <p className="text-sm text-slate-500 text-center py-6">Đang kiểm tra liên kết...</p>;
+    return <p className="text-sm text-pencil">Đang kiểm tra liên kết...</p>;
   }
 
   if (state === 'invalid') {
     return (
-      <div className="space-y-4 text-left">
-        <ErrorBox text={error || 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'} />
-        <p className="text-xs text-slate-500">Hãy yêu cầu một liên kết mới từ trang đăng nhập (mục "Quên mật khẩu?").</p>
-        <button type="button" onClick={() => onDone(false)} className={linkBtn}>
-          ← Về trang đăng nhập
-        </button>
+      <div className="reveal flex flex-col gap-4">
+        <h1 className={titleClass}>Liên kết không dùng được</h1>
+        <p className={errorClass}>{error || 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'}</p>
+        <p className="text-xs text-pencil">Xin liên kết mới bằng "Quên mật khẩu?" ở trang đăng nhập.</p>
+        {backButton(() => onDone(false), 'Về trang đăng nhập')}
       </div>
     );
   }
 
   if (state === 'done') {
     return (
-      <div className="space-y-4 text-left">
-        <div className="flex items-center gap-2 text-emerald-700 font-bold text-sm">
-          <MailCheck className="w-5 h-5" /> Đã đặt lại mật khẩu
-        </div>
-        <p className="text-sm text-slate-600">
-          Mật khẩu mới đã có hiệu lực. Các phiên đăng nhập cũ đã bị đăng xuất. Hãy đăng nhập lại bằng mật khẩu mới.
-        </p>
-        <button type="button" onClick={() => onDone(true)} className={primaryBtn}>
-          Đến trang đăng nhập
+      <div className="reveal flex flex-col gap-4">
+        <h1 className={titleClass}>Đã đổi mật khẩu</h1>
+        <p className="text-sm text-ink">Các phiên đăng nhập cũ đã bị đăng xuất. Đăng nhập lại bằng mật khẩu mới.</p>
+        <button type="button" onClick={() => onDone(true)} className={`${buttonClass('primary')} w-full`}>
+          Đăng nhập
         </button>
       </div>
     );
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 text-left">
-      <div className="flex items-center gap-2 font-bold text-sm text-slate-800">
-        <KeyRound className="w-5 h-5 text-blue-600" /> Đặt mật khẩu mới
-      </div>
-      <div>
-        <label className="block text-xs font-semibold text-slate-600 mb-1">Mật khẩu mới</label>
-        <input
+    <div className="reveal flex flex-col gap-6">
+      <h1 className={titleClass}>Đặt mật khẩu mới</h1>
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <Field
+          label="Mật khẩu mới"
           type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Tối thiểu 10 ký tự"
           required
           minLength={10}
           autoComplete="new-password"
           autoFocus
-          className={inputClass}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          hint="Tối thiểu 10 ký tự."
         />
-      </div>
-      <div>
-        <label className="block text-xs font-semibold text-slate-600 mb-1">Nhập lại mật khẩu mới</label>
-        <input
+        <Field
+          label="Nhập lại mật khẩu mới"
           type="password"
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
           required
           autoComplete="new-password"
-          className={`${inputClass} ${mismatch ? 'border-rose-300' : ''}`}
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          error={mismatch ? 'Hai mật khẩu chưa khớp.' : ''}
         />
-        {mismatch && <p className="text-xs text-rose-600 mt-1">Hai mật khẩu chưa khớp.</p>}
-      </div>
-      {requiresTotp && (
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">
-            Mã xác thực 2 lớp <span className="font-normal text-slate-400">(tài khoản này đã bật TOTP)</span>
-          </label>
-          <input
+        {requiresTotp && (
+          <Field
+            label="Mã 6 số trong ứng dụng"
             type="text"
             inputMode="numeric"
             autoComplete="one-time-code"
+            required
             maxLength={6}
             value={totp}
             onChange={(e) => setTotp(e.target.value.replace(/\D/g, ''))}
-            placeholder="6 số từ ứng dụng Authenticator"
-            required
-            className={`${inputClass} font-mono tracking-widest`}
+            inputClassName="font-mono tracking-[0.3em] placeholder:font-sans placeholder:tracking-normal"
           />
-        </div>
-      )}
-      <ErrorBox text={error} />
-      <button
-        type="submit"
-        disabled={busy || password.length < 10 || mismatch || !confirm || (requiresTotp && totp.length !== 6)}
-        className={primaryBtn}
-      >
-        {busy ? 'Đang lưu...' : 'Đặt lại mật khẩu'}
-      </button>
-    </form>
+        )}
+        {error && (
+          <p role="alert" className={errorClass}>
+            {error}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={busy || password.length < 10 || mismatch || !confirm || (requiresTotp && totp.length !== 6)}
+          className={`${buttonClass('primary')} w-full mt-1`}
+        >
+          {busy ? 'Đang lưu...' : 'Đổi mật khẩu'}
+        </button>
+      </form>
+    </div>
   );
 }

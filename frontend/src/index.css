@@ -73,9 +73,12 @@
   }
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-blue-500);
-  outline-offset: 2px;
+/* Trong @layer base để lớp tiện ích (ví dụ màn đăng nhập kiểu Vertigo) ghi đè được */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-blue-500);
+    outline-offset: 2px;
+  }
 }
 
 /* Số liệu thẳng cột khi tự làm mới */
@@ -94,5 +97,73 @@
 @media print {
   body {
     background: #fff;
+  }
+}
+
+/*
+ * Màn đăng nhập theo phong cách Vertigo (vertigo/DESIGN.md): giấy mát, mực gần đen, không màu thương hiệu,
+ * góc 4px, đỏ chỉ cho lỗi. Token đặt tên riêng (bg-paper, text-ink, ...) để không đổi giao diện các trang khác.
+ */
+:root {
+  --vg-paper: oklch(0.995 0.002 265);
+  --vg-ink: oklch(0.145 0.008 265);
+  --vg-primary: oklch(0.205 0.008 265);
+  --vg-primary-foreground: oklch(0.985 0.003 265);
+  --vg-fill: oklch(0.97 0.003 265);
+  --vg-pencil: oklch(0.556 0.008 265);
+  --vg-seam: oklch(0.922 0.003 265);
+  --vg-ring: oklch(0.708 0.008 265);
+  --vg-red: oklch(0.577 0.245 27.325);
+}
+
+@theme inline {
+  --color-paper: var(--vg-paper);
+  --color-ink: var(--vg-ink);
+  --color-ink-primary: var(--vg-primary);
+  --color-ink-primary-foreground: var(--vg-primary-foreground);
+  --color-fill: var(--vg-fill);
+  --color-pencil: var(--vg-pencil);
+  --color-seam: var(--vg-seam);
+  --color-vg-ring: var(--vg-ring);
+  --color-vg-red: var(--vg-red);
+
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.55, 0, 1, 0.45);
+}
+
+/* Nội dung hiện lên từ một lớp mờ, lần lượt từng phần tử con */
+.reveal > * {
+  animation: vg-rise 520ms var(--ease-drawer) both;
+}
+.reveal > :nth-child(2) {
+  animation-delay: 70ms;
+}
+.reveal > :nth-child(n + 3) {
+  animation-delay: 140ms;
+}
+@keyframes vg-rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+    filter: blur(4px);
+  }
+}
+
+/* Form bị từ chối thì rung nhẹ, tắt dần (360ms) */
+.shake {
+  animation: vg-shake 360ms var(--ease-drawer);
+}
+@keyframes vg-shake {
+  20% {
+    translate: -6px 0;
+  }
+  40% {
+    translate: 5px 0;
+  }
+  60% {
+    translate: -3px 0;
+  }
+  80% {
+    translate: 1px 0;
   }
 }
