@@ -6,8 +6,8 @@ export const CATEGORY_META = {
   inappropriate: { name: 'Nội dung người lớn & cờ bạc', reason: 'Nội dung không phù hợp lứa tuổi' },
   games: { name: 'Trò chơi trực tuyến', reason: 'Tránh mất tập trung trong giờ học' },
   social: { name: 'Mạng xã hội', reason: 'Hạn chế mạng xã hội theo độ tuổi' },
-  entertainment: { name: 'Giải trí & video', reason: 'Giải trí trong giới hạn thời gian cho phép' },
-  doh: { name: 'DNS mã hóa (DoH) lách bộ lọc', reason: 'Ngăn lách bộ lọc an toàn' },
+  entertainment: { name: 'Giải trí & phim ảnh', reason: 'Giải trí trong giới hạn thời gian cho phép' },
+  doh: { name: 'Tên miền mã hóa lách bộ lọc', reason: 'Ngăn lách bộ lọc an toàn' },
   education: { name: 'Giáo dục & học liệu', reason: 'Phục vụ học tập' },
 };
 
@@ -111,7 +111,15 @@ const AUDIT_FIELD_LABELS = {
   curfew_enabled: 'Bật giờ giới nghiêm',
   curfew_start: 'Giới nghiêm bắt đầu',
   curfew_end: 'Giới nghiêm kết thúc',
-  safesearch_enabled: 'SafeSearch',
+  safesearch_enabled: 'Tìm kiếm an toàn',
+  offline_weekday_limit_minutes: 'Giải trí khi mất mạng, ngày thường (phút)',
+  offline_weekend_limit_minutes: 'Giải trí khi mất mạng, cuối tuần (phút)',
+  break_reminder_minutes: 'Nhắc nghỉ sau (phút)',
+  break_length_minutes: 'Thời gian nghỉ (phút)',
+  title: 'Nội dung',
+  due_in_minutes: 'Hạn sau (phút)',
+  remind_before_minutes: 'Nhắc trước (phút)',
+  reward_minutes: 'Thưởng (phút)',
   custom_blacklist: 'Tên miền chặn',
   custom_whitelist: 'Tên miền cho phép',
   status: 'Trạng thái',
@@ -121,15 +129,28 @@ const AUDIT_FIELD_LABELS = {
 };
 const AUDIT_HIDDEN_FIELDS = new Set([
   'policy_id', 'child_id', 'version', 'permanent_whitelist_nt6', 'hmac_signature', 'updated_at', 'request_id',
-  'request_type', 'subject', 'payload',
+  'request_type', 'subject', 'payload', 'task_id', 'reminder_id',
 ]);
+
+// Mã trạng thái của máy chủ -> chữ hiển thị
+const STATUS_LABELS = {
+  PENDING: 'Đang chờ',
+  APPROVED: 'Đã duyệt',
+  REJECTED: 'Từ chối',
+  ASSIGNED: 'Đã giao',
+  CLAIMED: 'Con báo đã xong',
+  BLOCK: 'Chặn',
+  BLOCKED: 'Chặn',
+  ALLOW: 'Cho phép',
+  ALLOWED: 'Cho phép',
+};
 
 const auditValue = (value) => {
   if (value === undefined || value === null || value === '') return '(trống)';
   if (value === true) return 'Bật';
   if (value === false) return 'Tắt';
   if (Array.isArray(value)) return value.length ? value.join(', ') : '(trống)';
-  return String(value);
+  return STATUS_LABELS[value] || String(value);
 };
 
 // Giá trị cũ -> mới của 1 dòng nhật ký (NT5). Các trường lớn được tóm tắt thay vì in nguyên JSON.
@@ -164,7 +185,7 @@ const auditChanges = (log) => {
         }
       });
     } else if (key === 'app_rules') {
-      const names = (rules) => (rules || []).map((r) => `${r.process_name} (${r.action})`);
+      const names = (rules) => (rules || []).map((r) => `${r.process_name} (${STATUS_LABELS[r.action] || r.action})`);
       changes.push({ label: 'Quy tắc ứng dụng', from: auditValue(names(before)), to: auditValue(names(after)) });
     } else if (key === 'app_budgets') {
       changes.push({ label: 'Ngân sách theo nhóm', from: JSON.stringify(before), to: JSON.stringify(after) });
@@ -189,7 +210,7 @@ const describeAudit = (log) => {
       if (ov.curfew_start !== nv.curfew_start || ov.curfew_end !== nv.curfew_end)
         changes.push(`giờ giới nghiêm ${nv.curfew_start}–${nv.curfew_end}`);
       if (ov.safesearch_enabled !== nv.safesearch_enabled)
-        changes.push(`${nv.safesearch_enabled ? 'bật' : 'tắt'} SafeSearch`);
+        changes.push(`${nv.safesearch_enabled ? 'bật' : 'tắt'} tìm kiếm an toàn`);
       if (JSON.stringify(ov.active_categories) !== JSON.stringify(nv.active_categories))
         changes.push('danh mục lọc web');
       if (JSON.stringify(ov.custom_blacklist) !== JSON.stringify(nv.custom_blacklist))
@@ -209,13 +230,25 @@ const describeAudit = (log) => {
       }"${nv.note ? ` — Lý do: "${nv.note}"` : ''}`;
     case 'WIPE_CHILD_DATA':
       return 'Xóa toàn bộ dữ liệu hoạt động của con trên máy chủ';
+    case 'CREATE_TASK':
+      return `Giao nhiệm vụ "${nv.title || ''}"`;
+    case 'DELETE_TASK':
+      return `Xóa nhiệm vụ "${ov.title || nv.title || ''}"`;
+    case 'APPROVE_TASK':
+      return `Duyệt nhiệm vụ "${nv.subject || nv.title || ''}"`;
+    case 'REJECT_TASK':
+      return `Chưa duyệt nhiệm vụ "${nv.subject || nv.title || ''}"`;
+    case 'CREATE_REMINDER':
+      return `Tạo nhắc nhở "${nv.title || ''}"`;
+    case 'DELETE_REMINDER':
+      return `Xóa nhắc nhở "${ov.title || nv.title || ''}"`;
     default:
       if (log.action?.startsWith('URGENT_')) {
         const cmd = log.action.replace('URGENT_', '');
-        const label = { LOCK_NOW: 'Khóa máy ngay', UNLOCK: 'Mở khóa máy', ADD_TIME: 'Cộng thêm giờ' }[cmd] || cmd;
+        const label = { LOCK_NOW: 'Khóa máy ngay', UNLOCK: 'Mở khóa máy', ADD_TIME: 'Cộng thêm giờ', FOCUS_START: 'Bắt đầu giờ tập trung', FOCUS_STOP: 'Kết thúc giờ tập trung' }[cmd] || 'Lệnh khác';
         return `Lệnh khẩn: ${label}`;
       }
-      return log.action;
+      return 'Thay đổi khác';
   }
 };
 
@@ -420,7 +453,7 @@ export function buildDashboardData({ profile, policy, daySummary, weekSummary, a
           },
           {
             id: 'sched_game',
-            title: 'Game',
+            title: 'Trò chơi',
             timeRange: gamesBudget ? `Tối đa ${gamesBudget} phút/ngày` : 'Không giới hạn',
             status: categories.games ? 'Đang đóng' : 'Đang mở',
             category: 'GAME',

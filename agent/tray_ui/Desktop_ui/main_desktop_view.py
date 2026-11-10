@@ -226,6 +226,7 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
         <div>
           <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Hôm nay con được dùng</h3>
           <div id="schedules-list" class="space-y-2.5"></div>
+          <p id="offline-limit-row" class="hidden mt-3 text-xs text-slate-500"></p>
         </div>
       </div>
 
@@ -669,7 +670,19 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
       document.getElementById('title-blocked-count').textContent = blockedList.length;
       document.getElementById('badge-pending').textContent = pendingReqs.length;
 
+      // child_view.py báo máy bị gỡ qua agent.notice (chưa có cờ riêng); nhận cả cờ agent.revoked nếu TV1 thêm sau
+      const notice = appState.agent.notice;
+      const revoked = appState.agent.revoked === true || !!(notice && /đã gỡ máy này/i.test(notice.text || ''));
+
       const pairBox = document.getElementById('pairing-container');
+      const revokedCard = `
+          <div class="bg-orange-50 border border-orange-200 rounded-2xl p-4 shadow-sm flex items-start gap-3">
+            <div class="w-9 h-9 rounded-xl bg-white border border-orange-200 text-orange-600 flex items-center justify-center shrink-0"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 0 1 4 8"/><line x1="8" y1="12" x2="12" y2="12"/><line x1="2" y1="2" x2="22" y2="22"/></svg></div>
+            <div class="space-y-1">
+              <div class="text-sm font-bold text-orange-900">Bố/Mẹ đã gỡ máy này khỏi OpenGuard Kids</div>
+              <p class="text-xs text-orange-800">Máy không còn nhận luật mới và không gửi báo cáo cho Bố/Mẹ nữa. Nếu muốn kết nối lại, con nhờ Bố/Mẹ tạo mã ghép đôi mới rồi nhập ${{appState.agent.device ? 'ở đây sau khi phần mềm khởi động lại' : 'vào ô bên dưới'}}.</p>
+            </div>
+          </div>`;
       if (!appState.agent.device) {{
         pairBox.innerHTML = `
           <form onsubmit="handlePairSubmit(event)" class="bg-white border border-blue-200 rounded-2xl p-4 shadow-sm space-y-3">
@@ -681,6 +694,9 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
               <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">Kết nối</button>
             </div>
           </form>`;
+        if (revoked) pairBox.innerHTML = revokedCard + '<div class="h-3"></div>' + pairBox.innerHTML;
+      }} else if (revoked) {{
+        pairBox.innerHTML = revokedCard;
       }} else {{
         pairBox.innerHTML = `
           <div class="bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -693,7 +709,7 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
       }}
 
       const noticeBox = document.getElementById('notice-container');
-      if (appState.agent.notice) {{
+      if (appState.agent.notice && !revoked) {{
         const nt = appState.agent.notice.type;
         const tone = nt === 'error' ? 'bg-amber-50 border-amber-300 text-amber-900'
           : nt === 'warning' ? 'bg-orange-50 border-orange-200 text-orange-800'
@@ -702,6 +718,15 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
         noticeBox.innerHTML = `<span>${{esc(appState.agent.notice.text)}}</span><button onclick="handleDismissNotice()" class="cursor-pointer">✕</button>`;
       }} else {{
         noticeBox.className = 'hidden';
+      }}
+
+      const offlineRow = document.getElementById('offline-limit-row');
+      const offlineMin = Number(appState.offlineLimitMinutes) || 0;
+      if (appState.agent.device && !revoked && offlineMin > 0) {{
+        offlineRow.className = 'mt-3 text-xs text-slate-500 flex items-center gap-1.5';
+        offlineRow.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2-1.43"/><line x1="2" y1="2" x2="22" y2="22"/></svg><span>Khi mất kết nối, Bố/Mẹ cho phép <strong class="text-slate-700">${{offlineMin}} phút</strong> giải trí mỗi ngày.</span>`;
+      }} else {{
+        offlineRow.className = 'hidden';
       }}
 
       document.getElementById('schedules-list').innerHTML = (appState.allowedSchedules || []).map(s => `

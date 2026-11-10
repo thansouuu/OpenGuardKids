@@ -1,22 +1,15 @@
 // File: src/pages/DevicesPage.jsx
 // Ghép đôi thiết bị và bảo mật tài khoản
-import { Link2, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import TotpSettings from '../components/security/TotpSettings';
 
 export default function DevicesPage({ data, onNotify, onProfileChanged, onGenerateOtp, consentChecked, setConsentChecked, countdown, rawOtpCode, formatCountdown, otpCode }) {
   return (
 <>
         <div className="bg-white rounded-2xl p-6 md:p-8 border border-slate-200 shadow-2xs text-center max-w-lg mx-auto space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center mx-auto">
-            <Link2 className="w-6 h-6" />
-          </div>
           <h2 className="text-lg font-bold text-slate-900">
             Kết nối Thiết bị mới
           </h2>
-          <p className="text-xs text-slate-500">
-            Hãy nhập mã gồm 8 ký tự bên dưới vào ứng dụng trên máy tính của{' '}
-            <strong>{data?.child?.name}</strong>.
-          </p>
 
           <div className="py-4 px-4 bg-slate-50 rounded-2xl border border-slate-200 text-2xl md:text-3xl font-extrabold tracking-widest text-blue-600 font-mono">
             {otpCode.slice(0, 4).split('').join(' ')} -{' '}
@@ -25,12 +18,12 @@ export default function DevicesPage({ data, onNotify, onProfileChanged, onGenera
 
           <p className="text-xs font-semibold text-amber-600">
             {!rawOtpCode
-              ? 'Tích ô xác nhận bên dưới rồi bấm tạo mã.'
+              ? ''
               : countdown > 0
-              ? `⏱ Mã dùng 1 lần, có hiệu lực trong: ${formatCountdown(countdown)}`
-              : '⚠ Mã đã hết hạn, hãy tạo mã mới.'}
+              ? `Còn hiệu lực ${formatCountdown(countdown)}`
+              : 'Mã đã hết hạn. Tạo mã mới để ghép đôi.'}
           </p>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs text-slate-400">
             Đã ghép đôi: {data?.child?.deviceCount || 0} máy.
           </p>
 

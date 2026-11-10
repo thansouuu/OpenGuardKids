@@ -51,9 +51,6 @@ export function FocusCard({ childId, onNotify, isOnline }) {
         <Target className="w-5 h-5 text-blue-700" />
         <h3 className="font-bold text-slate-900">Giờ tập trung</h3>
       </div>
-      <p className="text-xs text-slate-500 mt-1">
-        Chỉ mở ứng dụng và trang web học tập trong khoảng thời gian đã chọn. Máy con hiện rõ đang ở giờ tập trung.
-      </p>
       {active ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-blue-50 border border-blue-200 p-3">
           <span className="text-sm font-semibold text-blue-900">
@@ -65,7 +62,7 @@ export function FocusCard({ childId, onNotify, isOnline }) {
         </div>
       ) : (
         <div className="mt-3 space-y-2">
-          <input className={inputCls} maxLength={120} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Lý do hiện cho con (ví dụ: Ôn thi học kỳ)" />
+          <input className={inputCls} maxLength={120} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Lý do hiện cho con" />
           <div className="flex flex-wrap gap-2">
             {[15, 30, 60].map((m) => (
               <button key={m} type="button" disabled={busy || !isOnline} onClick={() => send('FOCUS_START', m)} className="px-3 py-2 rounded-lg bg-blue-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer">
@@ -73,14 +70,13 @@ export function FocusCard({ childId, onNotify, isOnline }) {
               </button>
             ))}
           </div>
-          {!isOnline && <p className="text-[11px] text-slate-400">Máy con đang ngoại tuyến; lệnh sẽ được gửi khi máy kết nối lại.</p>}
         </div>
       )}
     </div>
   );
 }
 
-// ===== NC-3: Xuất báo cáo CSV + In / Lưu PDF =====
+// ===== NC-3: Xuất báo cáo CSV + In báo cáo =====
 export function ReportToolbar({ childId, onNotify }) {
   const [busy, setBusy] = useState(false);
   const download = async (period) => {
@@ -97,7 +93,7 @@ export function ReportToolbar({ childId, onNotify }) {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      onNotify?.(getErrorMessage(err, 'Không xuất được báo cáo.'), 'error');
+      onNotify?.(getErrorMessage(err, 'Không tải được bảng số liệu.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -106,13 +102,13 @@ export function ReportToolbar({ childId, onNotify }) {
   return (
     <div className="flex flex-wrap gap-2 print:hidden">
       <button type="button" className={btn} disabled={busy} onClick={() => download('day')}>
-        <Download className="w-3.5 h-3.5" /> Tải CSV hôm nay
+        <Download className="w-3.5 h-3.5" /> Tải bảng số liệu hôm nay
       </button>
       <button type="button" className={btn} disabled={busy} onClick={() => download('week')}>
-        <Download className="w-3.5 h-3.5" /> Tải CSV 7 ngày
+        <Download className="w-3.5 h-3.5" /> Tải bảng số liệu 7 ngày
       </button>
       <button type="button" className={btn} onClick={() => window.print()}>
-        <Printer className="w-3.5 h-3.5" /> In / Lưu PDF
+        <Printer className="w-3.5 h-3.5" /> In báo cáo
       </button>
     </div>
   );
@@ -124,12 +120,11 @@ export function HourlyUsageCard({ weekSummary }) {
   if (!Array.isArray(series) || !series.length) return null;
   const chart = {
     labels: series.map((s) => `${s.hour}h`),
-    datasets: [{ label: 'Phút', data: series.map((s) => Math.round(s.minutes)), backgroundColor: '#4f46e5', borderRadius: 4 }],
+    datasets: [{ label: 'Phút', data: series.map((s) => Math.round(s.minutes)), backgroundColor: '#2a2c33', borderRadius: 4 }],
   };
   return (
     <div className={card}>
       <h3 className="font-bold text-slate-900">Hôm nay con dùng máy vào giờ nào</h3>
-      <p className="text-xs text-slate-500 mt-1">Tổng phút dùng ứng dụng trong từng giờ (giờ máy chủ).</p>
       <div className="mt-4 h-56">
         <Bar
           data={chart}
@@ -264,7 +259,6 @@ export function AdvancedPolicyCard({ rawPolicy, onPatchPolicy }) {
             <WifiOff className="w-5 h-5 text-blue-700" />
             <h3 className="font-bold text-slate-900">Khi máy con mất mạng</h3>
           </div>
-          <p className="text-xs text-slate-500">Số phút giải trí tối đa máy con tự cho phép khi không liên lạc được với máy chủ.</p>
           <div className="grid grid-cols-2 gap-2">{ADV_FIELDS.slice(0, 2).map(field)}</div>
         </div>
         <div className="space-y-2">
@@ -272,7 +266,6 @@ export function AdvancedPolicyCard({ rawPolicy, onPatchPolicy }) {
             <Eye className="w-5 h-5 text-blue-700" />
             <h3 className="font-bold text-slate-900">Nhắc nghỉ mắt</h3>
           </div>
-          <p className="text-xs text-slate-500">Dùng máy liên tục quá số phút này thì máy con nhắc nghỉ (quy tắc 20-20-20).</p>
           <div className="grid grid-cols-2 gap-2">{ADV_FIELDS.slice(2).map(field)}</div>
         </div>
       </div>

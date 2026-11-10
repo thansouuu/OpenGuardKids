@@ -31,7 +31,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               onUpdatePolicyField(
                 'appRules',
                 [newRule, ...currentRules],
-                `Thêm quy tắc ứng dụng "${newRule.exeName}" (SHA-256: ${newRule.sha256.slice(0, 8)}...) — Lý do: "${newRule.reason}"`
+                `Thêm quy tắc ứng dụng "${newRule.exeName}" (mã băm ${newRule.sha256.slice(0, 8)}...) — Lý do: "${newRule.reason}"`
               );
             }}
             onRemoveRule={(ruleId, ruleObj) => {
@@ -50,9 +50,6 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               <h2 className="text-lg md:text-xl font-bold text-slate-900">
                 Lọc web theo danh mục & Lý do giải thích
               </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Mỗi danh mục đều đính kèm lý do rõ ràng để hiển thị trên máy của con khi con thắc mắc.
-              </p>
             </div>
 
             <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
@@ -81,7 +78,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                               cat.reason || 'Bảo vệ an toàn trên không gian mạng'
                             );
                           }}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline cursor-pointer"
                         >
                           <Edit3 className="w-3 h-3" /> Sửa lý do
                         </button>
@@ -90,7 +87,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
 
                     <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1 w-full sm:w-auto shrink-0">
                       {[
-                        { code: 'BLOCK', label: 'Chặn', activeClass: 'bg-rose-600 text-white' },
+                        { code: 'BLOCK', label: 'Chặn', activeClass: 'bg-slate-900 text-white' },
                         { code: 'ALLOW', label: 'Cho phép', activeClass: 'bg-emerald-600 text-white' },
                       ].map((btn) => (
                         <button
@@ -144,10 +141,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
               <div>
                 <div className="font-bold text-sm text-slate-800">
-                  SafeSearch & YouTube Hạn chế
-                </div>
-                <div className="text-xs text-slate-500">
-                  Khi một trang bị chặn, con thấy trang giải thích lý do mang tính giáo dục.
+                  Tìm kiếm an toàn & chế độ hạn chế YouTube
                 </div>
               </div>
               <input
@@ -157,7 +151,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                   onUpdatePolicyField(
                     'safeSearch',
                     !policies.safeSearch,
-                    `${!policies.safeSearch ? 'Bật' : 'Tắt'} chế độ SafeSearch & YouTube Hạn chế`
+                    `${!policies.safeSearch ? 'Bật' : 'Tắt'} tìm kiếm an toàn & chế độ hạn chế YouTube`
                   )
                 }
                 className="w-5 h-5 accent-blue-600 cursor-pointer shrink-0"
@@ -171,20 +165,17 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               <h3 className="font-bold text-base text-slate-900">
                 Thêm tên miền Chặn hoặc Cho phép (Kèm lý do cho con)
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Khi bạn thêm trang web vào danh sách Chặn hoặc Cho phép, lý do bạn nhập sẽ hiển thị minh bạch trên máy của con.
-              </p>
             </div>
 
             <form onSubmit={handleSubmitDomain} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                 <div className="sm:col-span-5">
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
                     Tên miền trang web
                   </label>
                   <input
                     type="text"
-                    placeholder="VD: gamevui.vn, scratch.mit.edu..."
+                    placeholder="tenmien.vn"
                     value={customDomain}
                     onChange={(e) => setCustomDomain(e.target.value)}
                     required
@@ -193,7 +184,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
                     Hành động áp dụng
                   </label>
                   <select
@@ -201,8 +192,8 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                     onChange={(e) => setCustomAction(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold"
                   >
-                    <option value="BLOCKED">🚫 Chặn trang web này</option>
-                    <option value="ALLOWED">✅ Cho phép trang web này</option>
+                    <option value="BLOCKED">Chặn trang web này</option>
+                    <option value="ALLOWED">Cho phép trang web này</option>
                   </select>
                 </div>
 
@@ -217,15 +208,15 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                <label className="block text-xs font-bold text-slate-600 mb-1">
                   Lý do {customAction === 'BLOCKED' ? 'chặn' : 'cho phép'} (hiển thị minh bạch trên máy của con)
                 </label>
                 <input
                   type="text"
                   placeholder={
                     customAction === 'BLOCKED'
-                      ? 'Nhập lý do chặn (VD: Tránh xao nhãng trong giờ học bài)...'
-                      : 'Nhập lý do cho phép (VD: Trang học lập trình cô giáo giao)...'
+                      ? 'Lý do chặn'
+                      : 'Lý do cho phép'
                   }
                   value={customReason}
                   onChange={(e) => setCustomReason(e.target.value)}
@@ -234,7 +225,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
 
                 {/* Hàng nút gợi ý lý do nhanh */}
                 <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                  <span className="text-[11px] text-slate-400 font-semibold">
+                  <span className="text-xs text-slate-400 font-semibold">
                     Gợi ý nhanh:
                   </span>
                   {quickReasons.map((sample, sIdx) => (
@@ -242,7 +233,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                       key={sIdx}
                       type="button"
                       onClick={() => setCustomReason(sample)}
-                      className="text-[11px] px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 transition cursor-pointer"
+                      className="text-xs px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 transition cursor-pointer"
                     >
                       + {sample}
                     </button>
@@ -255,7 +246,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               <div
                 className={`p-3 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
                   policyMessage.type === 'error'
-                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                    ? 'bg-slate-100 text-slate-900 border border-slate-200'
                     : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                 }`}
               >
@@ -289,9 +280,9 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                             {item.domain}
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                               item.action === 'BLOCKED'
-                                ? 'bg-rose-100 text-rose-700'
+                                ? 'bg-slate-100 text-slate-900'
                                 : item.action === 'SAFESEARCH'
                                 ? 'bg-amber-100 text-amber-700'
                                 : 'bg-emerald-100 text-emerald-700'
@@ -300,7 +291,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                             {item.action === 'BLOCKED'
                               ? 'Đang chặn'
                               : item.action === 'SAFESEARCH'
-                              ? 'SafeSearch'
+                              ? 'Tìm kiếm an toàn'
                               : 'Đang cho phép'}
                           </span>
                         </div>
@@ -322,7 +313,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                             className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
                               item.action === 'BLOCKED'
                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                                : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
+                                : 'bg-slate-100 text-slate-900 border border-slate-200 hover:bg-slate-200'
                             }`}
                           >
                             {item.action === 'BLOCKED' ? 'Đổi sang Cho phép' : 'Đổi sang Chặn'}
@@ -389,7 +380,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               <div className="flex justify-between items-center mb-2">
                 <span className="text-sm font-semibold text-slate-700">
                   Giới hạn giải trí hôm nay
-                  <span className="ml-1.5 text-[11px] font-medium text-slate-400">
+                  <span className="ml-1.5 text-xs font-medium text-slate-400">
                     ({new Date().getDay() === 0 || new Date().getDay() === 6 ? 'hôm nay là cuối tuần' : 'hôm nay là ngày thường'})
                   </span>
                 </span>
@@ -428,7 +419,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                 <span>phút (từ 1 đến 1440)</span>
               </div>
               {screenTime.entertainmentExtraMinutes > 0 && (
-                <p className="mt-2 text-[11px] font-semibold text-emerald-700">
+                <p className="mt-2 text-xs font-semibold text-emerald-700">
                   Hôm nay Bố/Mẹ đã cho thêm +{screenTime.entertainmentExtraMinutes} phút, nên con được dùng tổng cộng{' '}
                   {screenTime.entertainmentLimitMinutes} phút. Số cho thêm chỉ áp dụng trong hôm nay.
                 </p>
@@ -444,10 +435,6 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               />
               <span>
                 <span className="block text-sm font-semibold text-slate-700">Bật giờ giới nghiêm</span>
-                <span className="block text-[11px] text-slate-500">
-                  Trong khung giờ dưới đây máy của con tự khóa (không ân hạn); trước đó con nhận nhắc còn 10, 5 và 1 phút.
-                  Tắt thì chỉ còn giới hạn theo ngày và lưới lịch tuần.
-                </span>
               </span>
             </label>
 

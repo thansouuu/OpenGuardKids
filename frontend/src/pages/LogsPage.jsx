@@ -9,9 +9,6 @@ export default function LogsPage({ data }) {
             <h2 className="text-lg md:text-xl font-bold text-slate-900">
               Nhật ký thay đổi chính sách
             </h2>
-            <p className="text-xs text-slate-500 mt-1">
-              Mọi thay đổi về khung giờ, danh mục lọc web và lý do chặn/mở đều được hiển thị minh bạch cho cả phụ huynh và trẻ cùng xem.
-            </p>
           </div>
           <div className="space-y-2.5">
             {(data?.policyChangeLogs || []).map((log) => (
@@ -28,7 +25,7 @@ export default function LogsPage({ data }) {
                       {log.action}
                     </div>
                     <div className="text-xs text-slate-400">
-                      Thực hiện bởi: {log.actor} • IP: <span className="font-mono">{log.ip}</span>
+                      Thực hiện bởi: {log.actor} • Địa chỉ mạng: <span className="font-mono">{log.ip}</span>
                     </div>
                     {log.changes?.length > 0 && (
                       <ul className="mt-1.5 space-y-0.5 text-xs text-slate-600">
