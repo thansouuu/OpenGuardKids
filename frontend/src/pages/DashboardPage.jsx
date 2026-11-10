@@ -12,15 +12,9 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
               <h2 className={`text-xl md:text-2xl font-bold text-slate-900`}>
                 Trang tổng quan — {data?.child?.name}
               </h2>
-              <p className="text-xs md:text-sm text-slate-500 mt-0.5">
-                Thiết bị <strong>{data?.child?.device?.name}</strong> đang{' '}
-                {data?.child?.device?.isOnline ? 'hoạt động công khai' : 'ngoại tuyến'}.
-              </p>
               {data?.child?.device?.isOnline && data?.child?.device?.enforcing === false && (
                 <p className="mt-2 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 max-w-xl">
-                  Máy của con đang chạy ở <strong>chế độ thử</strong>: OpenGuard Kids chỉ nhắc và giải thích, chưa khóa
-                  máy hay tắt ứng dụng thật. Khi cài đặt chính thức (dịch vụ Windows) hoặc chạy với <code>--enforce</code>,
-                  các giới hạn giờ, giờ giới nghiêm và chặn ứng dụng mới có hiệu lực thật.
+                  Máy của con đang chạy chế độ thử: chỉ nhắc, chưa khóa máy hay tắt ứng dụng.
                 </p>
               )}
             </div>
@@ -69,7 +63,7 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                       [data.child.pendingRequest.id]: e.target.value,
                     }))
                   }
-                  placeholder="Nhập lý do duyệt hoặc từ chối gửi cho con (VD: Mẹ cho thêm 15p để nộp bài nhé)..."
+                  placeholder="Lời nhắn cho con"
                   className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs"
                 />
                 <div className="flex items-center gap-2">
@@ -105,7 +99,6 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                     <h3 className="font-bold text-sm text-slate-800">
                       Thời gian giải trí
                     </h3>
-                    <p className="text-xs text-slate-400">Giới hạn mỗi ngày</p>
                   </div>
                 </div>
                 <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
@@ -151,7 +144,6 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                   <h3 className="font-bold text-sm text-slate-800">
                     Thời gian học tập & Dùng máy
                   </h3>
-                  <p className="text-xs text-slate-400">Tiến độ hoạt động hôm nay</p>
                 </div>
               </div>
 
@@ -271,9 +263,6 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                   <h3 className="font-bold text-sm text-slate-800 uppercase tracking-wider">
                     Thời gian dùng máy trong tuần
                   </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Tổng hợp số phút sử dụng qua các ngày
-                  </p>
                 </div>
                 <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
                   7 ngày

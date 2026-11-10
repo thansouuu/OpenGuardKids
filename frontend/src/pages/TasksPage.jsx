@@ -104,14 +104,11 @@ function TasksSection({ childId, onNotify }) {
         <ClipboardList className="w-5 h-5 text-blue-700" />
         <h2 className="font-bold text-slate-900">Nhiệm vụ thưởng giờ</h2>
       </div>
-      <p className="text-xs text-slate-500">
-        Con làm xong và bấm "Con đã xong" trên máy. Bố mẹ duyệt thì máy con được cộng thêm số phút giải trí.
-      </p>
 
       <form onSubmit={create} className="grid sm:grid-cols-[1fr_8rem_auto] gap-2 items-end">
         <label className="text-xs font-semibold text-slate-600">
           Nhiệm vụ
-          <input className={inputCls} value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Ví dụ: Dọn phòng, đọc 20 trang sách" />
+          <input className={inputCls} value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="" />
         </label>
         <label className="text-xs font-semibold text-slate-600">
           Thưởng (phút)
@@ -220,11 +217,10 @@ function RemindersSection({ childId, onNotify }) {
         <AlarmClock className="w-5 h-5 text-blue-700" />
         <h2 className="font-bold text-slate-900">Nhắc nhở hạn chót</h2>
       </div>
-      <p className="text-xs text-slate-500">Máy con hiện đếm ngược và nhắc trước 10, 5 và 1 phút.</p>
       <form onSubmit={create} className="grid sm:grid-cols-[1fr_9rem_auto] gap-2 items-end">
         <label className="text-xs font-semibold text-slate-600">
           Nội dung
-          <input className={inputCls} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} placeholder="Ví dụ: Nộp bài Toán" />
+          <input className={inputCls} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} placeholder="" />
         </label>
         <label className="text-xs font-semibold text-slate-600">
           Sau bao lâu (phút)
@@ -258,7 +254,6 @@ export default function TasksPage({ childId, onNotify }) {
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-bold text-slate-900">Nhiệm vụ & Nhắc nhở</h1>
-        <p className="text-sm text-slate-500">Khuyến khích con tự giác: làm việc nhà để có thêm giờ, và không quên hạn nộp bài.</p>
       </div>
       <TasksSection childId={childId} onNotify={onNotify} />
       <RemindersSection childId={childId} onNotify={onNotify} />

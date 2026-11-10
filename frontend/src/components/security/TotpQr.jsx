@@ -22,7 +22,7 @@ export default function TotpQr({ uri }) {
       src={src}
       width={192}
       height={192}
-      alt="Mã QR để thêm tài khoản OpenGuard Kids vào ứng dụng Authenticator"
+      alt="Mã QR để thêm tài khoản OpenGuard Kids vào ứng dụng xác thực"
       className="rounded-lg border border-slate-200 bg-white"
     />
   );

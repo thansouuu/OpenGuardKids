@@ -197,7 +197,7 @@ export function usePortal(props) {
   };
 
   const donutChartData = {
-    labels: ['Học tập (Study)', 'Giải trí (Entertainment)', 'Hệ thống (System)'],
+    labels: ['Học tập', 'Giải trí', 'Hệ thống'],
     datasets: [
       {
         data: [

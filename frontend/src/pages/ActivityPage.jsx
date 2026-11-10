@@ -13,9 +13,6 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
               </h2>
               <ReportToolbar childId={childId} onNotify={onNotify} />
             </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Chỉ thống kê tên ứng dụng, tên miền và thời lượng sử dụng; tôn trọng quyền riêng tư của con.
-            </p>
 
             <div className={`grid grid-cols-1 md:grid-cols-2 gap-6 mt-6 items-center`}>
               <div className="max-w-[220px] mx-auto">
@@ -52,7 +49,7 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs">
-              <h3 className="font-bold text-sm text-slate-900 mb-3">Top 10 ứng dụng hôm nay</h3>
+              <h3 className="font-bold text-sm text-slate-900 mb-3">10 ứng dụng dùng nhiều nhất hôm nay</h3>
               {(data?.appUsageTop || []).length === 0 ? (
                 <p className="text-xs text-slate-400">Chưa có dữ liệu ứng dụng hôm nay.</p>
               ) : (
@@ -67,7 +64,7 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
               )}
             </div>
             <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs">
-              <h3 className="font-bold text-sm text-slate-900 mb-3">Top 10 tên miền hôm nay</h3>
+              <h3 className="font-bold text-sm text-slate-900 mb-3">10 tên miền truy cập nhiều nhất hôm nay</h3>
               {(data?.topDomains || []).length === 0 ? (
                 <p className="text-xs text-slate-400">Chưa có dữ liệu tên miền hôm nay.</p>
               ) : (
@@ -85,7 +82,7 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
 
           <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs">
             <h3 className="font-bold text-base text-slate-900 mb-4">
-              Lịch sử Lọc mạng DNS (Kèm lý do Chặn / Cho phép)
+              Lịch sử lọc tên miền
             </h3>
 
             {/* Giao diện Thẻ DNS trên Điện thoại */}
@@ -104,7 +101,7 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
                     )}
                     {item.action === 'SAFESEARCH' && (
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                        SafeSearch
+                        Tìm kiếm an toàn
                       </span>
                     )}
                     {item.action === 'ALLOWED' && (
@@ -157,7 +154,7 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
                           )}
                           {item.action === 'SAFESEARCH' && (
                             <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                              SafeSearch
+                              Tìm kiếm an toàn
                             </span>
                           )}
                           {item.action === 'ALLOWED' && (
@@ -177,10 +174,6 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
           <div className="bg-white rounded-2xl p-5 md:p-6 border border-rose-200 shadow-2xs space-y-3">
             <div>
               <h3 className="font-bold text-sm text-slate-900">Xóa toàn bộ dữ liệu của con tôi</h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Dữ liệu hoạt động tự xóa sau 90 ngày. Bạn có thể xóa sớm hơn bất cứ lúc nào; máy của con cũng nhận
-                lệnh xóa bộ đệm cục bộ. Chính sách và thiết bị đã ghép đôi được giữ nguyên.
-              </p>
             </div>
             {wipeConfirming ? (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-2.5">

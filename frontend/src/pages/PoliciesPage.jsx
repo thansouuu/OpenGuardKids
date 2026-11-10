@@ -31,7 +31,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               onUpdatePolicyField(
                 'appRules',
                 [newRule, ...currentRules],
-                `Thêm quy tắc ứng dụng "${newRule.exeName}" (SHA-256: ${newRule.sha256.slice(0, 8)}...) — Lý do: "${newRule.reason}"`
+                `Thêm quy tắc ứng dụng "${newRule.exeName}" (mã băm ${newRule.sha256.slice(0, 8)}...) — Lý do: "${newRule.reason}"`
               );
             }}
             onRemoveRule={(ruleId, ruleObj) => {
@@ -50,9 +50,6 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               <h2 className="text-lg md:text-xl font-bold text-slate-900">
                 Lọc web theo danh mục & Lý do giải thích
               </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Mỗi danh mục đều đính kèm lý do rõ ràng để hiển thị trên máy của con khi con thắc mắc.
-              </p>
             </div>
 
             <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
@@ -144,10 +141,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
               <div>
                 <div className="font-bold text-sm text-slate-800">
-                  SafeSearch & YouTube Hạn chế
-                </div>
-                <div className="text-xs text-slate-500">
-                  Khi một trang bị chặn, con thấy trang giải thích lý do mang tính giáo dục.
+                  Tìm kiếm an toàn & chế độ hạn chế YouTube
                 </div>
               </div>
               <input
@@ -157,7 +151,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                   onUpdatePolicyField(
                     'safeSearch',
                     !policies.safeSearch,
-                    `${!policies.safeSearch ? 'Bật' : 'Tắt'} chế độ SafeSearch & YouTube Hạn chế`
+                    `${!policies.safeSearch ? 'Bật' : 'Tắt'} tìm kiếm an toàn & chế độ hạn chế YouTube`
                   )
                 }
                 className="w-5 h-5 accent-blue-600 cursor-pointer shrink-0"
@@ -171,9 +165,6 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               <h3 className="font-bold text-base text-slate-900">
                 Thêm tên miền Chặn hoặc Cho phép (Kèm lý do cho con)
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Khi bạn thêm trang web vào danh sách Chặn hoặc Cho phép, lý do bạn nhập sẽ hiển thị minh bạch trên máy của con.
-              </p>
             </div>
 
             <form onSubmit={handleSubmitDomain} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
@@ -184,7 +175,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                   </label>
                   <input
                     type="text"
-                    placeholder="VD: gamevui.vn, scratch.mit.edu..."
+                    placeholder="tenmien.vn"
                     value={customDomain}
                     onChange={(e) => setCustomDomain(e.target.value)}
                     required
@@ -224,8 +215,8 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                   type="text"
                   placeholder={
                     customAction === 'BLOCKED'
-                      ? 'Nhập lý do chặn (VD: Tránh xao nhãng trong giờ học bài)...'
-                      : 'Nhập lý do cho phép (VD: Trang học lập trình cô giáo giao)...'
+                      ? 'Lý do chặn'
+                      : 'Lý do cho phép'
                   }
                   value={customReason}
                   onChange={(e) => setCustomReason(e.target.value)}
@@ -300,7 +291,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                             {item.action === 'BLOCKED'
                               ? 'Đang chặn'
                               : item.action === 'SAFESEARCH'
-                              ? 'SafeSearch'
+                              ? 'Tìm kiếm an toàn'
                               : 'Đang cho phép'}
                           </span>
                         </div>
@@ -444,10 +435,6 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               />
               <span>
                 <span className="block text-sm font-semibold text-slate-700">Bật giờ giới nghiêm</span>
-                <span className="block text-xs text-slate-500">
-                  Trong khung giờ dưới đây máy của con tự khóa (không ân hạn); trước đó con nhận nhắc còn 10, 5 và 1 phút.
-                  Tắt thì chỉ còn giới hạn theo ngày và lưới lịch tuần.
-                </span>
               </span>
             </label>
 

@@ -1,13 +1,10 @@
 // File: frontend/src/components/AppRulesTable.jsx
 import { useState } from 'react';
 import {
-  Sparkles,
   Plus,
   Trash2,
   FileCode2,
-  Hash,
   CheckCircle2,
-  Info,
   Copy,
   Check,
 } from 'lucide-react';
@@ -57,7 +54,7 @@ export default function AppRulesTable({
     // FE-06: không tự sinh hash giả. Để trống thì agent chỉ nhận diện theo tên file.
     const finalSha256 = sha256.trim().toLowerCase();
     if (finalSha256 && !/^[0-9a-f]{64}$/.test(finalSha256)) {
-      setFormError('Mã băm SHA-256 phải để trống hoặc gồm đúng 64 ký tự hex (0-9, a-f).');
+      setFormError('Mã băm phải để trống hoặc gồm đúng 64 ký tự (0-9, a-f).');
       return;
     }
     setFormError('');
@@ -171,15 +168,9 @@ export default function AppRulesTable({
       {/* TIÊU ĐỀ & NÚT ÁP DỤNG NHANH CHÍNH SÁCH 6-11 TUỔI */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold mb-1.5">
-            <Sparkles className="w-3.5 h-3.5" /> Mục F2 • Kiểm soát Ứng dụng (.exe) & Nhận diện SHA-256
-          </div>
           <h3 className="text-lg font-bold text-slate-900">
             Danh sách Kiểm soát Ứng dụng (.exe) & Gói Chính sách Độ tuổi
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Quản lý các tệp thực thi trên máy tính của trẻ kết hợp chữ ký số SHA-256 chống lách luật đổi tên file.
-          </p>
         </div>
 
         {/* NÚT BẮT BUỘC: Áp dụng nhanh chính sách mặc định cho trẻ 6–11 tuổi */}
@@ -226,25 +217,6 @@ export default function AppRulesTable({
         </div>
       </div>
 
-      {/* GHI CHÚ GIẢI THÍCH RÕ CƠ CHẾ MÃ BĂM SHA-256 (YÊU CẦU BẮT BUỘC) */}
-      <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 flex items-start gap-3">
-        <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 mt-0.5">
-          <Hash className="w-5 h-5" />
-        </div>
-        <div className="text-xs text-slate-700 space-y-1 leading-relaxed">
-          <div className="font-bold text-slate-900 flex items-center gap-1.5">
-            <Info className="w-3.5 h-3.5 text-amber-600" />
-            Tại sao cần kiểm soát bằng Mã băm SHA-256 bên cạnh tên file (.exe)?
-          </div>
-          <p>
-            Mã băm <strong>SHA-256</strong> là "vân tay kỹ thuật số" duy nhất được tính toán từ nội dung nhị phân của tệp tin. Cơ chế này{' '}
-            <strong className="text-amber-900 underline decoration-amber-400">
-              giúp nhận diện đúng ngay cả khi trẻ đổi tên <code className="px-1.5 py-0.5 rounded bg-white border border-amber-200 font-mono text-xs">notepad.exe</code> thành <code className="px-1.5 py-0.5 rounded bg-white border border-amber-200 font-mono text-xs">game.exe</code>
-            </strong>{' '}
-            (hoặc đổi tên file trò chơi <code className="px-1 py-0.5 rounded bg-white border border-amber-200 font-mono text-xs">valorant.exe</code> thành <code className="px-1 py-0.5 rounded bg-white border border-amber-200 font-mono text-xs">baitap_toan.exe</code> để qua mặt phụ huynh).
-          </p>
-        </div>
-      </div>
 
       {/* FORM THÊM QUY TẮC KIỂM SOÁT ỨNG DỤNG (.EXE) MỚI */}
       <form
@@ -258,12 +230,12 @@ export default function AppRulesTable({
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
           <div className="sm:col-span-3">
             <label className="block text-xs font-bold text-slate-600 mb-1">
-              Tên file thực thi (.exe) *
+              Tên tệp chương trình (.exe) *
             </label>
             <input
               type="text"
               required
-              placeholder="VD: game.exe, chrome.exe"
+              placeholder="game.exe"
               value={exeName}
               onChange={(e) => setExeName(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono"
@@ -276,7 +248,7 @@ export default function AppRulesTable({
             </label>
             <input
               type="text"
-              placeholder="VD: Trò chơi điện tử"
+              placeholder=""
               value={appName}
               onChange={(e) => setAppName(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
@@ -292,7 +264,7 @@ export default function AppRulesTable({
               onChange={(e) => setCategory(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold"
             >
-              <option value="GAME">Trò chơi (Game)</option>
+              <option value="GAME">Trò chơi</option>
               <option value="SOCIAL">Mạng xã hội</option>
               <option value="EDUCATION">Giáo dục & Học tập</option>
               <option value="AGE_ENTERTAINMENT">Giải trí phù hợp lứa tuổi</option>
@@ -319,18 +291,15 @@ export default function AppRulesTable({
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
           <div className="sm:col-span-5">
             <label className="block text-xs font-bold text-slate-600 mb-1">
-              Mã băm SHA-256 của file (không bắt buộc)
+              Mã băm của tệp (không bắt buộc)
             </label>
             <input
               type="text"
-              placeholder="Dán 64 ký tự hex; để trống thì chỉ khớp theo tên file"
+              placeholder=""
               value={sha256}
               onChange={(e) => setSha256(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono"
             />
-            <p className="text-xs text-slate-400 mt-1">
-              Lấy trên máy của con bằng PowerShell: <code>Get-FileHash game.exe -Algorithm SHA256</code>
-            </p>
           </div>
 
           <div className="sm:col-span-5">
@@ -339,7 +308,7 @@ export default function AppRulesTable({
             </label>
             <input
               type="text"
-              placeholder="VD: Chặn trong giờ học bài buổi tối..."
+              placeholder=""
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
@@ -368,10 +337,7 @@ export default function AppRulesTable({
               <th className="py-3 px-4">Tệp thực thi (.exe)</th>
               <th className="py-3 px-4">Danh mục</th>
               <th className="py-3 px-4">
-                <div>Mã băm SHA-256 (Chống đổi tên file)</div>
-                <div className="text-xs font-normal normal-case text-slate-400">
-                  Nhận diện đúng dù đổi tên notepad.exe → game.exe
-                </div>
+                <div>Mã băm</div>
               </th>
               <th className="py-3 px-4">Lý do hiển thị cho con</th>
               <th className="py-3 px-4">Trạng thái</th>
@@ -427,7 +393,7 @@ export default function AppRulesTable({
                             onClick={() =>
                               handleCopyHash(rule.id || rule.exeName, hashStr)
                             }
-                            title="Sao chép toàn bộ mã băm SHA-256"
+                            title="Sao chép mã băm"
                             className="text-slate-400 hover:text-blue-600 cursor-pointer"
                           >
                             {copiedId === (rule.id || rule.exeName) ? (
@@ -440,7 +406,7 @@ export default function AppRulesTable({
                       ) : (
                         <span
                           className="text-xs text-slate-400"
-                          title="Chưa có mã băm thật của file: agent chỉ nhận diện theo tên file, đổi tên file có thể lách được"
+                          title="Chưa có mã băm của tệp: máy con chỉ nhận diện theo tên tệp, đổi tên tệp có thể lách được"
                         >
                           Chưa có mã băm (chỉ khớp theo tên)
                         </span>

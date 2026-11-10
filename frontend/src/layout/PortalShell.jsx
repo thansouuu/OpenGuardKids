@@ -1,7 +1,7 @@
 // File: src/layout/PortalShell.jsx
 // Khung web phụ huynh theo vertigo/DESIGN.md: thanh trên không viền (tên ứng dụng bên trái, nút ứng dụng bên phải),
 // điều hướng bằng nút "pill" phẳng, trạng thái máy của con là một dòng chú thích, ngăn kéo menu và thanh tab trên điện thoại.
-import { LogOut, Menu, ShieldCheck, X } from 'lucide-react';
+import { LogOut, Menu, X } from 'lucide-react';
 import NotificationBell from '../components/notifications/NotificationBell';
 
 const getInitials = (fullName = '') => {
@@ -31,7 +31,6 @@ function CountChip({ value, className = '' }) {
 function BrandMark() {
   return (
     <span className="flex items-center gap-2 min-w-0 text-slate-950">
-      <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
       <span className="text-sm font-semibold truncate">OpenGuard Kids</span>
     </span>
   );
@@ -72,7 +71,7 @@ function DeviceSentence({ data }) {
 
 function MobileDrawer({ data, navItems, activeRoute, isAuthenticated, handleSelectRoute, handleLogout, setMobileMenuOpen }) {
   return (
-    <div className="fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label="Menu">
+    <div className="fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label="Danh mục">
       <div
         className="fixed inset-0"
         style={{ background: 'rgb(0 0 0 / 0.1)', backdropFilter: 'blur(4px)' }}
@@ -82,7 +81,7 @@ function MobileDrawer({ data, navItems, activeRoute, isAuthenticated, handleSele
         <div>
           <div className="px-4 min-h-16 flex items-center justify-between">
             <BrandMark />
-            <button type="button" onClick={() => setMobileMenuOpen(false)} className={GHOST_ICON} aria-label="Đóng menu" title="Đóng menu">
+            <button type="button" onClick={() => setMobileMenuOpen(false)} className={GHOST_ICON} aria-label="Đóng danh mục" title="Đóng danh mục">
               <X className="size-4" />
             </button>
           </div>
@@ -158,7 +157,7 @@ export default function PortalShell({
 
       <header className="sticky top-0 z-20 bg-[oklch(0.995_0.002_265)]/95 backdrop-blur-sm print:hidden">
         <div className="max-w-6xl w-full mx-auto flex min-h-16 sm:min-h-18 items-center gap-3 px-3 sm:px-6 pt-3 sm:pt-4 pb-2">
-          <button type="button" onClick={() => setMobileMenuOpen(true)} className={`md:hidden ${GHOST_ICON}`} aria-label="Mở menu" title="Mở menu">
+          <button type="button" onClick={() => setMobileMenuOpen(true)} className={`md:hidden ${GHOST_ICON}`} aria-label="Mở danh mục" title="Mở danh mục">
             <Menu className="size-4" />
           </button>
           <BrandMark />
@@ -209,7 +208,7 @@ export default function PortalShell({
 
       <nav
         className="print:hidden md:hidden fixed bottom-0 inset-x-0 h-16 bg-white border-t border-slate-200 px-2 flex items-center justify-around z-30"
-        aria-label="Thanh tab"
+        aria-label="Thanh điều hướng"
       >
         {mobileBottomTabs.map((tab) => {
           const Icon = tab.icon;

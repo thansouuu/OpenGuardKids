@@ -3,10 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import {
   Clock,
   Calendar,
-  CheckCircle2,
-  Lock,
   RotateCcw,
-  Sparkles,
   Copy,
 } from 'lucide-react';
 import { DAYS, createDefaultWeeklySchedule } from './scheduleUtils';
@@ -246,17 +243,9 @@ export default function WeeklyScheduleGrid({
       {/* TIÊU ĐỀ KHỐI */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-bold mb-1.5">
-            <Sparkles className="w-3.5 h-3.5" /> Mục F1 • Quản lý Thời gian & Lịch trình Tuần
-          </div>
           <h3 className="text-lg font-bold text-slate-900">
-            Hạn mức Giải trí & Ma trận Khung giờ (7 ngày × 48 khung 30 phút)
+            Giờ dùng máy trong tuần
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Tách biệt hạn mức Ngày thường / Cuối tuần và kéo chuột trực tiếp trên bảng để chọn khung giờ{' '}
-            <strong className="text-slate-900">Cho phép (ô nhạt)</strong> hoặc{' '}
-            <strong className="text-slate-900">Khóa máy (ô đậm)</strong>.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -290,9 +279,6 @@ export default function WeeklyScheduleGrid({
               <div>
                 <div className="text-xs font-bold text-slate-800">
                   Hạn mức Ngày thường (Thứ 2 – Thứ 6)
-                </div>
-                <div className="text-xs text-slate-400">
-                  Ưu tiên tập trung học tập trong tuần
                 </div>
               </div>
             </div>
@@ -343,9 +329,6 @@ export default function WeeklyScheduleGrid({
               <div>
                 <div className="text-xs font-bold text-slate-800">
                   Hạn mức Cuối tuần (Thứ 7 – Chủ nhật)
-                </div>
-                <div className="text-xs text-slate-500">
-                  Thư giãn cuối tuần cùng gia đình
                 </div>
               </div>
             </div>
@@ -514,18 +497,6 @@ export default function WeeklyScheduleGrid({
         </div>
       </div>
 
-      {/* CHÚ THÍCH HƯỚNG DẪN NHANH CHO PHỤ HUYNH */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200/80">
-        <div className="flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>
-            <strong>Mẹo thao tác nhanh:</strong> Nhấn giữ chuột trái và kéo ngang/dọc để tô nhiều khung 30 phút cùng lúc, hoặc bấm vào tên <strong>Thứ</strong> ở cột trái để mở/khóa cả ngày.
-          </span>
-        </div>
-        <div className="flex items-center gap-1 text-slate-400 font-mono">
-          <Lock className="w-3.5 h-3.5" /> 1 ô = 30 phút
-        </div>
-      </div>
     </div>
   );
 }

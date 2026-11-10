@@ -7,9 +7,6 @@ export default function RequestsPage({ data, replyInputs, setReplyInputs, editin
         <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs space-y-5">
           <div>
             <h2 className="text-lg md:text-xl font-bold text-slate-900">Yêu cầu từ con</h2>
-            <p className="text-xs text-slate-500 mt-1">
-              Con có thể xin thêm giờ hoặc xin mở một trang web kèm lý do. Bạn có thể ghi lại lời nhắn / lý do trước khi bấm Duyệt hoặc Từ chối (hoặc sửa lại lý do bất kỳ lúc nào).
-            </p>
           </div>
 
           <div className="space-y-3">
@@ -121,7 +118,7 @@ export default function RequestsPage({ data, replyInputs, setReplyInputs, editin
                           triggerApproveWithReason(req.id);
                         }
                       }}
-                      placeholder="Nhập lý do đồng ý hoặc từ chối để con hiểu (VD: Mẹ mở cho con 30p làm bài nhé)..."
+                      placeholder="Lời nhắn cho con"
                       className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs"
                     />
                     <div className="flex items-center gap-2">

@@ -43,9 +43,6 @@ export function ForgotPasswordForm({ initialEmail = '', onBack }) {
       <div className="reveal flex flex-col gap-4">
         <h1 className={titleClass}>Kiểm tra hộp thư</h1>
         <p className="text-sm text-ink">{sentMessage}</p>
-        <p className="text-xs text-pencil">
-          Liên kết dùng được một lần trong 30 phút. Không thấy thư thì xem mục thư rác hoặc gửi lại sau 1 phút.
-        </p>
         {backButton(onBack)}
       </div>
     );

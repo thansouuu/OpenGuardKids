@@ -64,7 +64,7 @@ export default function AuthPage({
   }
 
   const isRegister = authMode === 'register';
-  const totpError = isTotpInvalid(authError) ? authError : '';
+  const totpError = isTotpInvalid(authError) ? 'Mã xác thực 2 lớp không đúng hoặc đã được dùng.' : '';
   const formError = authError && !isTotpRequired(authError) && !totpError ? authError : '';
 
   const title = isRegister ? 'Tạo tài khoản phụ huynh' : totpStep ? 'Xác thực 2 lớp' : 'Đăng nhập';
