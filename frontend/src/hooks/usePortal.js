@@ -189,7 +189,7 @@ export function usePortal(props) {
     datasets: [
       {
         data: [screenTime.entertainmentUsedMinutes, remainingEntertainment],
-        backgroundColor: ['#4f46e5', '#eceff6'],
+        backgroundColor: ['#16756c', '#eef0eb'],
         borderWidth: 0,
         cutout: '76%',
       },
@@ -205,7 +205,7 @@ export function usePortal(props) {
           screenTime.entertainmentUsedMinutes,
           systemMinutes,
         ],
-        backgroundColor: ['#10b981', '#f59e0b', '#8e99b3'],
+        backgroundColor: ['#16756c', '#ea8a3a', '#949d91'],
         borderWidth: 2,
       },
     ],
@@ -219,10 +219,10 @@ export function usePortal(props) {
         data: (data?.appUsageTop || []).map((app) => app.minutes),
         backgroundColor: (data?.appUsageTop || []).map((app) =>
           app.category === 'STUDY'
-            ? '#6366f1'
+            ? '#16756c'
             : app.category === 'ENTERTAINMENT'
-            ? '#f59e0b'
-            : '#8e99b3'
+            ? '#ea8a3a'
+            : '#949d91'
         ),
         borderRadius: 8,
       },
@@ -410,10 +410,11 @@ export function usePortal(props) {
   // Khi đã đăng nhập: bỏ mục Đăng nhập / Đăng ký khỏi menu điều hướng
   const navItems = [
     {
-      section: 'CHÍNH',
+      section: 'Hằng ngày',
       items: [
         {
           route: '/dashboard',
+          short: 'Tổng quan',
           label: 'Tổng quan',
           sub: 'Thời gian & thiết bị',
           icon: LayoutDashboard,
@@ -422,6 +423,7 @@ export function usePortal(props) {
         },
         {
           route: '/requests',
+          short: 'Yêu cầu',
           label: 'Yêu cầu từ con',
           sub: 'Xin thêm giờ & mở web',
           icon: MessageSquare,
@@ -431,6 +433,7 @@ export function usePortal(props) {
         },
         {
           route: '/tasks',
+          short: 'Nhiệm vụ',
           label: 'Nhiệm vụ & Nhắc nhở',
           sub: 'Thưởng giờ, hạn nộp bài',
           icon: ClipboardList,
@@ -439,6 +442,7 @@ export function usePortal(props) {
         },
         {
           route: '/activity',
+          short: 'Báo cáo',
           label: 'Báo cáo & Biểu đồ',
           sub: 'Thống kê sử dụng',
           icon: BarChart3,
@@ -448,10 +452,11 @@ export function usePortal(props) {
       ],
     },
     {
-      section: 'QUẢN LÝ & LỌC WEB',
+      section: 'Luật cho con',
       items: [
         {
           route: '/policies',
+          short: 'Luật dùng máy',
           label: 'Lọc web & Khung giờ',
           sub: 'Danh mục, tên miền & lý do',
           icon: Sliders,
@@ -460,6 +465,7 @@ export function usePortal(props) {
         },
         {
           route: '/logs',
+          short: 'Nhật ký',
           label: 'Nhật ký thay đổi',
           sub: 'Lịch sử cập nhật luật',
           icon: History,
@@ -469,10 +475,11 @@ export function usePortal(props) {
       ],
     },
     {
-      section: 'CÔNG CỤ & HỆ THỐNG',
+      section: 'Máy và tài khoản',
       items: [
         {
           route: '/devices/pair',
+          short: 'Thiết bị',
           label: 'Kết nối thiết bị',
           sub: 'Mã ghép nối máy mới',
           icon: Link2,

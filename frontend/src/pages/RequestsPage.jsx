@@ -54,7 +54,7 @@ export default function RequestsPage({ data, replyInputs, setReplyInputs, editin
                               setEditingReplyReqId(req.id);
                               setEditingReplyText(req.parentReply);
                             }}
-                            className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"
+                            className="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"
                           >
                             <Edit3 className="w-3 h-3" /> Sửa lý do
                           </button>

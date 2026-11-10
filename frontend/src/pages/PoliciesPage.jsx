@@ -81,7 +81,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                               cat.reason || 'Bảo vệ an toàn trên không gian mạng'
                             );
                           }}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline cursor-pointer"
                         >
                           <Edit3 className="w-3 h-3" /> Sửa lý do
                         </button>
@@ -179,7 +179,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
             <form onSubmit={handleSubmitDomain} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                 <div className="sm:col-span-5">
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
                     Tên miền trang web
                   </label>
                   <input
@@ -193,7 +193,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
                     Hành động áp dụng
                   </label>
                   <select
@@ -217,7 +217,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                <label className="block text-xs font-bold text-slate-600 mb-1">
                   Lý do {customAction === 'BLOCKED' ? 'chặn' : 'cho phép'} (hiển thị minh bạch trên máy của con)
                 </label>
                 <input
@@ -234,7 +234,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
 
                 {/* Hàng nút gợi ý lý do nhanh */}
                 <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                  <span className="text-[11px] text-slate-400 font-semibold">
+                  <span className="text-xs text-slate-400 font-semibold">
                     Gợi ý nhanh:
                   </span>
                   {quickReasons.map((sample, sIdx) => (
@@ -242,7 +242,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                       key={sIdx}
                       type="button"
                       onClick={() => setCustomReason(sample)}
-                      className="text-[11px] px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 transition cursor-pointer"
+                      className="text-xs px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 transition cursor-pointer"
                     >
                       + {sample}
                     </button>
@@ -289,7 +289,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                             {item.domain}
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                               item.action === 'BLOCKED'
                                 ? 'bg-rose-100 text-rose-700'
                                 : item.action === 'SAFESEARCH'
@@ -389,7 +389,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               <div className="flex justify-between items-center mb-2">
                 <span className="text-sm font-semibold text-slate-700">
                   Giới hạn giải trí hôm nay
-                  <span className="ml-1.5 text-[11px] font-medium text-slate-400">
+                  <span className="ml-1.5 text-xs font-medium text-slate-400">
                     ({new Date().getDay() === 0 || new Date().getDay() === 6 ? 'hôm nay là cuối tuần' : 'hôm nay là ngày thường'})
                   </span>
                 </span>
@@ -428,7 +428,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                 <span>phút (từ 1 đến 1440)</span>
               </div>
               {screenTime.entertainmentExtraMinutes > 0 && (
-                <p className="mt-2 text-[11px] font-semibold text-emerald-700">
+                <p className="mt-2 text-xs font-semibold text-emerald-700">
                   Hôm nay Bố/Mẹ đã cho thêm +{screenTime.entertainmentExtraMinutes} phút, nên con được dùng tổng cộng{' '}
                   {screenTime.entertainmentLimitMinutes} phút. Số cho thêm chỉ áp dụng trong hôm nay.
                 </p>
@@ -444,7 +444,7 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
               />
               <span>
                 <span className="block text-sm font-semibold text-slate-700">Bật giờ giới nghiêm</span>
-                <span className="block text-[11px] text-slate-500">
+                <span className="block text-xs text-slate-500">
                   Trong khung giờ dưới đây máy của con tự khóa (không ân hạn); trước đó con nhận nhắc còn 10, 5 và 1 phút.
                   Tắt thì chỉ còn giới hạn theo ngày và lưới lịch tuần.
                 </span>

@@ -1,39 +1,76 @@
 @import "tailwindcss";
 
-/* Bảng màu web phụ huynh: nền xám-navy, điểm nhấn indigo. Đổi tại đây là đổi toàn bộ giao diện. */
+/*
+ * Bảng màu web phụ huynh (đồng bộ với máy con): nền trung tính ấm, điểm nhấn duy nhất là xanh ngọc.
+ * Cam/hổ phách chỉ dùng cho việc "cần Bố/Mẹ xem"; đỏ hồng chỉ cho thao tác xóa/không thể hoàn tác.
+ * Các trang dùng tên lớp slate-* (trung tính) và blue-* (điểm nhấn) của Tailwind; đổi giá trị ở đây là đổi toàn bộ giao diện.
+ * Phông tự lưu trữ (CSP chỉ cho font-src 'self'): Lexend cho tiêu đề, Be Vietnam Pro cho nội dung.
+ */
 @theme {
-  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Lexend", "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
 
-  --color-slate-50: #f5f7fb;
-  --color-slate-100: #eceff6;
-  --color-slate-200: #dde2ee;
-  --color-slate-300: #c2cadb;
-  --color-slate-400: #8e99b3;
-  --color-slate-500: #64708c;
-  --color-slate-600: #4a556f;
-  --color-slate-700: #363f57;
-  --color-slate-800: #232b41;
-  --color-slate-900: #141a2e;
+  /* Trung tính ấm, hơi ngả xanh lá */
+  --color-slate-50: #f6f7f4;
+  --color-slate-100: #eef0eb;
+  --color-slate-200: #e0e4dc;
+  --color-slate-300: #c8cec3;
+  --color-slate-400: #949d91;
+  --color-slate-500: #687266;
+  --color-slate-600: #4f584d;
+  --color-slate-700: #3b433a;
+  --color-slate-800: #283028;
+  --color-slate-900: #18201a;
 
-  --color-blue-50: #eef0ff;
-  --color-blue-100: #e0e3ff;
-  --color-blue-200: #c7cbfe;
-  --color-blue-300: #a5a9fc;
-  --color-blue-400: #8185f8;
-  --color-blue-500: #6366f1;
-  --color-blue-600: #4f46e5;
-  --color-blue-700: #4338ca;
-  --color-blue-800: #3730a3;
-  --color-blue-900: #312e81;
+  /* Điểm nhấn xanh ngọc (blue-600 trên nền trắng đạt tương phản ~5.4:1) */
+  --color-blue-50: #eefaf7;
+  --color-blue-100: #d4f1ea;
+  --color-blue-200: #a9e2d6;
+  --color-blue-300: #74cbbb;
+  --color-blue-400: #3fae9d;
+  --color-blue-500: #219184;
+  --color-blue-600: #16756c;
+  --color-blue-700: #125f58;
+  --color-blue-800: #114c47;
+  --color-blue-900: #0f3f3b;
 
+  /* Thang cỡ chữ cố định 12 / 14 / 16 / 20 / 28 */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.25rem;
+  --text-3xl: 1.75rem;
+  --text-3xl--line-height: 2.25rem;
+
+  --radius-lg: 0.5rem;
   --radius-xl: 0.625rem;
-  --radius-2xl: 0.875rem;
-  --shadow-2xs: 0 1px 2px rgb(20 26 46 / 0.06);
+  --radius-2xl: 0.75rem;
+  --shadow-2xs: 0 1px 0 rgb(24 32 26 / 0.04);
+  --shadow-sm: 0 1px 2px rgb(24 32 26 / 0.06);
 }
 
-body {
-  background: var(--color-slate-50);
-  color: var(--color-slate-800);
+@layer base {
+  body {
+    background: var(--color-slate-50);
+    color: var(--color-slate-800);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
 }
 
 :focus-visible {
@@ -41,7 +78,7 @@ body {
   outline-offset: 2px;
 }
 
-/* Số liệu thẳng cột khi tự làm mới 10 giây */
+/* Số liệu thẳng cột khi tự làm mới */
 .tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -50,5 +87,12 @@ body {
   * {
     animation: none !important;
     transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  body {
+    background: #fff;
   }
 }

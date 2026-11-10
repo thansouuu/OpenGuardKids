@@ -30,7 +30,7 @@ export default function DevicesPage({ data, onNotify, onProfileChanged, onGenera
               ? `⏱ Mã dùng 1 lần, có hiệu lực trong: ${formatCountdown(countdown)}`
               : '⚠ Mã đã hết hạn, hãy tạo mã mới.'}
           </p>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs text-slate-400">
             Đã ghép đôi: {data?.child?.deviceCount || 0} máy.
           </p>
 

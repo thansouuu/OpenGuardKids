@@ -168,10 +168,10 @@ function TasksSection({ childId, onNotify }) {
             <li key={t.id} className="py-2.5 flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <div className="text-sm text-slate-800 break-words">{t.title}</div>
-                {t.parent_note && <div className="text-[11px] text-slate-400 break-words">Bố mẹ nhắn: {t.parent_note}</div>}
+                {t.parent_note && <div className="text-xs text-slate-400 break-words">Bố mẹ nhắn: {t.parent_note}</div>}
               </div>
               <span className="text-xs text-slate-500 shrink-0">+{t.reward_minutes}p</span>
-              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${st.cls}`}>{st.label}</span>
+              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${st.cls}`}>{st.label}</span>
               <button type="button" onClick={() => remove(t)} className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer" aria-label={`Xóa nhiệm vụ ${t.title}`}>
                 <Trash2 className="w-4 h-4" />
               </button>

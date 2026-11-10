@@ -98,17 +98,17 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-sm text-slate-900">{item.domain}</span>
                     {item.action === 'BLOCKED' && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-600 border border-rose-200">
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-600 border border-rose-200">
                         Đã chặn
                       </span>
                     )}
                     {item.action === 'SAFESEARCH' && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
                         SafeSearch
                       </span>
                     )}
                     {item.action === 'ALLOWED' && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                         Cho phép
                       </span>
                     )}
@@ -116,7 +116,7 @@ export default function ActivityPage({ data, onWipeChildData, wipeConfirming, se
                   <div className="text-xs text-slate-600">
                     <strong>Lý do:</strong> {item.reason}
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-200/60">
+                  <div className="flex items-center justify-between text-xs text-slate-400 pt-1 border-t border-slate-200/60">
                     <span>Bởi: {item.ruleBy || data?.parent?.name}</span>
                     <span className="font-mono">{item.time}</span>
                   </div>

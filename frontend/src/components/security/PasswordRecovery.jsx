@@ -201,7 +201,7 @@ export function ResetPasswordForm({ token, onDone }) {
           autoComplete="new-password"
           className={`${inputClass} ${mismatch ? 'border-rose-300' : ''}`}
         />
-        {mismatch && <p className="text-[11px] text-rose-600 mt-1">Hai mật khẩu chưa khớp.</p>}
+        {mismatch && <p className="text-xs text-rose-600 mt-1">Hai mật khẩu chưa khớp.</p>}
       </div>
       {requiresTotp && (
         <div>

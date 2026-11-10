@@ -89,13 +89,13 @@ export default function NotificationBell({ handleSelectRoute }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="relative p-2 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer"
+        className="relative p-2 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
         aria-label={`Thông báo: ${unread} chưa đọc`}
         aria-expanded={open}
       >
         <Bell className="w-5 h-5" />
         {unread > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-amber-400 text-slate-900 text-[10px] font-bold flex items-center justify-center">
+          <span className="absolute -top-0.5 -right-0.5 tabular min-w-5 h-5 px-1 rounded-full bg-amber-100 text-amber-900 text-xs font-semibold ring-2 ring-white flex items-center justify-center">
             {unread > 99 ? '99+' : unread}
           </span>
         )}
@@ -129,7 +129,7 @@ export default function NotificationBell({ handleSelectRoute }) {
                   <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${item.read ? 'bg-transparent' : 'bg-blue-600'}`} />
                   <span className="min-w-0">
                     <span className="block text-xs text-slate-700 leading-snug break-words">{item.message}</span>
-                    <span className="block text-[11px] text-slate-400 mt-0.5">{formatTime(item.created_at)}</span>
+                    <span className="block text-xs text-slate-400 mt-0.5">{formatTime(item.created_at)}</span>
                   </span>
                 </button>
               </li>

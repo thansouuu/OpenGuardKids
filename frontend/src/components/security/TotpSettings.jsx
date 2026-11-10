@@ -68,7 +68,7 @@ export default function TotpSettings({ enabled, onChanged, onNotify }) {
         <ShieldCheck className="w-5 h-5 text-emerald-600" />
         <h3 className="font-bold text-sm text-slate-900">Xác thực 2 lớp (TOTP)</h3>
         <span
-          className={`ml-auto px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+          className={`ml-auto px-2.5 py-0.5 rounded-full text-xs font-bold border ${
             enabled ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'
           }`}
         >

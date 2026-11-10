@@ -73,7 +73,7 @@ export function FocusCard({ childId, onNotify, isOnline }) {
               </button>
             ))}
           </div>
-          {!isOnline && <p className="text-[11px] text-slate-400">Máy con đang ngoại tuyến; lệnh sẽ được gửi khi máy kết nối lại.</p>}
+          {!isOnline && <p className="text-xs text-slate-400">Máy con đang ngoại tuyến; lệnh sẽ được gửi khi máy kết nối lại.</p>}
         </div>
       )}
     </div>
@@ -124,7 +124,7 @@ export function HourlyUsageCard({ weekSummary }) {
   if (!Array.isArray(series) || !series.length) return null;
   const chart = {
     labels: series.map((s) => `${s.hour}h`),
-    datasets: [{ label: 'Phút', data: series.map((s) => Math.round(s.minutes)), backgroundColor: '#4f46e5', borderRadius: 4 }],
+    datasets: [{ label: 'Phút', data: series.map((s) => Math.round(s.minutes)), backgroundColor: '#16756c', borderRadius: 4 }],
   };
   return (
     <div className={card}>
