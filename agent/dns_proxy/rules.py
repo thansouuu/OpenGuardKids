@@ -124,7 +124,7 @@ SOCIAL_DOMAINS = [
     "snapchat.com", "*.snapchat.com", "pinterest.com", "reddit.com", "*.reddit.com",
     "tumblr.com", "discord.com", "*.discord.com", "discordapp.com",
     "telegram.org", "web.telegram.org", "zalo.me", "chat.zalo.me",
-    "weibo.com", "line.me", "vk.com", "9gag.com", "bereal.com", " twitch.tv",
+    "weibo.com", "line.me", "vk.com", "9gag.com", "bereal.com", "twitch.tv",
     "omegle-sim.example.com", "chat-stranger-sim.example.com",
 ]
 

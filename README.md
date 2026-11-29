@@ -42,7 +42,7 @@
 ```text
 OpenGuardKids/
 ├── README.md · PRIVACY.md · start_project.md      # tổng quan · chính sách dữ liệu · cách chạy cả dự án
-├── BaoCao_OpenGuardKids.tex · BaoCao_Suon.md      # báo cáo
+├── baocao/                                         # báo cáo (LaTeX, PDF, ảnh, bảng phân loại, sườn bài)
 ├── docs/                                          # tài liệu: đề bài (.docx), đặc tả server, ghi chú vấn đáp
 │
 ├── backend/                  # OGK-Server (FastAPI + SQLite). Chạy: python main.py  |  uvicorn main:app

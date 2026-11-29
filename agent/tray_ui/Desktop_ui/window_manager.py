@@ -8,6 +8,7 @@ Quản lý vòng đời và chuyển đổi giữa 2 cửa sổ:
 
 import ctypes
 import threading
+import time
 from typing import Any, Dict, Optional
 import webview
 
@@ -61,6 +62,10 @@ def _bring_window_to_front_windows(title: str) -> None:
         if hwnd:
             SW_RESTORE = 9
             user32.ShowWindow(hwnd, SW_RESTORE)
+            # Windows có thể từ chối SetForegroundWindow từ tiến trình nền: nâng cửa sổ lên trên cùng rồi bỏ cờ
+            flags = 0x0001 | 0x0002 | 0x0040  # SWP_NOSIZE | SWP_NOMOVE | SWP_SHOWWINDOW
+            user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, flags)  # HWND_TOPMOST
+            user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, flags)  # HWND_NOTOPMOST
             user32.SetForegroundWindow(hwnd)
     except Exception:
         pass
@@ -221,6 +226,14 @@ def _show_toast(title: str, message: str) -> None:
         pass
 
 
+MESSAGE_REMIND_SECONDS = 60.0
+
+
+def should_resurface_message(unread: int, now: float, last_front: float) -> bool:
+    """Lời nhắn khẩn chưa được xác nhận: đưa cửa sổ lên lại mỗi MESSAGE_REMIND_SECONDS giây."""
+    return unread > 0 and (now - last_front) >= MESSAGE_REMIND_SECONDS
+
+
 def start_notification_watcher(controller: DesktopAgentController, interval_sec: float = 3.0) -> threading.Thread:
     """
     NT1 + NT4 + NT3: hỏi thông báo mới của agent mỗi vài giây.
@@ -231,11 +244,16 @@ def start_notification_watcher(controller: DesktopAgentController, interval_sec:
     stop = threading.Event()
 
     def _loop() -> None:
+        last_front = 0.0
         while not stop.is_set():
             try:
+                if should_resurface_message(controller.unread_message_count(), time.monotonic(), last_front):
+                    last_front = time.monotonic()
+                    open_or_focus_desktop_ui(controller)
                 for note in controller.poll_notifications():
                     _show_toast(str(note.get("title", "OpenGuard Kids")), str(note.get("message", "")))
                     if note.get("front"):
+                        last_front = time.monotonic()
                         open_or_focus_desktop_ui(controller)
             except Exception:
                 pass

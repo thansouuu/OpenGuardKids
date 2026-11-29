@@ -1,0 +1,6 @@
+# Tệp phụ do pdflatex sinh ra
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz

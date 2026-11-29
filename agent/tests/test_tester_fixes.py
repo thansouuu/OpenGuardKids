@@ -92,6 +92,8 @@ def test_policy_update_from_server_unblocks_in_running_agent():
         events: List[tuple] = []
         mgr.on_action = lambda a, p, r: events.append((a, p, r))
         mgr.tracker = agent.tracker
+        # Test này chỉ kiểm tra gỡ quy tắc chặn: tắt giờ giới nghiêm để kết quả không phụ thuộc giờ chạy (22:00-06:00)
+        mgr.is_curfew_active = lambda *args, **kwargs: False
 
         sc._apply_verified_policy_to_engines({"version": 2, "policy_id": "p2", "app_rules": [_rule("game.exe")]})
         mgr.tick(2.0)

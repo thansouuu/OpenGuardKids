@@ -35,6 +35,8 @@ class AppClassifier:
 
         # Phần do CHÍNH SÁCH của phụ huynh đặt (để gỡ đúng phần này khi phụ huynh xóa / đổi quy tắc)
         self._policy_blocked_apps: Set[str] = set()
+        # tên tiến trình -> nhóm có sẵn trước khi chính sách ghi đè (None = trước đó không có quy tắc tùy biến)
+        self._policy_categories: Dict[str, Optional[AppCategory]] = {}
         self._policy_hashes: Set[str] = set()
 
         # Bộ nhớ đệm (Cache) SHA-256 theo (exe_path, mtime, size) để không đọc đĩa lặp lại mỗi giây
@@ -160,8 +162,14 @@ class AppClassifier:
         for digest in self._policy_hashes:
             self.blocked_hashes.pop(digest, None)
             self.hash_rules.pop(digest, None)
+        for name, previous in self._policy_categories.items():
+            if previous is None:
+                self.custom_rules.pop(name, None)
+            else:
+                self.custom_rules[name] = previous
         self._policy_blocked_apps = set()
         self._policy_hashes = set()
+        self._policy_categories = {}
 
         for rule in rules or []:
             if not isinstance(rule, dict):
@@ -170,6 +178,17 @@ class AppClassifier:
             digest = str(rule.get("sha256", "")).lower().strip()
             is_blocked = str(rule.get("action", "BLOCK")).upper() == "BLOCK"
             category = AppCategory.__members__.get(str(rule.get("category", "GAMES")).upper(), AppCategory.ENTERTAINMENT)
+            # "Giới hạn theo giờ giải trí" thì phải thuộc nhóm bị trừ giờ, kể cả khi nhóm chọn là Học tập
+            if str(rule.get("action", "")).upper() == "TIME_LIMIT" and category in (
+                AppCategory.STUDY, AppCategory.EDUCATION, AppCategory.SYSTEM
+            ):
+                category = AppCategory.ENTERTAINMENT
+            # Nhóm phụ huynh chọn có hiệu lực theo TÊN tiến trình, không cần mã băm (ngân sách theo nhóm, F1).
+            # Tiến trình hệ thống giữ nguyên (NT6).
+            if pname and pname not in self.default_system_apps:
+                if pname not in self._policy_categories:
+                    self._policy_categories[pname] = self.custom_rules.get(pname)
+                self.custom_rules[pname] = category
             if digest and len(digest) == 64:
                 self.register_app_hash(digest, pname or "app.exe", category, is_blocked=is_blocked)
                 self._policy_hashes.add(digest)

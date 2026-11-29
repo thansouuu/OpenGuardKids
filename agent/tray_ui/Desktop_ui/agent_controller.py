@@ -61,6 +61,12 @@ class DesktopAgentController:
     def finish_reminder(self, reminder_id: Any) -> Dict[str, Any]:
         return self._view.finish_reminder(reminder_id)
 
+    def ack_message(self, message_id: Any, reply: str) -> Dict[str, Any]:
+        return self._view.ack_message(message_id, reply)
+
+    def unread_message_count(self) -> int:
+        return self._view.unread_message_count()
+
     def claim_task(self, task_id: Any, note: str = "") -> Dict[str, Any]:
         return self._view.claim_task(task_id, note)
 

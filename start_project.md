@@ -102,6 +102,18 @@ python tools\acceptance\dns_acceptance.py --mode proxy --port 10053  # hỏi DNS
 
 Tên miền chặn chỉ có hiệu lực sau khi bạn thêm nó vào danh sách chặn trên web phụ huynh và chính sách đã đồng bộ.
 
+## Mở web phụ huynh bằng điện thoại (cùng mạng LAN)
+
+Làm các bước chạy HTTPS ở mục dưới, riêng bước web chạy như sau:
+
+```powershell
+cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\frontend"
+$env:OGK_WEB_HOST = "0.0.0.0"
+npm run dev:https
+```
+
+Trên điện thoại mở `https://<IP của máy tính>:5173` (xem IP bằng `ipconfig`), chấp nhận cảnh báo chứng chỉ tự ký. Nếu Windows hỏi tường lửa, chỉ cho phép mạng **Riêng tư (Private)**. Backend giữ nguyên `127.0.0.1` vì web chuyển tiếp hộ. Dùng xong thì tắt web và chạy `Remove-Item Env:OGK_WEB_HOST`. Chỉ dùng trên mạng gia đình hoặc phòng lab, không dùng Wi-Fi công cộng.
+
 ## Chạy bằng HTTPS (F5: TLS 1.2+, chứng chỉ tự ký, agent ghim chứng chỉ)
 
 Cách A/B/C/D ở trên chạy HTTP (nhanh, dùng để phát triển). Muốn chạy **HTTPS đầy đủ** (để demo/chấm bảo mật), làm theo thứ tự:
@@ -178,14 +190,15 @@ cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\agent"
 & ".\.venv\Scripts\Activate.ps1"
 $env:PYTHONUTF8 = 1
 python tests/test_agent_fixes.py        # 39 test
-python tests/test_advanced_features.py  # 15 test
+python tests/test_advanced_features.py  # 18 test
 python tests/test_tester_fixes.py       # 10 test: lỗi tester báo (chặn/ bỏ chặn, giải thích, giới nghiêm): nhắc nhở, tập trung, nhiệm vụ, DoH (NC-1,4,5,6,7,10)
 python tests/test_child_view.py         # 13 test
+python tests/test_requirement_gaps.py   # 22 test: giao diện trẻ, báo cáo, lời nhắn khẩn, phân loại, nhóm ứng dụng, đồng hồ, chống chạy ẩn, xóa dữ liệu
 python tests/test_agent_full.py
 python tests/e2e_with_backend.py        # agent thật + backend thật, DB tạm
 
 cd ..\backend
-python tests/test_backend.py             # 45 test
+python -m pytest tests/test_backend.py   # 50 test
 ```
 
 ## Chế độ nâng cao (chỉ trên máy ảo, cần Administrator)
@@ -202,10 +215,34 @@ python service.py --run --server http://127.0.0.1:8000 --dns-port 53 --manage-dn
 # Chặn DoH/DoT ở tầng mạng bằng Windows Firewall (NC-10, chỉ máy ảo; luật OGK-DoH-* được gỡ khi dừng agent)
 python service.py --run --server http://127.0.0.1:8000 --dns-port 53 --manage-dns --block-doh
 
-# Cài thành dịch vụ Windows / gỡ
-.\scripts\install_service.ps1 -ServerUrl http://<ip-server>:8000
+# Cài thành dịch vụ Windows / gỡ (xem điều kiện bên dưới)
+.\scripts\install_service.ps1 -ServerUrl https://<ip-server>:8443 -PinnedCertSha256 <vân tay>
 .\scripts\uninstall_service.ps1
 ```
+
+**Điều kiện cài dịch vụ (máy ảo của trẻ):**
+- Chép dự án vào thư mục người dùng thường **không ghi được**, ví dụ `C:\Program Files\OpenGuardKids`. Dịch vụ chạy mã ở đó bằng SYSTEM, nên script sẽ từ chối cài nếu thư mục ghi được (chỉ máy phát triển mới dùng `-AllowWritableInstallDir`).
+- Cài Python **cho mọi người dùng** (Install for all users). Giao diện của trẻ chạy bằng tài khoản của trẻ nên tài khoản này phải đọc được Python và thư mục dự án.
+- Tài khoản của trẻ là tài khoản **thường**. Nếu thuộc nhóm Administrators, agent gửi cảnh báo `CHILD_IS_ADMIN` cho phụ huynh.
+- Máy chủ ở máy khác bắt buộc `https://`.
+- Dịch vụ tự mở giao diện + biểu tượng khay trong phiên đang đăng nhập (bằng token của trẻ) và mở lại nếu bị tắt; không cần chạy bước D.
+
+## Vai trò admin (quản trị hệ thống)
+
+```powershell
+cd "E:\giáo trình\Mạng máy tính\OpenGuardKids\backend"
+python scripts/set_role.py <email đã đăng ký> admin     # trả lại: ... parent
+```
+
+`admin` chỉ dùng được `GET /api/v1/admin/overview` (số liệu tổng hợp, tài khoản đang bị khóa tạm) và `POST /api/v1/admin/users/{id}/unlock`. `admin` **không** đọc được dữ liệu của trẻ nhà khác.
+
+## Bảng phân loại nộp kèm báo cáo
+
+```powershell
+cd "E:\giáo trình\Mạng máy tính\OpenGuardKids"
+python tools\export_classification.py    # ghi baocao\BangPhanLoai_OpenGuardKids.csv
+```
+(chạy bằng Python của `agent\.venv`)
 
 ## Làm lại từ đầu (xóa dữ liệu)
 

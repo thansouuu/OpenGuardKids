@@ -30,10 +30,17 @@ export default defineConfig(({ mode }) => {
   const useHttps = mode === 'https' || process.env.OGK_HTTPS === '1'
   const apiTarget = useHttps ? 'https://127.0.0.1:8443' : 'http://127.0.0.1:8000'
 
+  // Mặc định chỉ nghe trên chính máy này. Muốn mở bằng điện thoại cùng mạng LAN: đặt OGK_WEB_HOST=0.0.0.0 và chạy
+  // `npm run dev:https`. API vẫn chỉ nghe 127.0.0.1 vì web chuyển tiếp hộ.
+  const webHost = process.env.OGK_WEB_HOST || '127.0.0.1'
+  if (!useHttps && !['127.0.0.1', 'localhost'].includes(webHost)) {
+    console.warn('CẢNH BÁO: đang mở web ra mạng bằng HTTP, mật khẩu đi qua mạng không mã hóa. Hãy dùng npm run dev:https.')
+  }
+
   return {
     plugins: [react(), tailwindcss()],
     server: {
-      host: '127.0.0.1',
+      host: webHost,
       port: 5173,
       https: useHttps ? loadCertificate() : undefined,
       // Header cơ bản cho máy chủ phát triển (bản triển khai dùng frontend/public/_headers)

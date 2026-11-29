@@ -20,11 +20,13 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models import AuditLog, Child, Device, Event, Notification, UnlockRequest, User, Reminder, Task
+from app.models import AuditLog, Child, Device, Event, Notification, ParentMessage, UnlockRequest, User, Reminder, Task
 from app.services.notify import create_notification
+from app.services.wipe import last_wipe_timestamp
 from app.api.policy import (
     build_signable_policy_payload,
     ensure_default_policy_for_child,
@@ -69,6 +71,11 @@ def create_unlock_request(
     - Đồng thời ghi 1 bản ghi sự kiện chuẩn F3 (`type="unlock_request"`) vào bảng `events`.
     """
     ensure_device_matches(device, device_id=payload.device_id, child_id=payload.child_id)
+
+    wiped_ts = last_wipe_timestamp(db, device.child_id)
+    if wiped_ts is not None and payload.created_ts is not None and payload.created_ts < wiped_ts:
+        # F3: yêu cầu tạo trước lần xóa dữ liệu (gửi muộn từ máy ngoại tuyến) thì bỏ, báo 200 để agent không gửi lại
+        return JSONResponse(status_code=status.HTTP_200_OK, content={"id": None, "status": "DISCARDED_AFTER_WIPE"})
 
     policy = ensure_default_policy_for_child(db, device.child)
 
@@ -349,8 +356,10 @@ def extra_minutes_granted_today(db: Session, child_id: int, now_ts: Optional[int
 
 def build_activity_summary(db: Session, child: Child, period: str) -> Dict[str, Any]:
     now_ts = int(time.time())
-    window_seconds = 86400 if period == "day" else 7 * 86400
-    cutoff_ts = now_ts - window_seconds
+    # "Hôm nay" tính từ 0 giờ (giờ địa phương của server), "tuần" là 7 ngày lịch gần nhất kể cả hôm nay,
+    # khớp với `daily_series` và với báo cáo trẻ xem trên máy (NT5).
+    today_start = datetime.datetime.fromtimestamp(now_ts).replace(hour=0, minute=0, second=0, microsecond=0)
+    cutoff_ts = int((today_start - datetime.timedelta(days=0 if period == "day" else 6)).timestamp())
 
     events = (
         db.query(Event)
@@ -517,6 +526,7 @@ async def wipe_child_data(
     # Nhắc nhở và nhiệm vụ cũng là dữ liệu của trẻ (NC-4, NC-7)
     db.query(Reminder).filter(Reminder.child_id == child.id).delete(synchronize_session=False)
     db.query(Task).filter(Task.child_id == child.id).delete(synchronize_session=False)
+    db.query(ParentMessage).filter(ParentMessage.child_id == child.id).delete(synchronize_session=False)
 
     client_ip = request.client.host if request.client else "127.0.0.1"
     db.add(

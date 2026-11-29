@@ -384,6 +384,18 @@ def get_current_device(
     return authenticate_device_token(db, token)
 
 
+def require_admin(current_user: User = Depends(get_current_parent)) -> User:
+    """
+    Vai trò `admin` (F5): chỉ quản trị HỆ THỐNG (số liệu tổng hợp, mở khóa tài khoản bị khóa tạm). Theo nguyên tắc
+    quyền tối thiểu, admin KHÔNG được bỏ qua kiểm tra quyền sở hữu nên không đọc được dữ liệu của trẻ nhà khác.
+    Vai trò chỉ gán được bằng `python scripts/set_role.py` ngay trên máy chủ, không có API tự nâng quyền.
+    Vai trò được đọc từ CSDL ở mỗi yêu cầu, nên hạ quyền có hiệu lực ngay.
+    """
+    if current_user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Chỉ tài khoản quản trị hệ thống được dùng chức năng này.")
+    return current_user
+
+
 def ensure_device_matches(device: Device, device_id: Optional[str] = None, child_id: Optional[int] = None) -> None:
     """
     Đối chiếu `device_id` / `child_id` client gửi trong body với thiết bị lấy từ token (BE-01, BE-03).
@@ -409,7 +421,7 @@ def verify_child_ownership(db: Session, child_id: int, current_user: User) -> Ch
     child = db.query(Child).filter(Child.id == child_id).first()
     if not child:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy hồ sơ trẻ (child_id={child_id}).")
-    if child.parent_id != current_user.id and current_user.role != "admin":
+    if child.parent_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Truy cập bị từ chối (IDOR Protection): Hồ sơ trẻ không thuộc quyền quản lý của bạn.",
@@ -461,7 +473,7 @@ def verify_child_view_or_parent_access(
         if jti not in ACTIVE_SESSIONS:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Phiên đăng nhập đã bị hủy.")
         user_id = int(payload.get("sub", 0))
-        if child.parent_id != user_id and payload.get("role") != "admin":
+        if child.parent_id != user_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Truy cập bị từ chối (IDOR Protection): Hồ sơ trẻ không thuộc quyền quản lý của bạn.",

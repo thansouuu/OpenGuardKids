@@ -2480,6 +2480,175 @@ def test_tester_bug_device_reports_enforcing_mode_to_parent():
         assert devices()[0]["enforcing"] is False
 
 
+def test_admin_role_is_least_privilege():
+    """F5: vai trò admin chỉ quản trị hệ thống; không đọc được dữ liệu trẻ nhà khác; chỉ gán được bằng set_role."""
+    from set_role import set_role
+
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "role.parent@example.com")
+        b = _register_and_pair_device(client, "role.admin@example.com")
+        client.cookies.clear()  # chỉ xác thực bằng header, không dùng cookie còn lại từ lần đăng nhập trước
+        assert client.get("/api/v1/admin/overview").status_code == 401
+        assert client.get("/api/v1/admin/overview", headers=b["headers_parent"]).status_code == 403
+
+        with SessionLocal() as db:
+            assert set_role(db, "role.admin@example.com", "admin")
+            assert not set_role(db, "khong.ton.tai@example.com", "admin")
+            try:
+                set_role(db, "role.admin@example.com", "child-view")
+                assert False, "child-view không phải vai trò của tài khoản"
+            except ValueError:
+                pass
+        # Đăng nhập lại để token phiên mang vai trò admin: vẫn KHÔNG được đọc dữ liệu trẻ nhà khác
+        login = client.post(
+            "/api/v1/auth/login", json={"email": "role.admin@example.com", "password": "MatKhauAnToan@2026"}
+        ).json()
+        admin = {"Authorization": f"Bearer {login['access_token']}", "X-CSRF-Token": login["csrf_token"]}
+        client.cookies.clear()
+        for path in ("reports/{}/summary", "audit/{}", "policy/{}"):
+            res = client.get("/api/v1/" + path.format(a["child_id"]), headers=admin)
+            assert res.status_code == 403, (path, res.status_code)
+
+        overview = client.get("/api/v1/admin/overview", headers=admin)
+        assert overview.status_code == 200
+        assert overview.json()["users_count"] == 2 and overview.json()["devices_count"] == 2
+        assert "children" not in overview.json()
+
+        for _ in range(5):
+            client.post("/api/v1/auth/login", json={"email": "role.parent@example.com", "password": "sai-mat-khau-123"})
+        locked = client.get("/api/v1/admin/overview", headers=admin).json()["locked_accounts"]
+        assert [x["email"] for x in locked] == ["role.parent@example.com"]
+        user_id = locked[0]["user_id"]
+        assert client.post(f"/api/v1/admin/users/{user_id}/unlock", headers=a["headers_parent"]).status_code in (401, 403)
+        assert client.post(f"/api/v1/admin/users/{user_id}/unlock", headers=admin).status_code == 200
+        assert client.post(
+            "/api/v1/auth/login", json={"email": "role.parent@example.com", "password": "MatKhauAnToan@2026"}
+        ).status_code == 200
+
+        with SessionLocal() as db:
+            set_role(db, "role.admin@example.com", "parent")  # hạ quyền có hiệu lực ngay, không chờ hết phiên
+        assert client.get("/api/v1/admin/overview", headers=admin).status_code == 403
+
+
+def test_report_day_starts_at_midnight_and_child_admin_account_is_notified():
+    """NT5: "hôm nay" tính từ 0 giờ (khớp máy trẻ). F5: sự kiện bypass_admin sinh thông báo cho phụ huynh."""
+    import datetime
+
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "report.day@example.com")
+        midnight = int(datetime.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+        base = {"device_id": a["device_id"], "child_id": a["child_id"], "policy_id": "pol_test"}
+        events = [
+            dict(base, idempotency_key="day-today", ts=int(time.time()), type="app_stop", subject="code.exe", duration_sec=60),
+            dict(base, idempotency_key="day-yesterday", ts=midnight - 60, type="app_stop", subject="game.exe", duration_sec=900),
+            dict(base, idempotency_key="admin-signal", ts=int(time.time()), type="quota_warning", subject="bypass_admin", duration_sec=0),
+        ]
+        assert client.post("/api/v1/events/batch", json=events, headers=a["headers_device"]).status_code in (200, 201)
+
+        url = f"/api/v1/reports/{a['child_id']}/summary"
+        day = client.get(url + "?period=day", headers=a["headers_parent"]).json()
+        week = client.get(url + "?period=week", headers=a["headers_parent"]).json()
+        assert [x["subject"] for x in day["top_10_apps"]] == ["code.exe"]
+        assert {x["subject"] for x in week["top_10_apps"]} == {"code.exe", "game.exe"}
+
+        notes = client.get("/api/v1/notifications", headers=a["headers_parent"]).json()
+        assert "CHILD_IS_ADMIN" in str(notes), notes
+
+
+def test_parent_urgent_message_lifecycle():
+    """Lời nhắn khẩn: chống IDOR, máy con tải được, xác nhận một lần, trẻ thấy trong nhật ký, xóa theo dữ liệu / 90 ngày."""
+    import datetime
+
+    from app.models import ParentMessage
+
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "msg.a@example.com")
+        b = _register_and_pair_device(client, "msg.b@example.com")
+        client.cookies.clear()
+        url = f"/api/v1/messages/{a['child_id']}"
+
+        assert client.post(url, json={"text": "Xin chào"}).status_code == 401
+        assert client.post(url, json={"text": "Xin chào"}, headers=b["headers_parent"]).status_code == 403
+        assert client.get(url, headers=b["headers_parent"]).status_code == 403
+        for bad in ({"text": "   "}, {"text": "x" * 301}, {"text": "ok", "audio": "1"}):
+            assert client.post(url, json=bad, headers=a["headers_parent"]).status_code == 422, bad
+
+        sent = client.post(url, json={"text": "  Xuống ăn\ncơm   nhé con "}, headers=a["headers_parent"])
+        assert sent.status_code == 201 and sent.json()["text"] == "Xuống ăn cơm nhé con"
+        mid = sent.json()["id"]
+        assert client.get(url, headers=a["headers_parent"]).json()["items"][0]["delivered_at"] is None
+
+        assert client.get("/api/v1/device/messages", headers=b["headers_device"]).json()["items"] == []
+        items = client.get("/api/v1/device/messages", headers=a["headers_device"]).json()["items"]
+        assert [m["id"] for m in items] == [mid] and items[0]["delivered_at"]
+
+        ack = f"/api/v1/device/messages/{mid}/ack"
+        assert client.post(ack, json={"reply": "READ"}, headers=b["headers_device"]).status_code == 404
+        assert client.post(ack, json={"reply": "tự gõ"}, headers=a["headers_device"]).status_code == 422
+        assert client.post(ack, json={"reply": "NEED_TALK"}, headers=a["headers_device"]).status_code == 200
+        assert client.post(ack, json={"reply": "READ"}, headers=a["headers_device"]).status_code == 409
+        row = client.get(url, headers=a["headers_parent"]).json()["items"][0]
+        assert row["read_at"] and row["reply_code"] == "NEED_TALK"
+        assert client.get("/api/v1/device/messages", headers=a["headers_device"]).json()["items"] == []
+        assert "MESSAGE_REPLY" in str(client.get("/api/v1/notifications", headers=a["headers_parent"]).json())
+
+        audit = client.get(f"/api/v1/audit/{a['child_id']}", headers=a["headers_device"]).json()
+        assert "SEND_MESSAGE" in str(audit) and "cơm" not in str(audit), "Nhật ký không được chép nội dung lời nhắn"
+
+        # quá 90 ngày thì tự xóa
+        client.post(url, json={"text": "tin cũ"}, headers=a["headers_parent"])
+        with SessionLocal() as db:
+            old = db.query(ParentMessage).filter(ParentMessage.text == "tin cũ").first()
+            old.created_at = datetime.datetime.now() - datetime.timedelta(days=91)
+            db.commit()
+        purge_expired_events_90d()
+        assert [m["id"] for m in client.get(url, headers=a["headers_parent"]).json()["items"]] == [mid]
+
+        # nút "Xóa toàn bộ dữ liệu của con tôi"
+        assert client.delete(f"/api/v1/children/{a['child_id']}/data", headers=a["headers_parent"]).status_code == 200
+        assert client.get(url, headers=a["headers_parent"]).json()["items"] == []
+
+
+def test_wipe_survives_server_restart_and_offline_device_cannot_restore_data():
+    """F3: máy ngoại tuyến lúc xóa, hàng chờ lệnh trong RAM mất -> dữ liệu cũ vẫn không quay lại máy chủ."""
+    from app.services.ws_manager import ws_manager
+
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "wipe.restart@example.com")
+        base = {"device_id": a["device_id"], "child_id": a["child_id"], "type": "app_stop", "duration_sec": 60,
+                "policy_id": "p"}
+        heartbeat = {"device_id": a["device_id"], "policy_version": 1}
+        assert client.post("/api/v1/heartbeat", json=heartbeat, headers=a["headers_device"]).json()["data_wiped_ts"] is None
+
+        old_ts = int(time.time()) - 3600
+        assert client.delete(f"/api/v1/children/{a['child_id']}/data", headers=a["headers_parent"]).status_code == 200
+        ws_manager.pending_commands.clear()  # máy chủ khởi động lại
+
+        wiped = client.post("/api/v1/heartbeat", json=heartbeat, headers=a["headers_device"]).json()
+        assert wiped["pending_commands"] == [] and abs(wiped["data_wiped_ts"] - time.time()) < 30
+
+        events = [dict(base, idempotency_key="wipe-old", ts=old_ts, subject="old.exe"),
+                  dict(base, idempotency_key="wipe-new", ts=int(time.time()) + 1, subject="new.exe")]
+        res = client.post("/api/v1/events/batch", json=events, headers=a["headers_device"])
+        assert res.status_code == 201 and res.json()["inserted_count"] == 1
+        url = f"/api/v1/reports/{a['child_id']}/summary?period=week"
+        assert [x["subject"] for x in client.get(url, headers=a["headers_parent"]).json()["top_10_apps"]] == ["new.exe"]
+
+        request = {"device_id": a["device_id"], "child_id": a["child_id"], "request_type": "TIME_EXTENSION",
+                   "subject": "15", "reason": "yêu cầu cũ"}
+        stale = client.post("/api/v1/requests", json=dict(request, created_ts=old_ts), headers=a["headers_device"])
+        assert stale.status_code == 200 and stale.json()["status"] == "DISCARDED_AFTER_WIPE"
+        fresh = client.post("/api/v1/requests", json=dict(request, created_ts=int(time.time()) + 1),
+                            headers=a["headers_device"])
+        assert fresh.status_code == 201
+        listed = client.get(url, headers=a["headers_parent"]).json()["unlock_requests"]
+        assert len(listed) == 1
+
+
 if __name__ == "__main__":
     print("=" * 72)
     print("CHẠY KIỂM THỬ TỰ ĐỘNG TOÀN BỘ BACKEND (OGK-SERVER) THEO F1-F5 & NT1-NT6")
@@ -2574,5 +2743,13 @@ if __name__ == "__main__":
     print("[PASS] Lỗi tester: báo cáo trả số phút cho thêm hôm nay (lệnh khẩn + duyệt yêu cầu), không tính trùng sự kiện của agent")
     test_tester_bug_device_reports_enforcing_mode_to_parent()
     print("[PASS] Lỗi tester: thiết bị báo chế độ thực thi / chế độ thử cho phụ huynh")
+    test_admin_role_is_least_privilege()
+    print("[PASS] F5: vai trò admin quyền tối thiểu, không đọc được dữ liệu trẻ nhà khác")
+    test_report_day_starts_at_midnight_and_child_admin_account_is_notified()
+    print("[PASS] NT5/F5: báo cáo ngày tính từ 0 giờ, cảnh báo tài khoản trẻ có quyền quản trị")
+    test_parent_urgent_message_lifecycle()
+    print("[PASS] Lời nhắn khẩn: chống IDOR, xác nhận một lần, không lộ nội dung vào nhật ký, xóa 90 ngày / theo yêu cầu")
+    test_wipe_survives_server_restart_and_offline_device_cannot_restore_data()
+    print("[PASS] F3: xóa dữ liệu vẫn có hiệu lực khi máy ngoại tuyến và máy chủ khởi động lại")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")

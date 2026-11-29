@@ -35,6 +35,7 @@ from app.core.security import (
     verify_child_ownership,
 )
 from app.services.notify import notify_from_event
+from app.services.wipe import last_wipe_timestamp
 from app.core.rate_limit import URGENT_LIMIT, rate_limit
 from app.services.ws_manager import ws_manager
 
@@ -80,6 +81,7 @@ def device_heartbeat(
         latest_policy_version=policy.version,
         sync_policy_required=(payload.policy_version < policy.version),
         pending_commands=pending_cmds,
+        data_wiped_ts=last_wipe_timestamp(db, device.child_id),
     )
 
 
@@ -111,11 +113,16 @@ def ingest_events_batch(
     )
     existing_key_set = {row[0] for row in existing_rows}
 
+    wiped_ts = last_wipe_timestamp(db, device.child_id)
     seen_in_batch = set()
     inserted_events: List[Event] = []
     skipped_count = 0
 
     for item in events_batch:
+        # F3: sự kiện xảy ra trước lần "Xóa toàn bộ dữ liệu" thì không nhận lại (vẫn báo thành công để agent bỏ đi)
+        if wiped_ts is not None and item.ts < wiped_ts:
+            skipped_count += 1
+            continue
         if item.idempotency_key in existing_key_set or item.idempotency_key in seen_in_batch:
             skipped_count += 1
             continue

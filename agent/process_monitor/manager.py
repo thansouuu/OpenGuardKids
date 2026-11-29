@@ -151,6 +151,11 @@ class ScreenTimeManager:
         self._inactive_gap_seconds: float = 0.0
         self._break_notified: bool = False
 
+        # Bộ đếm của những ngày chưa được máy chủ xác nhận (ngày -> trạng thái), xem sync_trusted_time()
+        self._unverified_days: Dict[str, Dict[str, Any]] = {}
+        # Độ lệch đã báo gần nhất; None = đang không lệch (để một lần chỉnh giờ chỉ báo MỘT lần)
+        self._reported_clock_drift: Optional[float] = None
+
         # Hàng đợi sự kiện chuẩn F3 (7 trường: ts, device_id, child_id, type, subject, duration_sec, policy_id)
         self.telemetry_events: List[TelemetryEvent] = []
         self._current_active_app: Optional[str] = None
@@ -202,6 +207,7 @@ class ScreenTimeManager:
             "triggered_budget_warnings": sorted(self._triggered_budget_warnings),
             "triggered_curfew_warnings": sorted(self._triggered_curfew_warnings),
             "last_trusted_ts": self.get_trusted_timestamp(),
+            "unverified_days": dict(self._unverified_days),
         }
 
     def restore_state(self, state: Optional[Dict[str, Any]], now_wall: Optional[float] = None,
@@ -237,8 +243,21 @@ class ScreenTimeManager:
                 self.on_action("CLOCK_TAMPERED", "system_clock", reason)
             self._current_date = self._get_today_str()
 
+        self._unverified_days = {
+            str(day): dict(saved)
+            for day, saved in (state.get("unverified_days") or {}).items()
+            if isinstance(saved, dict)
+        }
         if state.get("date") != self._get_today_str():
-            return False  # sang ngày mới: bộ đếm bắt đầu lại từ 0
+            # Sang ngày mới: bộ đếm bắt đầu lại từ 0. Giờ hệ thống có thể đã bị chỉnh TỚI trước khi khởi động lại,
+            # nên giữ bộ đếm cũ cho tới khi máy chủ xác nhận ngày thật (sync_trusted_time).
+            if state.get("date"):
+                self._unverified_days[str(state["date"])] = {
+                    k: v for k, v in state.items() if k != "unverified_days"
+                }
+                for day in sorted(self._unverified_days)[:-7]:
+                    del self._unverified_days[day]
+            return False
 
         self.entertainment_seconds_used = float(state.get("entertainment_seconds_used", 0.0))
         self.study_seconds_used = float(state.get("study_seconds_used", 0.0))
@@ -250,6 +269,56 @@ class ScreenTimeManager:
         self._triggered_budget_warnings = {int(x) for x in state.get("triggered_budget_warnings", [])}
         self._triggered_curfew_warnings = {int(x) for x in state.get("triggered_curfew_warnings", [])}
         return True
+
+    def sync_trusted_time(self, server_ts: Any, tolerance_seconds: float = 120.0) -> bool:
+        """
+        Đối chiếu đồng hồ tin cậy với giờ máy chủ (nhận ở mỗi nhịp tim). Đồng hồ đơn điệu chỉ bảo vệ khi agent đang
+        chạy, còn kiểm tra lúc khởi động chỉ thấy chỉnh LÙI. Bước này phát hiện cả trường hợp chỉnh TỚI rồi khởi động
+        lại: lấy lại giờ thật và cộng trả bộ đếm của đúng ngày đó. Khi máy không liên lạc được máy chủ thì không kiểm
+        được. Trả về True nếu đã phải chỉnh đồng hồ tin cậy.
+        """
+        if isinstance(server_ts, bool) or not isinstance(server_ts, (int, float)) or server_ts <= 0:
+            return False
+        drift = self.get_trusted_timestamp() - float(server_ts)
+        pending, self._unverified_days = self._unverified_days, {}
+        if abs(drift) <= tolerance_seconds:
+            return False  # giờ đang đúng: các ngày cũ đã thật sự qua
+
+        self._anchor_wall_time = float(server_ts)
+        self._anchor_mono_time = time.monotonic()
+        today = self._get_today_str()
+        if today < self._current_date:
+            # Trước đó agent tưởng đã sang ngày sau; quay về ngày thật nhưng KHÔNG xóa phần đã dùng
+            self._current_date = today
+        else:
+            self._check_and_reset_if_new_day()
+        if today in pending:
+            self._merge_usage(pending[today])
+
+        self.clock_tampering_detected = True
+        reason = f"Đồng hồ trên máy lệch {int(round(drift))} giây so với giờ máy chủ"
+        self.clock_tampering_events.append(
+            {"ts": int(server_ts), "system_wall_ts": int(time.time()), "expected_ts": int(server_ts),
+             "drift_seconds": int(round(drift)), "reason": reason}
+        )
+        self._record_f3_event(EventType.QUOTA_WARNING, "clock_tamper_detected", 0)
+        if self.on_action:
+            self.on_action("CLOCK_TAMPERED", "system_clock", reason)
+        return True
+
+    def _merge_usage(self, saved: Dict[str, Any]) -> None:
+        """Cộng bộ đếm đã lưu của hôm nay vào phần dùng thêm từ lúc khởi động lại."""
+        self.entertainment_seconds_used += float(saved.get("entertainment_seconds_used", 0.0))
+        self.study_seconds_used += float(saved.get("study_seconds_used", 0.0))
+        self.total_active_seconds += float(saved.get("total_active_seconds", 0.0))
+        self.extra_minutes_granted += int(saved.get("extra_minutes_granted", 0))
+        for attribute in ("app_usage_seconds", "group_seconds_used"):
+            current = getattr(self, attribute)
+            for key, value in (saved.get(attribute) or {}).items():
+                current[str(key)] = current.get(str(key), 0.0) + float(value)
+        self._triggered_group_warnings |= {str(x) for x in saved.get("triggered_group_warnings", [])}
+        self._triggered_budget_warnings |= {int(x) for x in saved.get("triggered_budget_warnings", [])}
+        self._triggered_curfew_warnings |= {int(x) for x in saved.get("triggered_curfew_warnings", [])}
 
     def close_session(self) -> None:
         """Ghi app_stop cho ứng dụng đang dùng (gọi khi agent dừng) để không mất thời lượng phiên cuối."""
@@ -287,7 +356,17 @@ class ScreenTimeManager:
         expected_wall = self.get_trusted_timestamp(current_mono_time)
         drift_seconds = wall_now - expected_wall
 
-        if abs(drift_seconds) > tolerance_seconds:
+        if abs(drift_seconds) <= tolerance_seconds:
+            self._reported_clock_drift = None
+        else:
+            # Độ lệch giữ nguyên qua các chu kỳ tick là CÙNG một lần chỉnh giờ: chỉ báo lại khi nó thay đổi thêm
+            already_reported = (
+                self._reported_clock_drift is not None
+                and abs(drift_seconds - self._reported_clock_drift) <= tolerance_seconds
+            )
+            if already_reported:
+                return True
+            self._reported_clock_drift = drift_seconds
             self.clock_tampering_detected = True
             tamper_record = {
                 "ts": int(expected_wall),

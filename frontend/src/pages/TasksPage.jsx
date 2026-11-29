@@ -1,7 +1,7 @@
 // File: src/pages/TasksPage.jsx
-// NC-7 (nhiệm vụ + thưởng giờ) và NC-4 (nhắc nhở hạn chót) của phụ huynh.
+// Lời nhắn khẩn, NC-7 (nhiệm vụ + thưởng giờ) và NC-4 (nhắc nhở hạn chót) của phụ huynh.
 import { useCallback, useEffect, useState } from 'react';
-import { AlarmClock, Check, ClipboardList, Plus, Trash2, X } from 'lucide-react';
+import { AlarmClock, Check, ClipboardList, Megaphone, Plus, Send, Trash2, X } from 'lucide-react';
 import ogkApi from '../services/ogkApi';
 import { getErrorMessage } from '../services/api';
 
@@ -20,7 +20,7 @@ const inputCls =
 const formatDue = (ts) =>
   new Date(ts * 1000).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
 
-function useList(loader, childId) {
+function useList(loader, childId, pollMs = POLL_MS) {
   const [items, setItems] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const reload = useCallback(async () => {
@@ -36,13 +36,84 @@ function useList(loader, childId) {
   }, [loader, childId]);
   useEffect(() => {
     const first = setTimeout(reload, 0);
-    const timer = setInterval(reload, POLL_MS);
+    const timer = setInterval(reload, pollMs);
     return () => {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [reload]);
+  }, [reload, pollMs]);
   return [items, reload, loaded];
+}
+
+const REPLY_LABELS = { READ: 'Con đã đọc', ON_IT: 'Con làm ngay', NEED_TALK: 'Con cần nói chuyện' };
+
+const messageStatus = (m) => {
+  if (m.read_at) {
+    const cls = m.reply_code === 'NEED_TALK' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700';
+    return { label: REPLY_LABELS[m.reply_code] || 'Con đã đọc', cls };
+  }
+  return m.delivered_at
+    ? { label: 'Đã tới máy, chờ con đọc', cls: 'bg-blue-50 text-blue-700' }
+    : { label: 'Chưa tới máy con', cls: 'bg-slate-100 text-slate-600' };
+};
+
+function MessagesSection({ childId, onNotify }) {
+  // Làm mới nhanh hơn các mục khác để phụ huynh thấy con đã đọc
+  const [messages, reload, loaded] = useList(ogkApi.listMessages, childId, 5000);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const send = async (e) => {
+    e.preventDefault();
+    if (busy || !text.trim()) return;
+    setBusy(true);
+    try {
+      await ogkApi.sendMessage(childId, { text: text.trim() });
+      setText('');
+      onNotify?.('Đã gửi lời nhắn. Máy con đang tắt thì sẽ nhận khi bật lại.', 'success');
+      reload();
+    } catch (err) {
+      onNotify?.(getErrorMessage(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+      <div className="flex items-center gap-2">
+        <Megaphone className="w-5 h-5 text-blue-700" />
+        <h2 className="font-bold text-slate-900">Lời nhắn khẩn</h2>
+      </div>
+      <p className="text-xs text-slate-500">
+        Lời nhắn hiện lên trên máy con và ở đó cho đến khi con bấm trả lời. Chỉ gửi chữ, không nghe hay nhìn được gì từ máy con.
+      </p>
+      <form onSubmit={send} className="grid sm:grid-cols-[1fr_auto] gap-2 items-end">
+        <label className="text-xs font-semibold text-slate-600">
+          Nội dung
+          <input className={inputCls} value={text} maxLength={300} onChange={(e) => setText(e.target.value)} placeholder="Ví dụ: Xuống ăn cơm nhé con" />
+        </label>
+        <button type="submit" disabled={busy || !text.trim()} className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-700 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer">
+          <Send className="w-4 h-4" /> Gửi ngay
+        </button>
+      </form>
+      <ul className="divide-y divide-slate-100">
+        {loaded && messages.length === 0 && <li className="py-4 text-center text-xs text-slate-400">Chưa gửi lời nhắn nào.</li>}
+        {messages.map((m) => {
+          const st = messageStatus(m);
+          return (
+            <li key={m.id} className="py-2.5 flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-sm text-slate-800 break-words">{m.text}</div>
+                <div className="text-[11px] text-slate-400">Gửi lúc {formatDue(m.created_ts)}</div>
+              </div>
+              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${st.cls}`}>{st.label}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 function TasksSection({ childId, onNotify }) {
@@ -257,9 +328,10 @@ export default function TasksPage({ childId, onNotify }) {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Nhiệm vụ & Nhắc nhở</h1>
+        <h1 className="text-xl font-bold text-slate-900">Lời nhắn, Nhiệm vụ & Nhắc nhở</h1>
         <p className="text-sm text-slate-500">Khuyến khích con tự giác: làm việc nhà để có thêm giờ, và không quên hạn nộp bài.</p>
       </div>
+      <MessagesSection childId={childId} onNotify={onNotify} />
       <TasksSection childId={childId} onNotify={onNotify} />
       <RemindersSection childId={childId} onNotify={onNotify} />
     </div>

@@ -8,6 +8,8 @@ Ba tín hiệu (mỗi tín hiệu có một mã `code`, đi lên server dưới 
   - proxy : proxy hệ thống của Windows đang bật (ProxyEnable=1, đọc ở mọi hồ sơ người dùng đang nạp trong HKEY_USERS,
             vì agent chạy bằng SYSTEM nên HKCU của nó không phải của trẻ) hoặc có tệp PAC (AutoConfigURL).
   - dns   : khi agent đang quản lý DNS (--manage-dns) mà card mạng đang hoạt động không còn trỏ về 127.0.0.1.
+  - admin : tài khoản đang đăng nhập thuộc nhóm Administrators (F5 yêu cầu tài khoản của trẻ KHÔNG thuộc nhóm này).
+            Chỉ kiểm tra được khi agent chạy bằng SYSTEM (cài dạng dịch vụ); chạy tay khi phát triển thì bỏ qua.
 
 GIỚI HẠN (phải nêu trong báo cáo): đây là phát hiện theo dấu hiệu đã biết, không phải bảo đảm tuyệt đối. VPN đặt tên lạ,
 VPN chạy hoàn toàn trong trình duyệt (tiện ích mở rộng) hoặc proxy cấu hình riêng trong từng ứng dụng sẽ không bị phát
@@ -46,7 +48,10 @@ CODE_LABELS = {
     "vpn": "đang bật VPN",
     "proxy": "đang bật proxy hệ thống",
     "dns": "đã đổi máy chủ DNS ra khỏi bộ lọc của OpenGuard Kids",
+    "admin": "đang dùng tài khoản có quyền quản trị (Administrators)",
 }
+
+ADMINISTRATORS_SID = "S-1-5-32-544"
 
 Runner = Callable[[List[str]], Tuple[int, str]]
 ProxyReader = Callable[[], List[str]]
@@ -98,6 +103,20 @@ def _default_proxy_reader() -> List[str]:
     return found
 
 
+def _default_admin_check() -> bool:
+    """
+    True nếu người đang đăng nhập thuộc nhóm Administrators. Đọc danh sách nhóm trong token (kể cả token bị UAC lọc,
+    khi đó nhóm quản trị vẫn có mặt ở dạng "chỉ để từ chối"). WTSQueryUserToken cần quyền SYSTEM; không có quyền hoặc
+    chưa ai đăng nhập thì ném lỗi, và nơi gọi coi là "không xác định".
+    """
+    import win32security
+    import win32ts
+
+    token = win32ts.WTSQueryUserToken(win32ts.WTSGetActiveConsoleSessionId())
+    groups = win32security.GetTokenInformation(token, win32security.TokenGroups)
+    return any(win32security.ConvertSidToStringSid(sid) == ADMINISTRATORS_SID for sid, _attributes in groups)
+
+
 def dns_changed_away(adapters: Iterable[str], runner: Optional[Runner] = None) -> bool:
     """True nếu một trong các card `adapters` (đã được agent đặt DNS = 127.0.0.1) nay trỏ tới máy chủ DNS khác."""
     run = runner or _default_runner
@@ -127,7 +146,9 @@ class BypassDetector:
         check_dns: Callable[[], bool] = lambda: False,
         min_interval: float = 30.0,
         clock: Callable[[], float] = time.monotonic,
+        admin_check: Optional[Callable[[], bool]] = None,
     ):
+        self.admin_check = admin_check or _default_admin_check
         self.runner = runner or _default_runner
         self.proxy_reader = proxy_reader or _default_proxy_reader
         self.check_dns = check_dns  # True = DNS đã bị đổi (chỉ có ý nghĩa khi agent đang quản lý DNS)
@@ -181,6 +202,11 @@ class BypassDetector:
                 found["dns"] = "không trỏ về 127.0.0.1"
         except Exception:
             logger.exception("Không kiểm tra được DNS card mạng")
+        try:
+            if self.admin_check():
+                found["admin"] = "thuộc nhóm Administrators"
+        except Exception:
+            logger.debug("Không xác định được quyền của tài khoản đang đăng nhập", exc_info=True)
         return found
 
     def poll(self, force: bool = False) -> List[str]:

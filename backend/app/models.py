@@ -239,6 +239,24 @@ class Task(Base):
     reviewed_at = Column(DateTime, nullable=True)
 
 
+class ParentMessage(Base):
+    """
+    Lời nhắn khẩn một chiều của phụ huynh gửi tới máy con (chỉ chữ, không âm thanh / hình ảnh). Trẻ trả lời bằng một
+    trong vài câu soạn sẵn. Nội dung chịu thời hạn 90 ngày và nút xóa dữ liệu; nhật ký kiểm toán chỉ ghi mã tin.
+    """
+    __tablename__ = "parent_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    child_id = Column(Integer, ForeignKey("children.id", ondelete="CASCADE"), nullable=False, index=True)
+    sender_name = Column(String(255), nullable=False)
+    text = Column(String(300), nullable=False)
+    created_at = Column(DateTime, default=_utcnow, nullable=False, index=True)
+    delivered_at = Column(DateTime, nullable=True)  # lần đầu một máy con tải được tin
+    read_at = Column(DateTime, nullable=True)
+    reply_code = Column(String(16), nullable=True)  # READ, ON_IT, NEED_TALK
+    read_device_id = Column(String(64), ForeignKey("devices.id", ondelete="SET NULL"), nullable=True)
+
+
 class Notification(Base):
     """NC-5: thông báo cho phụ huynh (yêu cầu của trẻ, nhiệm vụ đã xong, thiết bị mất kết nối, can thiệp đồng hồ...)."""
     __tablename__ = "notifications"

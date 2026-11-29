@@ -31,6 +31,8 @@ const ogkApi = {
   getNotifications: (unreadOnly = false) => api.get('/notifications', { params: { unread: unreadOnly ? 1 : 0 } }),
   markNotificationRead: (id) => api.post(`/notifications/${id}/read`),
   markAllNotificationsRead: () => api.post('/notifications/read-all'),
+  listMessages: (childId) => api.get(`/messages/${childId}`),
+  sendMessage: (childId, body) => api.post(`/messages/${childId}`, body),
   listReminders: (childId) => api.get(`/reminders/${childId}`),
   createReminder: (childId, body) => api.post(`/reminders/${childId}`, body),
   deleteReminder: (childId, id) => api.delete(`/reminders/${childId}/${id}`),

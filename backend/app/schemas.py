@@ -424,6 +424,8 @@ class HeartbeatResponse(BaseModel):
     latest_policy_version: int
     sync_policy_required: bool
     pending_commands: List[Dict[str, Any]] = []
+    # Lần gần nhất phụ huynh xóa toàn bộ dữ liệu: agent xóa mọi dữ liệu cục bộ cũ hơn mốc này (F3)
+    data_wiped_ts: Optional[int] = None
 
 
 class EventF3Item(BaseModel):
@@ -514,6 +516,8 @@ class UnlockRequestCreate(BaseModel):
     request_type: str = Field(..., pattern="^(TIME_EXTENSION|UNBLOCK_DOMAIN)$")
     subject: str = Field(..., min_length=1, max_length=255)
     reason: str = Field(..., min_length=2, max_length=1000)
+    # Thời điểm trẻ tạo yêu cầu trên máy (có thể trước lúc gửi nếu mất mạng): để không nhận lại yêu cầu đã bị xóa
+    created_ts: Optional[int] = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def clean_request_subject(self) -> "UnlockRequestCreate":
@@ -585,6 +589,28 @@ class TaskCreate(BaseModel):
         if not v.strip():
             raise ValueError("Tên nhiệm vụ không được để trống.")
         return v.strip()
+
+
+class MessageCreate(BaseModel):
+    """Lời nhắn khẩn của phụ huynh."""
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(..., min_length=1, max_length=300)
+
+    @field_validator("text")
+    @classmethod
+    def strip_text(cls, v: str) -> str:
+        cleaned = " ".join(v.split())
+        if not cleaned:
+            raise ValueError("Lời nhắn không được để trống.")
+        return cleaned
+
+
+class MessageAck(BaseModel):
+    """Trẻ xác nhận đã đọc bằng một câu soạn sẵn (không có ô gõ tự do: tối thiểu dữ liệu)."""
+    model_config = ConfigDict(extra="forbid")
+
+    reply: str = Field(..., pattern="^(READ|ON_IT|NEED_TALK)$")
 
 
 class TaskReview(BaseModel):

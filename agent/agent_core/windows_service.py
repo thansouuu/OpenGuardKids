@@ -12,7 +12,12 @@ from typing import List, Optional
 from local_cache import enforce_directory_acl_windows
 from agent_core.settings import AGENT_DIR, default_data_dir, configure_logging
 from agent_core.dns_adapters import set_dns_to_localhost_all, restore_dns_all
-from agent_core.session_launcher import build_session_agent_command, SessionProcessLauncher
+from agent_core.session_launcher import (
+    SessionProcessLauncher,
+    Win32UserSessionApi,
+    build_child_ui_command,
+    build_session_agent_command,
+)
 
 
 def configure_scm_recovery_options(service_name: str = "OGKAgentService") -> bool:
@@ -56,6 +61,7 @@ try:
             super().__init__(args)
             self.hWaitStop = win32event.CreateEvent(None, 0, 0, None)
             self.launcher: Optional[SessionProcessLauncher] = None
+            self.ui_launcher: Optional[SessionProcessLauncher] = None
             self._adapters: List[str] = []
 
         # ---- DNS card mạng: dịch vụ (SYSTEM) lo, agent trong phiên người dùng chỉ lắng nghe cổng 53 ----
@@ -68,9 +74,15 @@ try:
                 restore_dns_all(self._adapters)
                 self._adapters = []
 
+        def _restart_child_ui(self) -> None:
+            if self.ui_launcher:
+                self.ui_launcher.request_restart()
+
         def SvcStop(self):
             self.ReportServiceStatus(win32service.SERVICE_STOP_PENDING)
             try:
+                if self.ui_launcher:
+                    self.ui_launcher.stop()
                 if self.launcher:
                     self.launcher.stop()  # gọi cả on_down -> trả DNS về DHCP
                 self._dns_down()
@@ -88,13 +100,22 @@ try:
                 data_dir = default_data_dir()
                 configure_logging(log_file=os.path.join(data_dir, "agent-service.log"))
                 enforce_directory_acl_windows(data_dir, strict=True, public_subdir=os.path.join(data_dir, "public"))
+                user_api = Win32UserSessionApi()
                 self.launcher = SessionProcessLauncher(
                     build_session_agent_command(),
                     AGENT_DIR,
                     on_up=self._dns_up,
                     on_down=self._dns_down,
+                    user_present=user_api.has_user,
+                    on_tray_failure=self._restart_child_ui,
                 )
                 self.launcher.start()
+                # NT1: giao diện + biểu tượng khay của trẻ tự mở khi đăng nhập, chạy bằng tài khoản của trẻ (không phải
+                # SYSTEM), và được mở lại nếu bị tắt.
+                self.ui_launcher = SessionProcessLauncher(
+                    build_child_ui_command(), AGENT_DIR, api=Win32UserSessionApi(), label="giao diện của trẻ"
+                )
+                self.ui_launcher.start()
             except Exception as exc:
                 servicemanager.LogErrorMsg(f"OGK-Agent không khởi động được: {exc!r}")
                 self.ReportServiceStatus(win32service.SERVICE_STOPPED)

@@ -58,6 +58,14 @@ class HeartbeatMixin:
             except Exception:
                 logger.exception("on_heartbeat_ok thất bại")
 
+        # Chống chỉnh giờ rồi khởi động lại (F1): đối chiếu đồng hồ tin cậy với giờ máy chủ
+        if self.screen_time_manager is not None:
+            self.screen_time_manager.sync_trusted_time(data.get("server_time"))
+
+        # F3: phụ huynh đã xóa dữ liệu (có thể khi máy này ngoại tuyến và lệnh trong hàng chờ đã mất) -> xóa bản cũ
+        # TRƯỚC khi đẩy hàng đợi lên server
+        self._apply_data_wipe(data.get("data_wiped_ts"))
+
         if data.get("sync_policy_required"):
             self.fetch_and_apply_latest_policy()
             self.fetch_and_cache_audit_logs()
@@ -70,6 +78,18 @@ class HeartbeatMixin:
         self.flush_offline_requests()
         self.sync_extras()
         return data
+
+    def _apply_data_wipe(self, wiped_ts: Any) -> None:
+        if isinstance(wiped_ts, bool) or not isinstance(wiped_ts, int) or wiped_ts <= 0:
+            return
+        if self.pre_flush_hook is not None:  # ghi nốt hàng đợi trong RAM để xóa được cả phần chưa xuống đĩa
+            try:
+                self.pre_flush_hook()
+            except Exception:
+                logger.exception("pre_flush_hook thất bại")
+        removed = self.cache.delete_activity_before(wiped_ts)
+        if removed:
+            logger.info("Đã xóa %d bản ghi cục bộ cũ hơn lần xóa dữ liệu của phụ huynh", removed)
 
     def flush_offline_events(self, batch_size: int = 200, max_batches: int = 50) -> int:
         """
@@ -152,6 +172,7 @@ class HeartbeatMixin:
                     "request_type": req["request_type"],
                     "subject": req["subject"],
                     "reason": req["reason"],
+                    "created_ts": req.get("created_ts"),
                 },
                 headers=self.get_valid_auth_headers(),
             )

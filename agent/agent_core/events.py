@@ -78,8 +78,18 @@ class AgentEventsMixin:
             self.tray_ui.notify(
                 title="🛡️ Bố/Mẹ sẽ được báo",
                 message=f"Máy đang {label}. Việc này có thể làm bộ lọc không hoạt động nên Bố/Mẹ sẽ nhận được thông báo. "
-                        "Con hãy tắt đi hoặc nói chuyện với Bố/Mẹ nhé.",
+                        + ("Con hãy nhờ Bố/Mẹ chuyển sang tài khoản thường nhé." if code == "admin"
+                           else "Con hãy tắt đi hoặc nói chuyện với Bố/Mẹ nhé."),
                 category="BYPASS_NT1",
+            )
+
+    def _on_parent_messages(self, messages) -> None:
+        """Lời nhắn khẩn mới: thông báo để giao diện của trẻ đưa cửa sổ lên và hiện nội dung."""
+        for message in messages:
+            self.tray_ui.notify(
+                title=f"📣 Lời nhắn khẩn từ {message['sender']}",
+                message=message["text"],
+                category="PARENT_MESSAGE_NT",
             )
 
     def _on_manager_event(self, evt) -> None:

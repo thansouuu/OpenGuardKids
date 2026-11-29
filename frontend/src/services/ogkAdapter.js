@@ -207,6 +207,8 @@ const describeAudit = (log) => {
       return `${log.action === 'APPROVE_REQUEST' ? 'Đã duyệt' : 'Từ chối'} yêu cầu "${
         nv.subject || ''
       }"${nv.note ? ` — Lý do: "${nv.note}"` : ''}`;
+    case 'SEND_MESSAGE':
+      return 'Gửi lời nhắn khẩn tới máy của con';
     case 'WIPE_CHILD_DATA':
       return 'Xóa toàn bộ dữ liệu hoạt động của con trên máy chủ';
     default:

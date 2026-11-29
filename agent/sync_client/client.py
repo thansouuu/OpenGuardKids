@@ -99,6 +99,7 @@ class AgentSyncClient(TransportMixin, PairingMixin, PolicyMixin, HeartbeatMixin,
         # Thiết bị bị phụ huynh THU HỒI (server từ chối làm mới token): dừng đồng bộ, báo cho trẻ, chờ ghép đôi lại
         self.revoked: bool = False
         self.on_revoked: Optional[Callable[[], None]] = None
+        self.on_new_messages: Optional[Callable[[list], None]] = None  # lời nhắn khẩn mới của phụ huynh
         self._hb_thread: Optional[threading.Thread] = None
 
         # Chống xử lý trùng một lệnh khẩn (có thể đến cả qua WebSocket lẫn heartbeat)

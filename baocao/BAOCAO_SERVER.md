@@ -1,6 +1,6 @@
 # OGK-Server: nội dung cho báo cáo (phần TV2)
 
-> Tệp này do TV2 viết để TV3 chép vào `BaoCao_Suon.md` / `BaoCao_OpenGuardKids.tex` (TV3 giữ hai tệp đó).
+> Tệp này do TV2 viết để TV3 chép vào `baocao/BaoCao_Suon.md` / `baocao/BaoCao_OpenGuardKids.tex` (TV3 giữ hai tệp đó).
 > Ánh xạ: mục 1 → **5.3 (ERD)**, mục 2 → **5.5 (giao thức)**, mục 3 → **6.2 (Server)**, mục 4 → **7.2 / 7.3**, mục 5 → **9.1 (hạn chế)**.
 > Số liệu và tên trường lấy trực tiếp từ mã nguồn (`backend/app/models.py`, `app/api/*.py`) tại nhánh `feature/tv2-nc`.
 
@@ -315,7 +315,7 @@ Mức "đặt trước" là `offline_weekday_limit_minutes` / `offline_weekend_l
 | Giả IP trong nhật ký kiểm toán | Tắt `proxy_headers` của uvicorn (`--no-proxy-headers`) |
 | Chèn công thức vào Excel qua CSV | Ô bắt đầu bằng `= + - @` được thêm `'` |
 
-**Dữ liệu tối thiểu:** bảng trường ↔ mục đích ↔ thời hạn ↔ người xem cho cả 12 bảng nằm ở [PRIVACY.md](../../PRIVACY.md) mục 2–3.
+**Dữ liệu tối thiểu:** bảng trường ↔ mục đích ↔ thời hạn ↔ người xem cho cả 12 bảng nằm ở [PRIVACY.md](../PRIVACY.md) mục 2–3.
 
 ---
 

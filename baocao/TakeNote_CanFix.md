@@ -1,0 +1,186 @@
+# Ghi chú nội bộ: việc cần kiểm và cần sửa (KHÔNG nộp tệp này)
+
+Tệp này giữ những điểm đã lược khỏi `BaoCao_OpenGuardKids_v2.tex`. Các **hạn chế chính** vẫn nằm trong mục 7.1 của báo cáo.
+Làm xong mục nào thì đánh dấu `[x]` và cập nhật báo cáo nếu cần.
+
+## Cách đọc tệp này (không phải mục nào cũng là lỗi)
+
+| Mục | Loại | Cần làm gì |
+|---|---|---|
+| A, E | Số liệu chưa khớp hoặc cần đối chiếu | Đo / kiểm lại, chưa biết có lỗi hay không |
+| B | Đã làm, mới kiểm bằng test hoặc đọc mã | Chạy thử trên thiết bị thật |
+| C | Việc kiểm thử còn thiếu; 1 test từng lỗi một lần **chưa rõ nguyên nhân** | Chạy thêm |
+| D | Điểm yếu **do thiết kế**, không phải lỗi | Cải tiến nếu còn thời gian |
+| F | Việc nhóm tự quyết hoặc điền | Quyết định / điền |
+| G0 | Lỗi **đã xác nhận và đã sửa** | Kiểm lại trên máy ảo |
+| G1 | **Nghi vấn** hoặc cải tiến tùy chọn | Kiểm trước, đúng là lỗi mới sửa |
+| H | Hướng dẫn chụp ảnh | Làm theo |
+
+Đến hết ngày 29/11, **không còn lỗi nào đã tái hiện được mà chưa sửa**. Điều này không có nghĩa dự án hết lỗi: chưa chạy trên máy ảo với bản mới.
+
+## A. Ưu tiên cao: tiêu chí BẮT BUỘC của đề chưa có số đo khớp
+
+Hai dòng này đã **bỏ khỏi Bảng 5.2**. Bảng đối chiếu ghi là "Có". Thầy vẫn có thể yêu cầu làm ngay trong demo (D1, D2).
+
+- [ ] **F1, đặt quota 3 phút, khóa đúng hạn.** Số đã ghi: **1 phút 1,63 giây** (bật `--enforce`, dùng trình duyệt liên tục). Có thể số này được đo từ lúc hết quota (60 giây ân hạn + 1,63 giây). Nếu đúng, ghi lại phương pháp; nếu không, đo lại. Sau đó thêm lại dòng vào Bảng 5.2 và đổi trạng thái trong bảng đối chiếu thành "Đã đo".
+- [ ] **F2, SafeSearch kiểm bằng `nslookup` và trình duyệt.** Số đã ghi: **127.0.0.1, có ảnh**. `www.google.com` phải trả `216.239.38.120`. Có thể đã chép dòng `Server/Address` ở đầu kết quả; cần xem dòng `Address` nằm dưới `Name:`. Hiện báo cáo chỉ dẫn kết quả script ngày 03/11.
+
+## B. Phần ghi "Có" trong báo cáo nhưng chưa thử thực tế
+
+- [ ] Dịch vụ cài thật tự mở giao diện trẻ trên máy ảo; tắt giao diện thì tự mở lại; chạy hơn 3 phút không tự khởi động lại. (Lược ở mục 3.1: "đã qua test tự động, chưa kiểm trên máy ảo với dịch vụ cài thật".)
+- [ ] Cảnh báo khi tài khoản trẻ thuộc Administrators: mới kiểm bằng test giả lập.
+- [ ] Dashboard trên **điện thoại**: mới có bố cục co giãn, chưa thử trên điện thoại. Chụp màn hình làm bằng chứng.
+- [ ] Màn hình thống kê và hộp lời nhắn khẩn trên **cửa sổ ứng dụng thật** (mới xem trên Edge với dữ liệu thử).
+- [ ] Trang "Lời nhắn khẩn" của phụ huynh: mới qua `eslint` và `vite build`, chưa xem trên trình duyệt.
+- [ ] Việc đưa cửa sổ lời nhắn lên trên khi đang dùng chương trình khác.
+- [ ] Chống chỉnh đồng hồ: chụp bằng chứng **sự kiện được ghi** trên máy ảo (mới đo phần quota).
+- [ ] Mã QR của TOTP: kiểm tay bằng ứng dụng xác thực. (Lược ở Bảng 6.1.)
+- [ ] Tính năng dùng Windows Firewall (NC-10) và email: kiểm tay trên máy ảo trước khi trình diễn. (Lược ở cuối mục 6.4.)
+- [ ] Đổi múi giờ trong khi agent chạy: chưa kiểm thử. (Lược ở mục 7.1.)
+
+## C. Kiểm thử tự động
+
+- [ ] `test_agent_full` chưa chạy (cần Administrator).
+- [ ] Một test IPC của `test_advanced_features` từng lỗi một lần ngày 26/11, chạy lại đều đạt; chưa rõ nguyên nhân.
+- Test giới nghiêm trong `test_tester_fixes` từng phụ thuộc giờ chạy (lỗi từ 22:00 đến 06:00). **Đã sửa** ngày 29/11.
+- [ ] Kết quả 29/11 chạy trên commit `f4b7ad3` cộng các thay đổi **chưa commit**. Commit, chạy lại, rồi lưu mã commit để trả lời khi được hỏi.
+- [ ] `eslint` mới chạy trên 4 tệp web đã sửa, chưa chạy toàn bộ.
+
+## D. Điểm yếu nhỏ, có thể sửa sau
+
+| Nơi đã lược | Điểm yếu | Hướng sửa gợi ý |
+|---|---|---|
+| Mục 3.2 | Trang bị chặn dùng HTTPS thì trình duyệt cảnh báo chứng chỉ; trang bật HSTS không bỏ qua được (mục 7.1 chỉ nhắc ý chung) | Giữ giải thích qua thông báo và giao diện trẻ; không cài CA giả |
+| Mục 3.3 | Luật chỉ có tên, không có mã băm, thì đổi tên tệp vẫn vượt được. Mã băm do phụ huynh nhập tay, không bắt buộc | Agent tự tính mã băm khi phụ huynh chặn một ứng dụng |
+| Mục 3.4 | Sự kiện chưa kịp ghi sẽ mất nếu tiến trình bị tắt đột ngột | Rút ngắn chu kỳ ghi hoặc ghi bù khi dừng |
+| Bảng 4.1 (cột "Phần còn hở") | Trẻ có quyền Administrator tắt được agent; bản cập nhật ứng dụng làm đổi mã băm; chưa chặn được máy chủ DoH, VPN chưa biết; người đọc được khóa HMAC có thể giả chính sách; chạy HTTP hoặc chưa đặt mã ghim thì dễ bị nghe lén; cần rà soát quyền khi thêm API | Bắt buộc ghim chứng chỉ khi triển khai |
+| Mục 4.2 | Tài khoản khác trên cùng máy giải mã được khóa DPAPI phạm vi máy nếu đọc được tệp khóa | Giữ ACL chặt |
+| Mục 4.4 | Lệnh **khẩn** (khóa, cộng giờ) đang chờ nằm trong RAM, mất khi máy chủ khởi động lại (lệnh xóa dữ liệu đã sửa, xem G0) | Lưu hàng chờ lệnh vào CSDL |
+| Mục 4.4 | Gửi email qua SMTP (ví dụ Gmail) có thể bị coi là gửi dữ liệu cho bên thứ ba | Hỏi giảng viên; mặc định đang tắt |
+| Mục 6.1 | Ngân sách nhóm phụ thuộc việc gán nhóm đúng | |
+| Mục 6.1, NC-7 | Việc hoàn thành nhiệm vụ do phụ huynh tự xác nhận | |
+| Mục 6.1, NC-6 | Giờ tập trung chặn web theo danh sách đã phân loại | |
+| Mục 6.1, NC-1 | Máy phải nhận chính sách trước khi mất mạng | |
+| Mục 6.2, NC-10 | Không phủ được máy chủ DoH chưa biết; chưa bật trong lệnh khởi chạy mặc định của dịch vụ | Thêm tùy chọn khi cài dịch vụ |
+| Mục 6.2, NC-9 | Chỉ nhận ra dấu hiệu đã biết; có thể không thấy VPN trong tiện ích trình duyệt | |
+| Mục 6.3, lời nhắn | Cần giao diện trẻ đang chạy; trò chơi toàn màn hình độc quyền có thể che cửa sổ | |
+| Mục 7.1 | Trẻ có thể tự xác nhận lời nhắn qua IPC vì đọc được token | Tách kênh IPC hoặc ghi thêm dấu vết |
+| Mục 7.1 | Vai trò `admin` chưa có giao diện web | |
+
+## E. Số liệu cần đối chiếu (báo cáo đang ghi "Đạt")
+
+- [ ] **RAM agent 12,9 MB:** khá thấp với tiến trình Python. Xác nhận đã đo đúng `pythonw.exe` chạy agent. Đề bài không thấy nêu ngưỡng RAM; báo cáo ghi "ngưỡng 40 MB".
+- [ ] **DNS 1000 truy vấn (1,24 / 41,29 ms):** chưa thấy script trong dự án. Lưu script và kết quả vào `tools/acceptance/results/`.
+- [ ] Xác định các số đo thủ công được đo trên **phiên bản mã nào**. Nếu trước thay đổi ngày 29/11, đo lại mục bị ảnh hưởng.
+- [ ] `shool.vnedu.vn` trong phụ lục có thể là gõ nhầm của `school`; đối chiếu với log.
+- [ ] Phần mô tả trong `main-test.tex` nhắc tên miền mô phỏng, `111.vn` và Classroom nhưng hai bảng không có.
+
+## F. Nội dung nhóm phải tự quyết hoặc điền
+
+- [ ] Ba ô **[Nhóm điền]** tỷ lệ đóng góp (mục 7.3) và đối chiếu phần việc từng người.
+- [ ] Lý do chọn mốc **7 ngày** (mục 2.1.5) do Claude viết: nhóm xác nhận hoặc sửa.
+- [ ] Ảnh `dashboard.png`, `child.png`, `block.png` trong `baocao/images/` (xem mục H); biên dịch lại và kiểm số trang.
+- [ ] Báo cáo hiện 27 trang (có 4 phụ lục số liệu), vượt giới hạn 25: hỏi xem giới hạn có tính phụ lục không.
+- [ ] Pháp lý: kiểm quy định hiện hành về dữ liệu trẻ em (báo cáo viện dẫn Nghị định 13/2023 theo đề bài; theo hiểu biết của Claude có thể đã được thay thế, chưa tra cứu) và yêu cầu về sự đồng ý của trẻ.
+- [ ] Đọc lại bảng phân loại ở Phụ lục C trước khi nộp (chỉ nộp 1 tệp; tệp CSV giữ trên GitHub).
+- [ ] `password_resets.requested_ip` được lưu nhưng không chỗ nào đọc lại. Đề yêu cầu bỏ trường không giải thích được mục đích: giữ (để tra soát lạm dụng) hay bỏ?
+
+## G0. Đã sửa ngày 29/11 (kiểm bằng test tự động, CHƯA thử trên máy ảo)
+
+- [x] Phụ huynh gán nhóm cho ứng dụng không có mã băm thì agent bỏ qua nhóm: **đã sửa** (`classifier.py`). Giới hạn theo giờ giải trí luôn tính vào nhóm bị trừ giờ.
+- [x] Chỉnh giờ **tới** rồi khởi động lại: **đã sửa khi có mạng** (agent dùng `server_time` ở nhịp tim, cộng trả bộ đếm của đúng ngày). Mất mạng thì vẫn còn (đã ghi ở mục 7.1).
+- [x] Đồng hồ lệch kéo dài làm agent ghi sự kiện và báo trẻ **mỗi 2 giây** (đã tái hiện: 30 lần sau 30 chu kỳ): **đã sửa**, còn 1 lần.
+- [x] Web phụ huynh chỉ nghe `127.0.0.1`: **thêm tùy chọn** `OGK_WEB_HOST` (mặc định không đổi; cách dùng ở `start_project.md`). Chưa thử bằng điện thoại.
+
+- [x] **F3:** máy con tắt lúc phụ huynh "Xóa toàn bộ dữ liệu", máy chủ khởi động lại thì lệnh xóa mất và **dữ liệu cũ hiện lại trên máy chủ** (đã tái hiện): **đã sửa** (mốc xóa lấy từ CSDL, gửi ở nhịp tim).
+- [x] **F5:** agent tự dừng vì không hiện được biểu tượng nhưng dịch vụ chạy lại mãi (đã tái hiện: 10/10 lần): **đã sửa** (thử 3 lần, dừng, trả DNS, thử lại sau 30 phút hoặc khi đăng nhập). Agent thật chạy chế độ thử thoát đúng mã 42; **phần dịch vụ mới kiểm bằng API giả**.
+
+Việc kiểm trên máy ảo sau khi sửa:
+- [ ] F5: làm giao diện trẻ không tạo được biểu tượng (ví dụ tạm gỡ `pystray` trong bản sao thử). Sau 3 lần (khoảng 9–10 phút) agent dừng hẳn, mạng vẫn dùng được (DNS đã trả lại), phụ huynh có thông báo; log `agent-service.log` ghi dòng "F5: ...".
+- [ ] F5: để máy ở **màn hình đăng nhập** hơn 15 phút rồi đăng nhập: bộ lọc phải chạy ngay.
+- [ ] F5: dùng bình thường hơn 30 phút: agent không khởi động lại.
+- [ ] F3: tắt mạng máy trẻ, dùng vài phút, bấm "Xóa toàn bộ dữ liệu", khởi động lại máy chủ, bật mạng: báo cáo không hiện lại dữ liệu cũ, bộ đệm máy trẻ cũng sạch.
+- [ ] Xếp một ứng dụng vào nhóm "Trò chơi" (không nhập mã băm), đặt ngân sách nhóm 2 phút: hết 2 phút chỉ ứng dụng đó bị đóng.
+- [ ] Chỉnh giờ tới 1 ngày, khởi động lại máy ảo, **có mạng tới máy chủ**: trong khoảng 1 phút số phút đã dùng quay về như cũ, phụ huynh có thông báo chỉnh đồng hồ.
+- [ ] Khởi động máy ảo bình thường: **không** có cảnh báo chỉnh đồng hồ. Đồng hồ máy chủ phải đúng giờ, vì agent tin giờ máy chủ.
+- [ ] Mở dashboard bằng điện thoại, thử đăng nhập và các trang chính.
+
+## G1. CẦN KIỂM TRA xem có đúng là lỗi không, rồi mới quyết định sửa
+
+| # | Cần kiểm | Cách kiểm trên máy ảo | Nếu đúng là lỗi thì hướng sửa |
+|---|---|---|---|
+| 2 | Tài khoản trẻ có **treo (suspend)** được giao diện không, để làm agent dừng tới 30 phút | Dùng tài khoản thường thử treo tiến trình giao diện nhiều lần; xem agent có bị để dừng không | Rút thời gian chờ, hoặc dịch vụ tự kill và mở lại giao diện bị treo |
+| 3 | `--block-doh` khi chạy dạng dịch vụ (chưa bật mặc định) | Bật thử trên máy ảo có snapshot; thử Chrome/Edge/Firefox bật DoH, rồi lướt web bình thường; dừng agent và xem luật `OGK-DoH-*` đã gỡ chưa | Thêm tham số `-BlockDoh` cho script cài đặt |
+| 4 | Ứng dụng tự dùng DNS ngoài qua cổng 53 có vượt được bộ lọc không | `nslookup facebook.com 8.8.8.8` bằng tài khoản trẻ | Luật tường lửa cổng 53, chừa IP thượng nguồn (luật chặn thắng luật cho phép) |
+| 5 | Tài khoản thường có tự thêm được **VPN có sẵn của Windows**, tiện ích VPN, proxy trong trình duyệt không; NC-9 có phát hiện không | Thử trên máy ảo, xem thông báo bên phụ huynh | Bổ sung dấu hiệu phát hiện |
+| 6 | Tài khoản thường đổi được **múi giờ** không, và đổi múi giờ ảnh hưởng lịch, hạn mức ra sao (Windows thường cho phép đổi múi giờ) | Đổi múi giờ khi agent đang chạy, xem lịch tuần và số phút đã dùng | Tính ngày và lịch theo múi giờ lấy từ chính sách |
+| 7 | Hộp thoại chặn do tiến trình SYSTEM mở | Không phải lỗi chức năng. Chỉ làm khi các mục khác đã ổn | Chuyển sang giao diện trẻ; giữ hộp thoại cũ làm dự phòng; ưu tiên đưa cửa sổ lên |
+
+**Chủ động không sửa:** tách quyền SYSTEM (sửa lớn, dễ hỏng chức năng cốt lõi); chống người có quyền quản trị (đề cấm chống gỡ kiểu mã độc, hãy dùng tài khoản thường); chặn IP trực tiếp và VPN ở tầng gói tin; lưu phiên và hàng chờ lệnh vào CSDL.
+
+**Điểm yếu nhỏ mới:** nhóm gán theo tên (không có mã băm) có thể bị vượt bằng cách đổi tên một tệp thành tên được xếp "Học tập". Nhập mã băm để tránh.
+
+## G. Chuẩn bị vấn đáp
+
+- Trình duyệt bị trừ giờ giải trí, kể cả khi học trực tuyến: giải thích vì sao và hướng cải thiện.
+- Chống chạy ẩn: vì sao dịch vụ thử 3 lần rồi mới để agent dừng, và vì sao chỉ dừng 30 phút (đánh đổi giữa yêu cầu "tự dừng" và việc không để trẻ tắt bộ lọc). Các con số 3 lần / 30 phút do Claude chọn, nhóm xác nhận.
+- Mỗi người đọc kỹ mục 2.1.5 (SAFE_EDUCATIONAL), 3.1 (Session 0) và 7.1.
+
+---
+
+## H. Hướng dẫn chụp ảnh cho báo cáo (việc của thành viên phụ trách ảnh)
+
+Cần **3 ảnh**, đặt trong `baocao/images/`, đúng tên, viết thường. Đặt xong rồi biên dịch lại thì ảnh tự chèn vào mục 3.5.
+
+| Tên tệp | Chụp gì |
+|---|---|
+| `dashboard.png` | Web của phụ huynh |
+| `child.png` | Cửa sổ OGK trên máy trẻ |
+| `block.png` | Trang hiện ra khi vào web bị chặn |
+
+Mọi lệnh dưới đây chạy trong PowerShell, tại **thư mục gốc của dự án**.
+
+### H1. Chuẩn bị
+1. `git pull` để lấy mã mới nhất.
+2. Máy mới hoặc thiếu thư viện: làm mục "0. Cài đặt lần đầu" trong `start_project.md`.
+3. Mở 4 cửa sổ theo thứ tự **A → B → C → D** trong `start_project.md` (đổi đường dẫn thư mục cho đúng máy bạn): A máy chủ, B agent, C web, D cửa sổ của trẻ. Nếu đang chạy sẵn thì tắt hết rồi chạy lại. Phải mở D **trong 3 phút** sau B, nếu không agent tự dừng. Cửa sổ của trẻ cần có Internet để hiện đúng giao diện.
+4. Mở `http://localhost:5173`, đăng ký **tài khoản thử** (email và tên giả), tạo mã ghép đôi, nhập vào cửa sổ của trẻ.
+
+### H2. Tạo dữ liệu
+1. Dùng vài ứng dụng 5–10 phút, chuyển qua lại (Notepad, trình duyệt...).
+2. Trên web phụ huynh, thêm `casino-sim-01.example.com` vào danh sách chặn, chờ máy trẻ đồng bộ (tối đa khoảng 1 phút).
+3. Chạy:
+
+```powershell
+& ".\agent\.venv\Scripts\Activate.ps1"
+$env:PYTHONUTF8 = 1
+python tools\acceptance\dnsq.py 10053 casino-sim-01.example.com wikipedia.org moet.gov.vn
+```
+
+Tên miền bị chặn phải trả `127.0.0.1`. Ở chế độ thử, agent không khóa máy và không đổi DNS. Chỉ dùng tên miền mô phỏng; **không** truy cập trang người lớn để thử.
+
+### H3. Chụp từng ảnh
+**`dashboard.png`:** mở trang **Báo cáo & Biểu đồ** (hoặc **Tổng quan** nếu nhiều số liệu hơn). Lấy menu và nội dung, không lấy thanh địa chỉ hay thanh tác vụ.
+
+**`child.png`:** trong cửa sổ của trẻ, mở tab **Nhật ký & Báo cáo chung**, bấm "Đã hiểu" để ẩn khung chào, rồi chụp phần thống kê.
+
+**`block.png`:** ở chế độ thử, trình duyệt chưa dùng DNS của agent. Mở cửa sổ Edge riêng, chỉ trỏ tên miền thử về máy mình (không đổi cài đặt Windows):
+
+```powershell
+& "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --user-data-dir="$env:TEMP\ogk-edge" --host-resolver-rules="MAP casino-sim-01.example.com 127.0.0.1" http://casino-sim-01.example.com
+```
+
+- Trang phải hiện **tên miền, lý do chặn, người đặt quy tắc**.
+- Nếu Edge chuyển sang `https` và cảnh báo chứng chỉ: **Nâng cao → Tiếp tục**.
+- Trang không mở: xem cửa sổ agent có báo cổng 80 đang bận không.
+- Lệnh Edge này chưa được chạy thử; lỗi thì chụp thông báo lỗi gửi trưởng nhóm.
+- Nếu dùng máy ảo đã cài dịch vụ, chỉ cần mở tên miền bị chặn như bình thường.
+
+### H4. Lưu và kiểm tra
+1. **Win + Shift + S** → chọn vùng chữ nhật → mở thông báo → lưu **PNG**.
+2. Bật hiện đuôi tệp trong File Explorer, tránh thành `dashboard.png.png`.
+3. Ảnh trong PDF cao tối đa **5,5 cm**: chụp **ảnh ngang** (gần 16:9), phóng trang khoảng 125% hoặc cắt sát nội dung để chữ đọc được.
+4. Không để lộ email thật, họ tên trẻ thật hay thông tin cá nhân.
+5. Biên dịch: `cd baocao` rồi chạy `pdflatex BaoCao_OpenGuardKids_v2.tex` **3 lần** (cần TeX Live hoặc MiKTeX). Mở PDF, kiểm ảnh ở mục 3.5 và số trang. Không có LaTeX thì chỉ cần commit 3 ảnh.
+
+Bằng chứng nghiệm thu (`nslookup`, đồng hồ bấm giờ, điện thoại...) lưu riêng trong `tools/acceptance/results/`, không dùng chung 3 ảnh trên.

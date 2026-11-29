@@ -172,9 +172,9 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
           Đang chạy công khai
         </span>
         <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-full bg-teal-100 text-teal-700 font-bold text-xs flex items-center justify-center">BA</div>
+          <div id="hdr-avatar" class="w-9 h-9 rounded-full bg-teal-100 text-teal-700 font-bold text-xs flex items-center justify-center">🧒</div>
           <div class="hidden md:block leading-tight">
-            <div id="hdr-child-upper" class="font-bold text-xs text-slate-800 uppercase">BÉ AN (LỚP 8)</div>
+            <div id="hdr-child-upper" class="font-bold text-xs text-slate-800 uppercase">Con</div>
             <div class="text-[11px] text-slate-400">Còn <span id="hdr-remaining">15</span>p giải trí</div>
           </div>
         </div>
@@ -307,7 +307,22 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
       <div id="panel-logs" class="hidden bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-5">
         <div>
           <h2 class="text-lg font-bold text-slate-900">Báo cáo & Nhật ký thay đổi luật (Con và Bố/Mẹ cùng xem)</h2>
-          <p class="text-xs text-slate-500">Con được xem cùng bộ thống kê như Bố/Mẹ và biết rõ mỗi khi Bố/Mẹ thay đổi khung giờ hoặc thêm lý do chặn/mở web.</p>
+          <p class="text-xs text-slate-500">Con được xem cùng loại thống kê như Bố/Mẹ (số liệu của máy này) và biết rõ mỗi khi Bố/Mẹ thay đổi khung giờ hoặc thêm lý do chặn/mở web.</p>
+        </div>
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs font-bold uppercase text-slate-400">Con đã dùng gì trên máy này</div>
+            <div class="flex gap-2">
+              <button type="button" onclick="selectPeriod('day')" id="periodbtn-day" class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer bg-teal-50 border-teal-600 text-teal-800">Hôm nay</button>
+              <button type="button" onclick="selectPeriod('week')" id="periodbtn-week" class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer border-slate-200 text-slate-600 bg-slate-50">7 ngày</button>
+            </div>
+          </div>
+          <div id="report-summary" class="text-xs text-slate-600"></div>
+          <div id="report-daily" class="hidden space-y-2"></div>
+          <div class="text-xs font-semibold text-slate-700">📱 Ứng dụng dùng nhiều nhất</div>
+          <div id="report-apps" class="space-y-2"></div>
+          <div class="text-xs font-semibold text-slate-700">🌐 Tên miền hay truy cập nhất</div>
+          <div id="report-domains" class="space-y-2"></div>
         </div>
         <div class="space-y-2">
           <div class="text-xs font-bold uppercase text-slate-400">Nhật ký thay đổi luật của Bố/Mẹ</div>
@@ -347,6 +362,20 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
         Còn <span id="ftr-remaining">15</span> phút giải trí • Giới nghiêm: <span id="ftr-curfew">22:00</span>
       </div>
     </footer>
+  </div>
+
+  <!-- LỜI NHẮN KHẨN CỦA BỐ MẸ: không có nút đóng, chỉ đóng được bằng cách bấm một câu trả lời -->
+  <div id="modal-message" class="hidden fixed inset-0 bg-slate-900/40 flex items-center justify-center p-4" style="z-index:60" role="alertdialog" aria-modal="true" aria-labelledby="msg-title">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <h3 id="msg-title" class="font-bold text-base text-slate-900">📣 Lời nhắn khẩn từ <span id="msg-sender">Bố/Mẹ</span></h3>
+      <p id="msg-text" class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 break-words select-text"></p>
+      <p class="text-xs text-slate-500"><span id="msg-time"></span> <span id="msg-more"></span></p>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button type="button" onclick="replyMessage('NEED_TALK')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer">Con cần nói chuyện</button>
+        <button type="button" onclick="replyMessage('ON_IT')" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer">Con làm ngay</button>
+        <button type="button" onclick="replyMessage('READ')" class="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold cursor-pointer">Con đã đọc</button>
+      </div>
+    </div>
   </div>
 
   <!-- MODAL XIN THÊM GIỜ -->
@@ -395,6 +424,7 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
     let sidebarCollapsed = false;
     let selectedMinutes = '15 phút';
     let selectedBlocked = null;
+    let selectedPeriod = 'day';
     const TABS = ['overview', 'blocked_websites', 'plans', 'blocked', 'logs', 'lockscreen'];
 
     function minimizeToMiniTray() {{
@@ -434,6 +464,77 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
           'flex-1 py-2 rounded-xl text-xs font-bold border cursor-pointer ' +
           (active ? 'bg-teal-50 border-teal-600 text-teal-800' : 'border-slate-200 text-slate-600 bg-slate-50');
       }});
+    }}
+
+    function selectPeriod(val) {{
+      selectedPeriod = val;
+      ['day', 'week'].forEach(key => {{
+        document.getElementById('periodbtn-' + key).className =
+          'px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ' +
+          (key === val ? 'bg-teal-50 border-teal-600 text-teal-800' : 'border-slate-200 text-slate-600 bg-slate-50');
+      }});
+      renderReport();
+    }}
+
+    function formatDuration(sec) {{
+      const minutes = Math.round((sec || 0) / 60);
+      return minutes >= 60 ? Math.floor(minutes / 60) + ' giờ ' + (minutes % 60) + ' phút' : minutes + ' phút';
+    }}
+
+    // Thanh ngang minh họa: độ dài tỉ lệ với giá trị lớn nhất trong danh sách
+    function barRow(label, valueText, value, max) {{
+      const width = Math.round(100 * value / Math.max(1, max));
+      return `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+          <div class="flex items-center justify-between gap-2"><span class="font-semibold text-slate-700 truncate">${{esc(label)}}</span><span class="text-slate-400 shrink-0">${{esc(valueText)}}</span></div>
+          <div class="h-2 rounded-full bg-slate-200"><div class="h-2 rounded-full bg-teal-600" style="width:${{width}}%"></div></div>
+        </div>`;
+    }}
+
+    function renderReport() {{
+      const report = appState.report;
+      const data = report ? report[selectedPeriod] : null;
+      const empty = '<div class="text-xs text-slate-400">Chưa có dữ liệu.</div>';
+      document.getElementById('report-summary').textContent = data
+        ? 'Tổng thời gian dùng ứng dụng: ' + formatDuration(data.total_duration_sec) +
+          ' • Bị chặn: ' + data.blocked_apps_count + ' lần ứng dụng, ' + data.blocked_domains_count + ' lần trang web'
+        : '';
+
+      const dailyBox = document.getElementById('report-daily');
+      const series = (report && report.daily_series) || [];
+      dailyBox.classList.toggle('hidden', selectedPeriod !== 'week' || !series.length);
+      const maxDay = Math.max(1, ...series.map(d => d.minutes));
+      dailyBox.innerHTML = series.map(d =>
+        barRow('Ngày ' + d.date.slice(8, 10) + '/' + d.date.slice(5, 7), formatDuration(d.minutes * 60), d.minutes, maxDay)
+      ).join('');
+
+      const apps = (data && data.top_apps) || [];
+      const maxApp = Math.max(1, ...apps.map(a => a.duration_sec));
+      document.getElementById('report-apps').innerHTML = apps.map(a =>
+        barRow(a.subject, formatDuration(a.duration_sec), a.duration_sec, maxApp)
+      ).join('') || empty;
+
+      const domains = (data && data.top_domains) || [];
+      const maxDomain = Math.max(1, ...domains.map(d => d.queries));
+      document.getElementById('report-domains').innerHTML = domains.map(d =>
+        barRow(d.subject, d.queries + ' lần' + (d.blocked_count ? ' (chặn ' + d.blocked_count + ')' : ''), d.queries, maxDomain)
+      ).join('') || empty;
+    }}
+
+    function renderMessage() {{
+      const list = appState.messages || [];
+      const current = list[0];
+      document.getElementById('modal-message').classList.toggle('hidden', !current);
+      if (!current) return;
+      document.getElementById('msg-sender').textContent = current.sender;
+      document.getElementById('msg-text').textContent = current.text;
+      document.getElementById('msg-time').textContent = 'Gửi lúc ' + current.time;
+      document.getElementById('msg-more').textContent = list.length > 1 ? '• Còn ' + (list.length - 1) + ' lời nhắn nữa' : '';
+    }}
+
+    function replyMessage(code) {{
+      const current = (appState.messages || [])[0];
+      if (current) callFeature('ack_message', current.id, code);
     }}
 
     function openRequestModal() {{ document.getElementById('modal-time').classList.remove('hidden'); }}
@@ -651,6 +752,7 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
       document.getElementById('sb-device-name').textContent = appState.child.device.name;
       document.getElementById('sb-child-name').textContent = appState.child.name;
       document.getElementById('hdr-child-name').textContent = appState.child.name;
+      document.getElementById('hdr-child-upper').textContent = appState.child.name;
       if (document.getElementById('welcome-name')) document.getElementById('welcome-name').textContent = appState.child.name;
       document.getElementById('hdr-device-name').textContent = appState.child.device.name;
       document.getElementById('hdr-remaining').textContent = remaining;
@@ -786,6 +888,8 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
         </div>
       `).join('');
 
+      renderReport();
+      renderMessage();
       renderFeatures();
     }}
 

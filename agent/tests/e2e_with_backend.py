@@ -320,6 +320,33 @@ def main() -> int:
             st_r2, _ = http("POST", f"{base}/api/v1/tasks/{child_id}/{task_id}/review", {"status": "APPROVED", "note": "lần hai"}, parent)
             check("NC-7: duyệt hai lần bị từ chối (409), không cộng giờ hai lần", st_r2 == 409, str(st_r2))
 
+            # Chống chỉnh giờ: đối chiếu với giờ máy chủ thật qua nhịp tim
+            manager = agent.screen_time_manager
+            agent.sync_client.send_heartbeat()
+            check("Giờ đúng: nhịp tim không làm đồng hồ tin cậy bị chỉnh (không báo nhầm)",
+                  abs(manager.get_trusted_timestamp() - time.time()) < 5)
+            manager._anchor_wall_time += 26 * 3600  # như khi chỉnh tới hơn một ngày rồi khởi động lại
+            agent.sync_client.send_heartbeat()
+            drift = abs(manager.get_trusted_timestamp() - time.time())
+            check("Đồng hồ tin cậy bị đẩy tới 26 giờ được nhịp tim đưa về giờ máy chủ", drift < 5, f"lệch còn {drift:.1f}s")
+
+            # Lời nhắn khẩn: phụ huynh -> máy con (qua WebSocket) -> trẻ trả lời -> phụ huynh thấy
+            def server_message():
+                rows = items_of(http("GET", f"{base}/api/v1/messages/{child_id}", None, parent)[1])
+                return rows[0] if rows else {}
+
+            st, _ = http("POST", f"{base}/api/v1/messages/{child_id}", {"text": "Xuống ăn cơm nhé con"}, parent)
+            lat = wait_until(lambda: any(m["text"] == "Xuống ăn cơm nhé con" for m in ipc.get_messages()), 5)
+            check("Lời nhắn khẩn tới máy con < 5 giây", st == 201 and lat is not None, f"{lat:.2f}s" if lat is not None else f"HTTP {st}")
+            unread = ipc.get_messages()
+            check("Lời nhắn khẩn: trẻ được thông báo, phụ huynh thấy 'đã tới máy'",
+                  any(n.get("category") == "PARENT_MESSAGE_NT" for n in agent.tray_ui.get_notifications_since(0))
+                  and bool(server_message().get("delivered_at")) and not server_message().get("read_at"))
+            code_m, _ = ipc.ack_message(unread[0]["id"] if unread else 0, "ON_IT")
+            seen_reply = wait_until(lambda: server_message().get("reply_code") == "ON_IT", 5)
+            check("Lời nhắn khẩn: câu trả lời của trẻ lên tới phụ huynh < 5 giây", code_m == 200 and seen_reply is not None,
+                  f"{seen_reply:.2f}s" if seen_reply is not None else f"IPC {code_m}")
+
             # Mục 1.1 backend: agent lỡ lệnh lúc ngoại tuyến vẫn nhận kết quả duyệt qua GET /device/requests
             with agent.cache._connect() as conn:
                 conn.execute("UPDATE offline_requests SET status = 'PENDING', parent_note = '', resolved_ts = NULL")

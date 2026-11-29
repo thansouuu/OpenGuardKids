@@ -112,6 +112,10 @@ def empty_state(device_name: str = "") -> Dict[str, Any]:
         "focus": {"active": False, "ends_ts": 0, "remaining_seconds": 0, "started_by": "", "reason": ""},
         "offlineLimitMinutes": 0,
         "nextReminder": None,
+        # NT5: thống kê hôm nay / 7 ngày giống báo cáo phụ huynh (dữ liệu của máy này)
+        "report": None,
+        # Lời nhắn khẩn của phụ huynh chưa được trẻ xác nhận (cũ nhất trước)
+        "messages": [],
     }
 
 
@@ -126,6 +130,7 @@ def build_view_state(
     agent_requests: Optional[List[Dict[str, Any]]] = None,
     reminders: Optional[List[Dict[str, Any]]] = None,
     tasks: Optional[List[Dict[str, Any]]] = None,
+    messages: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Dữ liệu 100% từ agent (status, my-day, blocked, audit) - không có số liệu mẫu."""
     state = empty_state(device_name)
@@ -205,6 +210,7 @@ def build_view_state(
                 }
             )
     state["dnsRecentEvents"] = events
+    state["report"] = (my_day or {}).get("report")
 
     state["policyChangeLogs"] = [
         {
@@ -215,6 +221,11 @@ def build_view_state(
             + (f" ({_short(row.get('old_value'))} → {_short(row.get('new_value'))})" if row.get("new_value") is not None else ""),
         }
         for row in (audit or [])
+    ]
+    state["messages"] = [
+        {"id": m.get("id"), "sender": str(m.get("sender", "")), "text": str(m.get("text", "")),
+         "time": _fmt_time(m.get("created_ts"), with_date=True)}
+        for m in (messages or [])
     ]
     state["reminders"] = list(reminders or [])
     state["tasks"] = list(tasks or [])
@@ -275,8 +286,11 @@ FRONT_CATEGORIES = frozenset(
         "REVOKED_NT4",
         "OVERRIDE_GRANTED_NT3",
         "REQUEST_REJECTED_NT3",
+        "PARENT_MESSAGE_NT",
     }
 )
+# Loại phải đưa cửa sổ lên ngay, không chịu giãn cách chống làm phiền
+URGENT_CATEGORIES = frozenset({"PARENT_MESSAGE_NT"})
 
 
 class NotificationWatcher:
@@ -313,7 +327,8 @@ class NotificationWatcher:
         if len(self._seen) > 500:
             self._seen = set(list(self._seen)[-250:])
         wants_front = any(n.get("category") in FRONT_CATEGORIES for n in fresh)
-        front_now = wants_front and (now - self._last_front) >= self._cooldown
+        urgent = any(n.get("category") in URGENT_CATEGORIES for n in fresh)
+        front_now = wants_front and (urgent or (now - self._last_front) >= self._cooldown)
         if front_now:
             self._last_front = now
         for n in fresh:
@@ -365,6 +380,7 @@ class ChildWindowController:
             agent_requests=client.get_requests(),
             reminders=client.get_reminders(),
             tasks=client.get_tasks(),
+            messages=client.get_messages(),
         )
         return self._state
 
@@ -419,6 +435,13 @@ class ChildWindowController:
 
     def finish_reminder(self, reminder_id: Any) -> Dict[str, Any]:
         return self._call_feature("finish_reminder", reminder_id)
+
+    def ack_message(self, message_id: Any, reply: str) -> Dict[str, Any]:
+        return self._call_feature("ack_message", message_id, reply, ok_text="Đã báo cho Bố/Mẹ là con đã đọc lời nhắn.")
+
+    def unread_message_count(self) -> int:
+        client = self._ensure_client()
+        return len(client.get_messages()) if client else 0
 
     def claim_task(self, task_id: Any, note: str = "") -> Dict[str, Any]:
         return self._call_feature("claim_task", task_id, (note or "").strip(),

@@ -122,6 +122,7 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
         # Dữ liệu minh bạch cho trẻ (chỉ ở RAM, chỉ tên miền cấp hai / tên .exe - NT2)
         self.recent_blocks: Deque[Dict[str, Any]] = deque(maxlen=100)
         self._last_block_notice: Dict[str, float] = {}
+        self.exit_reason: Optional[str] = None  # "tray_unavailable" khi agent tự dừng theo F5
         self.tray_reported_visible: Optional[bool] = None
         self._tray_reported_ts: Optional[float] = None
         self._started_ts: float = time.time()
@@ -142,6 +143,8 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
             get_reminders_cb=self.ipc_get_reminders,
             add_reminder_cb=self.ipc_add_reminder,
             done_reminder_cb=self.ipc_done_reminder,
+            get_messages_cb=self.ipc_get_messages,
+            ack_message_cb=self.ipc_ack_message,
             get_tasks_cb=self.ipc_get_tasks,
             claim_task_cb=self.ipc_claim_task,
             focus_start_cb=self.ipc_start_focus,
@@ -190,6 +193,7 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
 
         self.sync_client.enforcing = enforce  # báo cho phụ huynh biết agent có khóa/chặn thật hay chỉ chế độ thử
         self.sync_client.on_revoked = self._on_device_revoked
+        self.sync_client.on_new_messages = self._on_parent_messages
 
         # 7. NC-4 nhắc nhở, NC-6 chế độ tập trung (nối vào bộ đếm giờ, bộ lọc DNS và bộ đồng bộ)
         self.focus = FocusSession(self.cache)

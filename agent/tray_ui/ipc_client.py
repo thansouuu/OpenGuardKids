@@ -72,6 +72,13 @@ class LocalIPCClient:
     def finish_reminder(self, reminder_id: Any) -> Tuple[int, Any]:
         return self._call("POST", f"/ipc/reminders/{int(reminder_id)}/done", payload={})
 
+    def get_messages(self) -> List[Dict[str, Any]]:
+        code, data = self._call("GET", "/ipc/messages")
+        return data.get("items", []) if code == 200 and isinstance(data, dict) else []
+
+    def ack_message(self, message_id: Any, reply: str) -> Tuple[int, Any]:
+        return self._call("POST", "/ipc/messages/ack", payload={"message_id": message_id, "reply": reply})
+
     def get_tasks(self) -> List[Dict[str, Any]]:
         code, data = self._call("GET", "/ipc/tasks")
         return data.get("items", []) if code == 200 and isinstance(data, dict) else []

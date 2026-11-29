@@ -15,7 +15,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
-from app.models import Event, Notification, PasswordReset
+from app.models import Event, Notification, ParentMessage, PasswordReset
 from app.services.notify import scan_offline_devices
 
 logger = logging.getLogger("ogk.server")
@@ -45,6 +45,7 @@ def purge_expired_events_90d(db: Optional[Session] = None) -> int:
         # Thông báo (NC-5) giữ cùng thời hạn 90 ngày; token đặt lại mật khẩu đã hết hạn thì xóa luôn (NC-11a)
         cutoff_dt = datetime.datetime.fromtimestamp(cutoff_ts, datetime.timezone.utc).replace(tzinfo=None)
         db.query(Notification).filter(Notification.created_at < cutoff_dt).delete(synchronize_session=False)
+        db.query(ParentMessage).filter(ParentMessage.created_at < cutoff_dt).delete(synchronize_session=False)
         now_dt = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
         db.query(PasswordReset).filter(PasswordReset.expires_at < now_dt).delete(synchronize_session=False)
         db.commit()

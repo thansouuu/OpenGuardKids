@@ -148,6 +148,14 @@ class LocalAgentCache(PolicyStoreMixin, EventStoreMixin, RequestStoreMixin, Feat
                     updated_ts INTEGER NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS parent_messages (
+                    remote_id INTEGER PRIMARY KEY,
+                    sender TEXT NOT NULL DEFAULT '',
+                    text TEXT NOT NULL,
+                    created_ts INTEGER NOT NULL DEFAULT 0,
+                    reply_code TEXT NOT NULL DEFAULT ''
+                );
+
                 CREATE TABLE IF NOT EXISTS kv_store (
                     key TEXT PRIMARY KEY,
                     value_json TEXT NOT NULL

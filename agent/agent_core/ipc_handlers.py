@@ -52,6 +52,7 @@ class AgentIpcMixin:
         NC-5: agent tự dừng (watchdog F5 / tray không hiển thị được). Trước khi dừng, ghi sự kiện `agent_stopping` và cố
         gửi lên server ngay để phụ huynh nhận thông báo (sau đó heartbeat sẽ ngừng, server cũng phát hiện mất liên lạc).
         """
+        self.exit_reason = "tray_unavailable"  # đặt TRƯỚC khi dừng để tiến trình thoát đúng mã
         try:
             self.event_writer.put("quota_warning", "agent_stopping", 0, self.dns_server.rule_engine.policy_id)
             self.event_writer.flush()
@@ -80,6 +81,25 @@ class AgentIpcMixin:
 
     def ipc_done_reminder(self, reminder_id: Any) -> Dict[str, Any]:
         return {"ok": self.reminders.finish(reminder_id)}
+
+    # -- Lời nhắn khẩn của phụ huynh --
+    MESSAGE_REPLIES = ("READ", "ON_IT", "NEED_TALK")
+
+    def ipc_get_messages(self) -> List[Dict[str, Any]]:
+        return self.cache.list_unread_messages()
+
+    def ipc_ack_message(self, message_id: Any, reply: str) -> Dict[str, Any]:
+        """Trẻ bấm trả lời: ghi cục bộ trước (không mất khi mất mạng), gửi lên server ở luồng nền."""
+        try:
+            mid = int(message_id)
+        except (TypeError, ValueError):
+            raise ValueError("Mã lời nhắn không hợp lệ")
+        if reply not in self.MESSAGE_REPLIES:
+            raise ValueError("Câu trả lời không hợp lệ")
+        if not self.cache.mark_message_read(mid, reply):
+            raise ValueError("Lời nhắn này con đã xác nhận rồi.")
+        self.sync_client.ack_messages_in_background()
+        return {"ok": True}
 
     def ipc_get_tasks(self) -> List[Dict[str, Any]]:
         return self.cache.list_tasks()

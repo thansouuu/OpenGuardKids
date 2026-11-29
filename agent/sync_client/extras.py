@@ -82,11 +82,53 @@ class ExtrasMixin:
                 sent += 1
         return sent
 
+    # --------------------------------------------------------------------------
+    # Lời nhắn khẩn của phụ huynh
+    # --------------------------------------------------------------------------
+    def fetch_and_cache_messages(self) -> bool:
+        """GET /api/v1/device/messages -> bộ đệm; tin mới được báo qua `on_new_messages` (cả đường WebSocket lẫn heartbeat)."""
+        if not self.cache.load_device_credentials():
+            return False
+        status_code, data = self._request_json("GET", "/api/v1/device/messages", headers=self.get_valid_auth_headers())
+        items = self._extract_items(data) if status_code == 200 else None
+        if items is None:
+            return False
+        fresh = self.cache.replace_unread_messages(items)
+        if fresh and self.on_new_messages:
+            self.on_new_messages(fresh)
+        return True
+
+    def flush_message_acks(self) -> int:
+        """Gửi các lần trẻ bấm trả lời chưa tới server."""
+        if not self.cache.load_device_credentials():
+            return 0
+        sent = 0
+        for ack in self.cache.get_pending_message_acks():
+            status_code, _ = self._request_json(
+                "POST",
+                f"/api/v1/device/messages/{int(ack['id'])}/ack",
+                payload={"reply": ack["reply"]},
+                headers=self.get_valid_auth_headers(),
+            )
+            # 409: đã xác nhận trước đó; 404: phụ huynh đã xóa dữ liệu -> không gửi lại
+            if status_code in (200, 201, 404, 409):
+                self.cache.drop_message(int(ack["id"]))
+                sent += 1
+        return sent
+
+    def ack_messages_in_background(self) -> None:
+        threading.Thread(
+            target=lambda: self._safe(self.flush_message_acks), name="ogk-message-ack", daemon=True
+        ).start()
+
     def sync_extras(self) -> None:
         """Đồng bộ nhắc nhở + nhiệm vụ mỗi heartbeat. Lỗi ở đây không được làm hỏng heartbeat."""
         if not self._extras_lock.acquire(blocking=False):
             return
         try:
+            # Gửi câu trả lời trước, rồi mới tải tin chưa đọc
+            self.flush_message_acks()
+            self.fetch_and_cache_messages()
             self.fetch_and_cache_reminders()
             self.flush_task_claims()
             self.fetch_and_cache_tasks()
@@ -170,6 +212,9 @@ class ExtrasMixin:
                 duration_sec=minutes * 60,
                 policy_id=self.rule_engine.policy_id,
             )
+
+        elif cmd_type == "SYNC_MESSAGES":
+            self.fetch_and_cache_messages()
 
         elif cmd_type == "SYNC_REMINDERS":
             self.fetch_and_cache_reminders()

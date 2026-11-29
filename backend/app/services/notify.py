@@ -25,6 +25,7 @@ EVENT_SUBJECT_KINDS = {
     "bypass_vpn": ("BYPASS_VPN", "Máy của {child} đang bật VPN hoặc công cụ vượt chặn. Bộ lọc của OpenGuard Kids có thể bị vô hiệu."),
     "bypass_proxy": ("BYPASS_PROXY", "Máy của {child} vừa bật proxy hệ thống. Bộ lọc của OpenGuard Kids có thể bị vô hiệu."),
     "bypass_dns": ("BYPASS_DNS", "Máy của {child} vừa đổi máy chủ DNS ra khỏi bộ lọc của OpenGuard Kids."),
+    "bypass_admin": ("CHILD_IS_ADMIN", "Tài khoản đang dùng trên máy của {child} có quyền quản trị (Administrators). Hãy chuyển sang tài khoản thường, nếu không trẻ có thể gỡ hoặc tắt OpenGuard Kids."),
     "offline_expired": ("POLICY_EXPIRED", "Máy của {child} mất kết nối quá lâu, đang dùng mức an toàn khi mất kết nối."),
 }
 

@@ -31,10 +31,18 @@ from agent_core.session_launcher import (  # noqa: F401  (tương thích ngượ
     NO_ACTIVE_SESSION,
     SessionProcessLauncher,
     Win32SessionApi,
+    Win32UserSessionApi,
+    build_child_ui_command,
     build_session_agent_command,
     find_pythonw,
 )
-from agent_core.settings import DEFAULT_IPC_PORT, DEFAULT_SERVER_URL, configure_logging, default_data_dir
+from agent_core.settings import (
+    DEFAULT_IPC_PORT,
+    DEFAULT_SERVER_URL,
+    EXIT_TRAY_UNAVAILABLE,
+    configure_logging,
+    default_data_dir,
+)
 from agent_core.windows_service import OGKWindowsServiceBase, configure_scm_recovery_options  # noqa: F401
 
 if OGKWindowsServiceBase is not None:
@@ -87,6 +95,8 @@ def _run_forever(args) -> None:
     finally:
         agent.stop()
         print("✅ Đã dừng OGK-Agent.")
+    if agent.exit_reason == "tray_unavailable":
+        sys.exit(EXIT_TRAY_UNAVAILABLE)
 
 
 if __name__ == "__main__":

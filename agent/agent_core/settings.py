@@ -11,6 +11,8 @@ from typing import List, Optional
 AGENT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # agent/
 
 DEFAULT_IPC_PORT = 18153
+# Mã thoát của agent khi tự dừng vì không hiển thị được biểu tượng (F5); dịch vụ đọc mã này
+EXIT_TRAY_UNAVAILABLE = 42
 DEFAULT_SERVER_URL = os.getenv("OGK_SERVER_URL", "http://127.0.0.1:8000")
 
 

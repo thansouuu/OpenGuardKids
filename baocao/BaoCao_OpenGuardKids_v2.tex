@@ -1,0 +1,1071 @@
+% ==============================================================================
+% BÁO CÁO ĐỒ ÁN MÔN MẠNG MÁY TÍNH - KHOA CNTT, ĐH KHOA HỌC TỰ NHIÊN (ĐHQG-HCM)
+% Đề tài: OpenGuard Kids (OGK) - Công cụ đồng hành hỗ trợ quản lý việc sử dụng PC của trẻ em
+% Tinh gọn chuyên sâu kỹ thuật, bảo mật và số liệu đo đạc thực tế (Quy mô ~20 trang)
+% Biên dịch: pdfLaTeX hoặc XeLaTeX (Hỗ trợ tiếng Việt T5)
+% ==============================================================================
+\documentclass[12pt,a4paper,oneside]{report}
+
+% --- Gói ngôn ngữ & Font tiếng Việt chuẩn ---
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{lmodern}
+
+% --- Căn lề & Bố cục trang học thuật tối ưu độ dài ---
+\usepackage[left=3.0cm,right=2.0cm,top=2.4cm,bottom=2.4cm,headheight=15pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.20}
+\setlength{\parindent}{0.8cm}
+\setlength{\parskip}{4pt}
+
+% --- Toán học, Bảng biểu & Danh sách ---
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+
+% --- Màu sắc, Hộp ghi chú & Mã nguồn ---
+\usepackage[dvipsnames,table]{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+\usepackage{listings}
+
+% --- Vẽ sơ đồ bằng TikZ ---
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,fit,calc,backgrounds}
+
+% --- Tiêu đề chương/mục & Header/Footer ---
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks,unicode]{hyperref}
+
+% Định nghĩa bảng màu học thuật OpenGuard Kids
+\definecolor{ogknavy}{HTML}{1B365D}
+\definecolor{ogkteal}{HTML}{0D9488}
+\definecolor{ogkamber}{HTML}{B45309}
+\definecolor{codebg}{HTML}{F8FAFC}
+\definecolor{codeframe}{HTML}{CBD5E1}
+
+% Định dạng tiêu đề Chương gọn gàng, trang trọng
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\color{ogknavy}}
+  {\filright\footnotesize\MakeUppercase{\chaptertitlename}\ \thechapter}
+  {2pt}
+  {\titlerule[1.1pt]\vspace{4pt}\filright\Large}
+\titlespacing*{\chapter}{0pt}{0pt}{10pt}
+
+\titleformat{\section}{\normalfont\large\bfseries\color{ogknavy}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries\color{ogknavy!85!black}}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+
+% Header & Footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textit{OpenGuard Kids}}
+\fancyhead[R]{\small\nouppercase{\leftmark}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Định dạng hiển thị mã nguồn
+\lstdefinestyle{ogkcode}{
+    backgroundcolor=\color{codebg},
+    frame=single,
+    rulecolor=\color{codeframe},
+    basicstyle=\ttfamily\scriptsize,
+    keywordstyle=\bfseries\color{ogknavy},
+    commentstyle=\itshape\color{gray!80!black},
+    stringstyle=\color{ogkteal!85!black},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    numbersep=6pt,
+    breaklines=true,
+    breakatwhitespace=true,
+    showstringspaces=false,
+    tabsize=4,
+    captionpos=b
+}
+\lstset{style=ogkcode}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% --- Lệnh phụ của bản v2 ---
+\usepackage{xurl}
+\usepackage{etoolbox,needspace}
+\makeatletter
+\patchcmd{\chapter}{\if@openright\cleardoublepage\else\clearpage\fi}{\par\needspace{12\baselineskip}\vspace{14pt}}{}{\errmessage{patch chapter failed}}
+\patchcmd{\chapter}{\thispagestyle{plain}}{}{}{}
+\patchcmd{\l@chapter}{1.0em}{0.3em}{}{\errmessage{patch toc failed}}
+\makeatother
+\renewcommand{\chaptermark}[1]{\markboth{\chaptername\ \thechapter. #1}{}}
+\emergencystretch=2em
+% Chèn ảnh chỉ khi tệp tồn tại (chưa có ảnh thì không chiếm chỗ)
+\newcommand{\anh}[2]{\IfFileExists{#1}{\begin{figure}[H]\centering\includegraphics[width=0.85\textwidth,height=5.5cm,keepaspectratio]{#1}\caption{#2}\end{figure}}{}}
+\newcommand{\chuado}{\textcolor{ogkamber}{\textbf{Chưa đo}}}
+\newcommand{\dien}{\textcolor{ogkamber}{[Nhóm điền]}}
+
+\begin{document}
+
+% ==============================================================================
+% TRANG BÌA (TITLE PAGE)
+% ==============================================================================
+\newgeometry{left=2.5cm,right=2.0cm,top=2.2cm,bottom=2.2cm}
+\begin{titlepage}
+    \begin{tikzpicture}[remember picture, overlay]
+        \coordinate (NW) at ($(current page.north west) + (1.8cm,-1.3cm)$);
+        \coordinate (NE) at ($(current page.north east) + (-1.3cm,-1.3cm)$);
+        \coordinate (SE) at ($(current page.south east) + (-1.3cm,1.3cm)$);
+        \coordinate (SW) at ($(current page.south west) + (1.8cm,1.3cm)$);
+
+        \coordinate (NW2) at ($(NW) + (0.22cm,-0.22cm)$);
+        \coordinate (NE2) at ($(NE) + (-0.22cm,-0.22cm)$);
+        \coordinate (SE2) at ($(SE) + (-0.22cm,0.22cm)$);
+        \coordinate (SW2) at ($(SW) + (0.22cm,0.22cm)$);
+
+        \draw[line width=1.8pt, color=ogknavy] (NW) rectangle (SE);
+        \draw[line width=0.6pt, color=ogkteal!85!black] (NW2) rectangle (SE2);
+
+        \foreach \corner/\xs/\ys in {NW/1/-1, NE/-1/-1, SE/-1/1, SW/1/1} {
+            \fill[ogknavy] (\corner) rectangle ($(\corner) + (\xs*0.22cm, \ys*0.22cm)$);
+            \draw[line width=0.9pt, color=ogknavy]
+                ($(\corner) + (\xs*0.22cm, \ys*0.65cm)$) --
+                ($(\corner) + (\xs*0.65cm, \ys*0.65cm)$) --
+                ($(\corner) + (\xs*0.65cm, \ys*0.22cm)$);
+            \fill[ogkteal] ($(\corner) + (\xs*0.43cm, \ys*0.43cm)$) circle (1.6pt);
+        }
+
+        \fill[ogkteal] ($(NW)!0.5!(NE) + (-1.6cm, 0.03cm)$) rectangle ($(NW)!0.5!(NE) + (1.6cm, -0.09cm)$);
+        \fill[ogkteal] ($(SW)!0.5!(SE) + (-1.6cm, 0.09cm)$) rectangle ($(SW)!0.5!(SE) + (1.6cm, -0.03cm)$);
+    \end{tikzpicture}
+
+    \begin{center}
+        \vspace*{0.2cm}
+        {\fontsize{12}{15}\selectfont\textbf{\color{ogknavy}ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH}}\\[0.12cm]
+        {\fontsize{13}{16}\selectfont\textbf{\color{ogknavy}TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN}}\\[0.12cm]
+        {\fontsize{12}{15}\selectfont\textbf{KHOA CÔNG NGHỆ THÔNG TIN}}\\[0.25cm]
+
+        \begin{tikzpicture}
+            \draw[line width=0.8pt, ogknavy!70] (-3.8,0) -- (-0.35,0);
+            \draw[line width=0.8pt, ogknavy!70] (0.35,0) -- (3.8,0);
+            \fill[ogkteal] (0,0.11) -- (0.16,0) -- (0,-0.11) -- (-0.16,0) -- cycle;
+            \fill[ogknavy] (-0.28,0) circle (1.3pt);
+            \fill[ogknavy] (0.28,0) circle (1.3pt);
+        \end{tikzpicture}
+
+        \vspace{0.35cm}
+        \IfFileExists{images/Logo.jpg}{\includegraphics[height=3.8cm,keepaspectratio]{images/Logo.jpg}}{\vspace{3.5cm}}
+        \vspace{0.25cm}
+
+        \begin{tcolorbox}[
+            hbox,
+            colback=ogknavy,
+            colframe=ogknavy,
+            arc=3pt,
+            boxrule=0pt,
+            left=12pt, right=12pt, top=4pt, bottom=4pt
+        ]
+            {\color{white}\normalsize\bfseries BÁO CÁO ĐỒ ÁN MÔN HỌC: MẠNG MÁY TÍNH}
+        \end{tcolorbox}
+
+        \vspace{0.35cm}
+
+        \begin{tcolorbox}[
+            enhanced,
+            width=0.96\textwidth,
+            colback=ogknavy!3,
+            colframe=ogknavy!85,
+            boxrule=0.9pt,
+            leftrule=4.5pt,
+            rightrule=4.5pt,
+            arc=3pt,
+            top=10pt, bottom=10pt, left=12pt, right=12pt
+        ]
+            \centering
+            {\small\bfseries\color{ogkteal!90!black} ĐỀ TÀI NGHIÊN CỨU \& THỰC HIỆN}\\[0.18cm]
+            {\fontsize{20}{24}\selectfont\bfseries\color{ogknavy} OPENGUARD KIDS (OGK)}\\[0.18cm]
+            \rule{0.45\textwidth}{0.6pt}\\[0.18cm]
+            {\fontsize{12}{16}\selectfont\bfseries\color{black!85}
+                CÔNG CỤ ĐỒNG HÀNH, KHÔNG PHẢI PHẦN MỀM THEO DÕI LÉN:\\
+                HỆ THỐNG HỖ TRỢ QUẢN LÝ VIỆC SỬ DỤNG MÁY TÍNH\\
+                CỦA TRẺ EM TRÊN NỀN TẢNG WINDOWS}
+        \end{tcolorbox}
+
+        \vfill
+
+        \begin{tcolorbox}[
+            enhanced,
+            width=0.92\textwidth,
+            colback=white,
+            colframe=ogkteal!75!black,
+            boxrule=0.7pt,
+            arc=3pt,
+            top=7pt, bottom=7pt, left=14pt, right=14pt
+        ]
+            \renewcommand{\arraystretch}{1.30}
+            \small
+            \begin{tabularx}{\textwidth}{@{} L{4.8cm} Y @{}}
+                \textbf{\color{ogknavy}Giảng viên hướng dẫn:} & ThS. Đỗ Hoàng Cường \\
+                \textbf{\color{ogknavy}Lớp / Mã nhóm:}        & 25CNTN \\
+                \multicolumn{2}{@{}c@{}}{\vspace{-0.22cm}\color{gray!45}\rule{\linewidth}{0.4pt}} \\
+                \textbf{\color{ogknavy}Thành viên 1:} & Hứa Phước Duy \hfill \textbf{MSSV:} 25120182 \\
+                \textbf{\color{ogknavy}Thành viên 2:} & Huỳnh Hải Đăng \hfill \textbf{MSSV:} 25120002 \\
+                \textbf{\color{ogknavy}Thành viên 3:} & Trương Lâm Thành Danh \hfill \textbf{MSSV:} 23120174 \\
+            \end{tabularx}
+        \end{tcolorbox}
+
+        \vfill
+        {\normalsize\bfseries\color{ogknavy} Thành phố Hồ Chí Minh, Tháng 11 năm 2026}
+        \vspace*{0.15cm}
+    \end{center}
+\end{titlepage}
+\restoregeometry
+
+% ==============================================================================
+% PHẦN ĐẦU: MỤC LỤC, THUẬT NGỮ, CAM KẾT
+% ==============================================================================
+\pagenumbering{roman}
+\setcounter{page}{2}
+
+\setcounter{tocdepth}{1}
+{\setstretch{1.0}\setlength{\parskip}{0pt}\tableofcontents}
+
+\clearpage
+\noindent\textbf{\large Bảng thuật ngữ và ký hiệu viết tắt}
+\begin{center}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{} L{3.5cm} Y @{}}
+\toprule
+\textbf{Thuật ngữ} & \textbf{Ý nghĩa trong báo cáo này} \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Ký hiệu của đề bài và của nhóm}} \\
+NT1--NT6 & Sáu nguyên tắc thiết kế bắt buộc của đề (minh bạch với trẻ), xem mục~\ref{sec:principles} \\
+F1--F5 & Năm nhóm chức năng của đề: thời gian; lọc ứng dụng và web; ghi nhận và báo cáo; agent, bảng điều khiển và cấu hình từ xa; bảo mật và riêng tư \\
+NC-1 đến NC-11 & Mã nội bộ của nhóm cho các tính năng nâng cao; mỗi mã được giải thích ở lần nhắc đầu tiên và ở Chương~6 \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Hệ điều hành Windows}} \\
+SCM & Service Control Manager: thành phần Windows quản lý dịch vụ và tự khởi động lại dịch vụ bị lỗi \\
+Session 0 & Phiên riêng dành cho dịch vụ, tách khỏi màn hình người đang đăng nhập \\
+SYSTEM, token & SYSTEM là tài khoản quyền cao nhất của dịch vụ; token là ``thẻ quyền'' gắn với một tiến trình \\
+ACL (\texttt{icacls}) & Danh sách quyền trên tệp, thư mục; \texttt{icacls} là lệnh đặt danh sách này \\
+DPAPI & Data Protection API: Windows mã hóa hộ khóa cục bộ, để khóa không nằm dạng rõ trên đĩa \\
+IPC & Kênh liên lạc giữa hai tiến trình trên cùng máy, ở đây giữa agent và giao diện của trẻ \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Mạng và DNS}} \\
+DNS proxy & Chương trình đứng giữa máy tính và DNS thật, quyết định tên miền nào được phân giải \\
+Sinkhole & Cố ý trả địa chỉ 127.0.0.1 (chính máy đó) cho tên miền bị chặn \\
+SafeSearch, VIP & Chế độ tìm kiếm an toàn; DNS trả địa chỉ (VIP) do nhà cung cấp công bố để ép bật chế độ này \\
+DoH / DoT & DNS mã hóa qua HTTPS hoặc TLS, có thể đi vòng qua bộ lọc cục bộ \\
+Canary DoH & Tên miền ``chim báo'': trả lời không tồn tại để trình duyệt (như Firefox) không tự bật DoH \\
+SLD & Tên miền cấp hai (ví dụ \texttt{hcmus.edu.vn}), dạng duy nhất được ghi vào sự kiện \\
+DNS rebinding & Tấn công làm trang web bên ngoài gọi được dịch vụ nội bộ bằng cách đổi địa chỉ của tên miền \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Giao thức và độ tin cậy}} \\
+Heartbeat (nhịp tim) & Gói agent gửi mỗi 60 giây để báo trạng thái và hỏi có gì mới \\
+Idempotency key & Mã riêng của mỗi sự kiện để server nhận ra và bỏ qua bản gửi lặp \\
+Fail-open / fail-closed & Khi gặp sự cố thì ``mở ra cho dùng'' hay ``đóng lại để an toàn'' \\
+Đồng hồ đơn điệu & Bộ đếm thời gian chỉ tăng, không đổi khi người dùng chỉnh giờ hệ thống \\
+WAL & Write-Ahead Logging: chế độ SQLite cho phép đọc và ghi đồng thời \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Bảo mật}} \\
+Ghim chứng chỉ & Agent chỉ chấp nhận đúng chứng chỉ máy chủ đã biết trước (certificate pinning) \\
+HMAC & Mã xác thực tính bằng khóa bí mật, dùng phát hiện gói chính sách bị sửa \\
+Argon2id & Thuật toán băm mật khẩu cố ý tốn bộ nhớ để làm chậm việc dò mật khẩu \\
+AES-GCM & Mã hóa đối xứng kèm kiểm tra toàn vẹn \\
+TOTP & Mã 6 số đổi theo thời gian, dùng làm lớp xác thực thứ hai \\
+IDOR & Xem hoặc sửa dữ liệu người khác bằng cách đổi mã định danh trong yêu cầu \\
+CSRF & Trang web lạ lợi dụng phiên đăng nhập để gửi yêu cầu thay người dùng \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+
+\clearpage
+\pagenumbering{arabic}
+\sloppy
+
+% ==============================================================================
+\chapter{Tổng quan đề tài \& Triết lý thiết kế}
+
+\section{Bối cảnh và đặt vấn đề}
+Máy tính là công cụ học tập cần thiết, nhưng cũng kéo theo hai rủi ro: trẻ dùng quá lâu cho trò chơi, giải trí và tiếp cận nội dung không phù hợp lứa tuổi. Hai cách xử lý cực đoan đều có vấn đề. \emph{Kiểm soát xâm phạm} (cài ngầm, ghi phím, chụp màn hình, giải mã HTTPS) làm mất quyền riêng tư và niềm tin trong gia đình. \emph{Buông lỏng kỹ thuật} (chỉ nhắc nhở hoặc chỉ chặn trong trình duyệt) dễ bị vượt qua bằng cách đổi trình duyệt, bật DoH hay đổi tên tệp thực thi.
+
+\textbf{OpenGuard Kids (OGK)} theo hướng thứ ba: \emph{công cụ đồng hành, không phải phần mềm theo dõi lén}. Giới hạn được thực thi ở tầng hệ thống và tầng mạng, trong khi trẻ luôn biết công cụ đang chạy, biết lý do bị hạn chế và có cách phản hồi tới cha mẹ. Đề bài đặt trọng tâm vào lập trình hệ thống và mạng; báo cáo vì vậy tập trung vào giao thức, DNS, dịch vụ Windows và bảo mật.
+
+\vspace{0.3cm}
+\begin{tcolorbox}[colback=ogkteal!5,colframe=ogkteal!60,title={\textbf{Cam kết đạo đức, danh mục cấm và phạm vi sử dụng hợp pháp}},fonttitle=\small\bfseries]
+\small
+\textbf{Sản phẩm không thực hiện:} (1) đọc nội dung tin nhắn, email, tài liệu; không ghi phím gõ, không chụp màn hình; (2) ẩn tiến trình, ẩn dịch vụ, rootkit hoặc chống gỡ kiểu mã độc; (3) gửi dữ liệu hoạt động tới dịch vụ phân tích hay quảng cáo của bên thứ ba (ngoại lệ tùy chọn về thư điện tử được nêu ở mục~\ref{sec:privacy}); (4) thử nghiệm trên trẻ em thật hoặc trên máy của người khác khi chưa được đồng ý.
+
+\textbf{Phạm vi sử dụng hợp pháp:} cha mẹ hoặc người giám hộ cài trên máy tính của con mình hoặc máy mình được quyền quản lý, và cho trẻ biết trước. Không dùng để giám sát người lớn, đồng nghiệp, hay máy của người khác. Dữ liệu trẻ em phải được xử lý theo quy định về bảo vệ dữ liệu cá nhân; đề bài viện dẫn Nghị định 13/2023/NĐ-CP.
+\end{tcolorbox}
+
+\section{Hệ thống hoạt động thế nào: một tình huống}
+\label{sec:story}
+\begin{enumerate}[leftmargin=1cm,itemsep=0pt]
+  \item \textbf{Thiết lập.} Phụ huynh đăng ký tài khoản trên web, tạo hồ sơ trẻ, xác nhận đồng ý và nhận mã ghép đôi 8 ký tự. Mã được nhập trên máy của trẻ; từ đó máy nhận chính sách (hạn mức giờ, lịch, danh sách chặn).
+  \item \textbf{Hằng ngày.} Biểu tượng của OGK hiện ở khay hệ thống. Agent đếm thời gian trẻ thực sự dùng máy và lọc tên miền. Việc này vẫn chạy khi mất mạng.
+  \item \textbf{Khi bị giới hạn.} Trẻ mở một trang bị chặn: trang giải thích nêu lý do và người đặt luật. Sắp hết giờ: trẻ được nhắc trước 10, 5, 1 phút rồi có 60 giây để lưu bài.
+  \item \textbf{Trẻ phản hồi.} Trẻ bấm ``Xin thêm giờ'' kèm lý do. Phụ huynh duyệt hoặc từ chối trên web; kết quả và lời nhắn hiện lại trên máy trẻ.
+  \item \textbf{Phụ huynh chủ động.} Phụ huynh khóa máy từ xa, cộng giờ, đổi luật hoặc gửi lời nhắn khẩn.
+  \item \textbf{Minh bạch.} Cả hai cùng xem thống kê sử dụng và nhật ký mọi lần đổi luật. Hệ thống chỉ ghi tên ứng dụng, tên miền cấp hai, thời lượng và thời điểm.
+\end{enumerate}
+
+\section{Ánh xạ 6 nguyên tắc thiết kế (NT1--NT6)}
+\label{sec:principles}
+\begin{table}[H]
+\centering\footnotesize
+\caption{Ánh xạ NT1--NT6 vào hệ thống.}
+\begin{tabularx}{\textwidth}{@{} L{2.6cm} Y L{3.7cm} @{}}
+\toprule
+\textbf{Nguyên tắc} & \textbf{Thực hiện} & \textbf{Mô-đun} \\
+\midrule
+\textbf{NT1} Trẻ biết mình được hỗ trợ & Biểu tượng khay, thông báo khi khởi động, cảnh báo trước 10, 5, 1 phút và 60 giây ân hạn. & \path{agent/tray_ui/}, \path{agent/agent_core/} \\
+\midrule
+\textbf{NT2} Tối thiểu dữ liệu & Sự kiện chỉ có 7 trường nghiệp vụ; tên miền rút về cấp hai; schema từ chối trường lạ. & \path{backend/app/schemas.py}, \path{PRIVACY.md} \\
+\midrule
+\textbf{NT3} Trẻ có tiếng nói & Nút ``Xin thêm giờ'' và ``Báo chặn nhầm''; trẻ xem trạng thái và lời nhắn trả lời. & \path{agent/tray_ui/}, \path{backend/app/api/reports.py} \\
+\midrule
+\textbf{NT4} Giải thích được & Hộp thoại khi chặn ứng dụng; trang giải thích khi chặn web, nêu lý do và người đặt luật. & \path{agent/dns_proxy/block_server.py} \\
+\midrule
+\textbf{NT5} Minh bạch hai chiều & Trẻ xem thống kê hôm nay, 7 ngày và nhật ký thay đổi luật. & \path{/ipc/my-day}, \path{/ipc/audit} \\
+\midrule
+\textbf{NT6} An toàn ưu tiên & Danh sách miễn chặn vĩnh viễn (111.vn, \texttt{*.edu.vn}, dịch vụ công khẩn cấp) được xét trước mọi luật DNS; tiến trình hệ thống không bị kết thúc. & \path{agent/dns_proxy/rules.py} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Kiến trúc tổng thể và 4 ranh giới tin cậy}
+\label{sec:arch}
+Hệ thống gồm \textbf{OGK-Agent} (Python, Windows 10/11), \textbf{OGK-Server} (FastAPI, SQLAlchemy, SQLite) và \textbf{Web Dashboard} cho phụ huynh (React, Tailwind CSS, Chart.js).
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw=ogknavy, fill=ogknavy!4, rounded corners=3pt, line width=0.8pt, font=\scriptsize, align=center, text width=5.4cm, minimum height=1.15cm},
+  ln/.style={-{Latex[length=2mm]}, line width=0.8pt}, lb/.style={font=\tiny, align=center}]
+  \node[box] (svc) {\textbf{Windows Service} (SYSTEM, Session 0)\\đặt DNS card mạng, ACL, giám sát agent};
+  \node[box, below=0.65cm of svc] (agent) {\textbf{Tiến trình agent} (phiên của trẻ)\\DNS proxy, đếm giờ, chặn ứng dụng, cache SQLite};
+  \node[box, below=0.85cm of agent] (ui) {\textbf{Giao diện trẻ + biểu tượng khay}\\(tiến trình riêng, tài khoản thường)};
+  \node[box, right=2.7cm of agent] (srv) {\textbf{OGK-Server} (FastAPI)\\REST, WebSocket, tác vụ nền};
+  \node[box, above=0.65cm of srv] (web) {\textbf{Web Dashboard} (React)\\dành cho phụ huynh};
+  \node[box, below=0.85cm of srv] (db) {\textbf{SQLite (WAL)}\\13 bảng};
+  \draw[ln] (svc) -- node[lb,right]{khởi chạy, khởi động lại} (agent);
+  \draw[ln,<->] (agent) -- node[lb,right]{HTTP 127.0.0.1:18153 + token} (ui);
+  \draw[ln,<->] (agent) -- node[lb,above]{HTTPS (REST)} node[lb,below]{WebSocket} (srv);
+  \draw[ln,<->] (web) -- node[lb,right]{cookie + CSRF} (srv);
+  \draw[ln,<->] (srv) -- (db);
+\end{tikzpicture}
+\caption{Kiến trúc tổng thể và các kênh truyền thông.}
+\end{figure}
+
+\begin{enumerate}[leftmargin=1cm,itemsep=0pt]
+  \item \textbf{Miền đặc quyền SYSTEM:} dịch vụ \texttt{OGKAgentService} và tiến trình agent do nó khởi chạy; dữ liệu agent được khóa bằng ACL.
+  \item \textbf{Miền người dùng của trẻ:} giao diện trẻ chỉ nói chuyện với agent qua IPC có token, không đọc trực tiếp CSDL hay khóa.
+  \item \textbf{Miền mạng không tin cậy:} bảo vệ bằng TLS 1.2 trở lên, ghim chứng chỉ và chữ ký HMAC trên chính sách.
+  \item \textbf{Miền máy chủ:} xác thực, kiểm tra quyền sở hữu ở tầng truy vấn, mã hóa trường nhạy cảm.
+\end{enumerate}
+
+\noindent Mã nguồn chia theo trách nhiệm: \path{agent/}\{\texttt{agent\_core}, \texttt{dns\_proxy}, \texttt{process\_monitor}, \texttt{local\_cache}, \texttt{sync\_client}, \texttt{tray\_ui}, \texttt{features}\}; \path{backend/app/}\{\texttt{core}, \texttt{api}, \texttt{services}\}; \path{frontend/src/}\{\texttt{components}, \texttt{layout}, \texttt{pages}, \texttt{hooks}, \texttt{services}\}.
+
+% ------------------------------------------------------------------------------
+\section{Đối chiếu yêu cầu của đề và vị trí trong báo cáo}
+\label{sec:trace}
+Bảng~\ref{tab:trace} giúp tra nhanh từng yêu cầu của đề. Cột ``Tình trạng'' dùng hai mức:
+\begin{itemize}[leftmargin=1cm,itemsep=0pt]
+  \item \textbf{Đã đo:} nhóm đã đo trên máy ảo hoặc bằng script, có số liệu ở mục~\ref{sec:accept};
+  \item \textbf{Có:} đã thực hiện, kiểm bằng test tự động hoặc đối chiếu mã.
+\end{itemize}
+Tính năng vượt yêu cầu bắt buộc nằm ở Chương~6; nguyên tắc NT1--NT6 ở Bảng~1.1.
+
+{\footnotesize
+\begin{longtable}{@{} L{6.1cm} L{2.0cm} L{5.4cm} C{0.9cm} @{}}
+\caption{Yêu cầu của đề, tình trạng và mục trình bày.}\label{tab:trace}\\
+\toprule
+\textbf{Yêu cầu của đề} & \textbf{Tình trạng} & \textbf{Ghi chú} & \textbf{Mục} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Yêu cầu của đề} & \textbf{Tình trạng} & \textbf{Ghi chú} & \textbf{Mục} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\multicolumn{4}{@{}l}{\textbf{Giao thức và kiến trúc (đề, mục 2)}} \\
+Năm luồng: ghép đôi, nhịp tim, lệnh khẩn, ngoại tuyến, chính sách hết hạn & Có & Mỗi luồng có một mục riêng & \ref{sec:proto} \\
+Dịch vụ LocalSystem, SCM tự khởi động lại; giao diện trẻ qua IPC có token & Có & Dịch vụ tự mở giao diện bằng tài khoản của trẻ & \ref{sec:svc} \\
+Dashboard dùng được trên trình duyệt điện thoại & Có & Bố cục co giãn theo màn hình & \ref{sec:ui} \\
+\midrule
+\multicolumn{4}{@{}l}{\textbf{F1: Quản lý thời gian}} \\
+Hạn mức ngày thường và cuối tuần; hết quota thì khóa & Có & Cấu hình riêng hai loại ngày; kiểm bằng test tự động & \ref{sec:time} \\
+Lịch tuần $7\times 48$, khóa trong 5 giây & Đã đo & 2,16 giây & \ref{sec:time} \\
+Không tính khi khóa máy hoặc rảnh trên 5 phút; sai số $\pm 30$ giây/giờ & Đã đo & $\pm 9{,}5$ giây & \ref{sec:time} \\
+Cảnh báo 10, 5, 1 phút; ân hạn 60 giây & Có & Quan sát ở kịch bản D1 & \ref{sec:time} \\
+Chống chỉnh đồng hồ: quota không tăng, có ghi sự kiện & Có & Quota đo trên máy ảo; ghi sự kiện, đối chiếu giờ máy chủ kiểm bằng test tự động & \ref{sec:time} \\
+NÊN CÓ: ngân sách theo nhóm ứng dụng & Có & Đếm độc lập từng nhóm & \ref{sec:time} \\
+CÓ THÌ TỐT: thưởng giờ khi làm xong nhiệm vụ & Có & NC-7 (nhiệm vụ thưởng giờ) & 6.1 \\
+\midrule
+\multicolumn{4}{@{}l}{\textbf{F2: Lọc ứng dụng và website}} \\
+Kiểm soát ứng dụng theo tên kèm SHA-256 & Đã đo & Phụ huynh nhập mã băm; đổi tên tệp vẫn bị chặn & \ref{sec:time} \\
+Chặn ứng dụng kèm hộp thoại giải thích & Có & Quan sát ở demo & \ref{sec:time} \\
+DNS proxy 127.0.0.1:53, gồm tên miền con; chặn $\ge 95\%$, không chặn nhầm & Đã đo & 50/50 và 0/20 & \ref{sec:dns} \\
+Sáu nhóm phân loại, mặc định 6--11 tuổi, bảng $\ge 200$ mục & Có & 267 mục, xem Phụ lục C & \ref{sec:class} \\
+Cưỡng chế SafeSearch bằng bản ghi DNS & Có & Script nghiệm thu: \texttt{www.google.com} trả 216.239.38.120 & \ref{sec:accept} \\
+\midrule
+\multicolumn{4}{@{}l}{\textbf{F3: Ghi nhận và báo cáo minh bạch}} \\
+Lược đồ sự kiện đúng 7 trường, 9 loại, chỉ tên miền cấp hai & Có & Server từ chối trường lạ & \ref{sec:data} \\
+Dashboard: biểu đồ ngày, tuần; top 10 ứng dụng, tên miền; số lần chặn; yêu cầu của trẻ & Có & & \ref{sec:ui} \\
+Màn hình cho trẻ cùng dữ liệu, ngôn ngữ đơn giản, có minh họa & Có & Số liệu tính từ bộ đệm của máy trẻ & \ref{sec:ui} \\
+Giữ 90 ngày, tự xóa; nút xóa toàn bộ trên server và agent & Có & Gửi lệnh xóa bộ đệm xuống máy trẻ & \ref{sec:privacy} \\
+\path{PRIVACY.md}: trường, mục đích, thời hạn, người xem & Có & Xem thêm Phụ lục D & \ref{sec:privacy} \\
+\midrule
+\multicolumn{4}{@{}l}{\textbf{F4: Agent, bảng điều khiển, cấu hình từ xa}} \\
+Mô hình 1 phụ huynh : n trẻ : m thiết bị & Có & & \ref{sec:data} \\
+Chính sách hiệu lực trong 60 giây; lệnh khẩn trong 5 giây & Đã đo & 9,1 giây; 1,2 và 3,47 giây & \ref{sec:accept} \\
+Chính sách có phiên bản và chữ ký HMAC, từ chối bản bị sửa & Đã đo & Chống cả hạ phiên bản & \ref{sec:proto} \\
+Nhật ký kiểm toán (ai, khi nào, IP, cũ, mới); trẻ được xem & Có & & \ref{sec:privacy} \\
+\midrule
+\multicolumn{4}{@{}l}{\textbf{F5: Bảo mật và quyền riêng tư}} \\
+Argon2id, mật khẩu $\ge 10$ ký tự, khóa 15 phút sau 5 lần sai, giới hạn theo IP & Có & Thêm TOTP (điểm cộng) & \ref{sec:session} \\
+Cookie HttpOnly, Secure, SameSite; hạn 12 giờ; đăng xuất hủy phiên; CSRF & Có & Cookie có Secure khi chạy HTTPS & \ref{sec:session} \\
+TLS 1.2+, agent ghim chứng chỉ & Có & HTTP chỉ cho phát triển; cài đặt qua mạng bắt buộc HTTPS & \ref{sec:crypto} \\
+Access token 15 phút và refresh token, gắn thiết bị, thu hồi được & Có & & \ref{sec:proto} \\
+AES-GCM cho trường nhạy cảm; khóa từ biến môi trường hoặc DPAPI & Có & & \ref{sec:crypto} \\
+Ba vai trò \texttt{parent}, \texttt{child-view}, \texttt{admin}; chống IDOR & Có & \texttt{admin} chỉ quản trị hệ thống & \ref{sec:session} \\
+Tài khoản trẻ không là Administrators; ACL thư mục agent & Có & ACL đặt tự động; cảnh báo khi tài khoản trẻ có quyền quản trị & \ref{sec:svc} \\
+Không chế độ ẩn; không hiện được biểu tượng thì agent tự dừng; nêu phạm vi hợp pháp & Có & Dịch vụ thử lại 3 lần rồi để agent dừng; kiểm bằng test tự động & \ref{sec:svc} \\
+\end{longtable}
+}
+
+% ==============================================================================
+\chapter{Đặc tả giao thức \& Mô hình dữ liệu}
+
+\section{Năm luồng giao thức (mục 2.3 của đề bài)}
+\label{sec:proto}
+Mọi API REST nằm dưới \path{/api/v1}, dùng JSON. Hình~\ref{fig:seq} tóm tắt ba luồng đầu.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=0.5cm, msg/.style={-{Latex[length=2mm]}, line width=0.6pt}, t/.style={font=\tiny, above=-2pt}]
+  \foreach \x/\n in {0/Phụ huynh (web), 6.2/OGK-Server, 12.4/OGK-Agent} {
+    \node[draw=ogknavy, fill=ogknavy!6, rounded corners=2pt, font=\scriptsize\bfseries] at (\x,0.4) {\n};
+    \draw[dashed, gray] (\x,-0.3) -- (\x,-13.4);}
+  \draw[msg] (0,-1.4) -- node[t]{generate-code \{child\_id, consent\_confirmed\}} (6.2,-1.4);
+  \draw[msg] (6.2,-2.4) -- node[t]{mã 8 ký tự, hạn 600 s} (0,-2.4);
+  \draw[msg] (12.4,-3.5) -- node[t]{pair \{code, device\_name, device\_fingerprint\}} (6.2,-3.5);
+  \draw[msg] (6.2,-4.5) -- node[t]{device\_id, access + refresh token, hmac\_secret, policy} (12.4,-4.5);
+  \draw[msg] (12.4,-6) -- node[t]{heartbeat (mỗi 60 s): policy\_version, số giây đã dùng} (6.2,-6);
+  \draw[msg] (6.2,-7) -- node[t]{latest\_policy\_version, sync\_policy\_required, pending\_commands} (12.4,-7);
+  \draw[msg] (12.4,-8.1) -- node[t]{GET policy/\{child\_id\} (khi lệch phiên bản)} (6.2,-8.1);
+  \draw[msg] (6.2,-9.1) -- node[t]{chính sách + hmac\_signature} (12.4,-9.1);
+  \draw[msg] (12.4,-10.6) -- node[t]{mở WS /ws/device/\{id\} (Bearer)} (6.2,-10.6);
+  \draw[msg] (0,-11.8) -- node[t]{POST commands/\{child\_id\}/urgent} (6.2,-11.8);
+  \draw[msg] (6.2,-12.9) -- node[t]{đẩy lệnh \{type, payload\}} (12.4,-12.9);
+\end{tikzpicture}
+\caption{Trình tự ghép đôi, nhịp tim và lệnh khẩn.}
+\label{fig:seq}
+\end{figure}
+
+\subsection{Giao thức 1: Ghép đôi và ghi nhận đồng ý}
+\begin{itemize}[leftmargin=1cm,itemsep=0pt]
+  \item Phụ huynh gọi \texttt{POST} \path{/api/v1/enroll/generate-code}; thiếu \texttt{consent\_confirmed} thì yêu cầu bị từ chối. Đây là điểm ghi nhận đồng ý của cha mẹ mà đề bài gắn với Nghị định 13/2023/NĐ-CP (Điều 20 về dữ liệu trẻ em).
+  \item Agent gọi \texttt{POST} \path{/api/v1/enroll/pair}. Dấu vân tay là SHA-256 (cắt còn 32 ký tự hex) của tên máy, kiến trúc, bộ xử lý và địa chỉ MAC.
+  \item Mã chỉ dùng một lần, hạn 10 phút. Mã sai trả 404; đã dùng hoặc hết hạn trả 400; quá 10 lần/phút/IP trả 429.
+  \item Access token hạn 15 phút. Refresh token ngẫu nhiên, được thay mới mỗi lần \path{/enroll/refresh}; server chỉ lưu bản băm SHA-256. Thu hồi thiết bị sẽ đóng cả WebSocket đang mở.
+\end{itemize}
+
+\subsection{Giao thức 2: Nhịp tim 60 giây và đồng bộ chính sách}
+Yêu cầu \texttt{POST} \path{/api/v1/heartbeat} có dạng:
+\begin{lstlisting}[language=Python]
+{"device_id": "...", "policy_version": 4,
+ "entertainment_used_sec": 3840, "study_used_sec": 1200, "enforcing": true}
+\end{lstlisting}
+{\sloppy Server trả \texttt{server\_time}, \texttt{latest\_policy\_version}, \texttt{sync\_policy\_required}, \texttt{pending\_commands} và \texttt{data\_wiped\_ts}. Khi cần đồng bộ, agent gọi \texttt{GET} \path{/api/v1/policy/{child_id}} rồi kiểm tra:\par}
+\begin{equation}
+\text{Signature}=\text{HMAC-SHA256}\big(\texttt{hmac\_secret},\ \text{CanonicalJSON}(\text{PolicyBody})\big)
+\end{equation}
+JSON chuẩn hóa bằng cách sắp xếp khóa và bỏ khoảng trắng; chữ ký được so bằng \texttt{hmac.compare\_digest}. Agent từ chối gói sai chữ ký hoặc có phiên bản \emph{thấp hơn} phiên bản đang giữ (chống hạ cấp).
+
+\subsection{Giao thức 3: Lệnh khẩn qua WebSocket (yêu cầu dưới 5 giây)}
+Agent giữ kết nối \path{/ws/device/{device_id}}, gửi token trong header; server kiểm token \emph{trước khi} chấp nhận kết nối. Agent gửi PING định kỳ 20 giây và tự nối lại với thời gian chờ tăng dần, tối đa 30 giây. Các lệnh chính: \texttt{LOCK\_NOW}, \texttt{UNLOCK}, \texttt{ADD\_TIME} (1--240 phút), \texttt{SYNC\_POLICY}, \texttt{WIPE\_LOCAL\_CACHE}, \texttt{FOCUS\_START}, \texttt{FOCUS\_STOP}, cùng các tín hiệu đồng bộ như \texttt{SYNC\_MESSAGES}. Lệnh khẩn do phụ huynh phát được ghi nhật ký kiểm toán. Nếu thiết bị không nối WebSocket, lệnh vào hàng chờ trong bộ nhớ server và được giao qua nhịp tim kế tiếp.
+
+\subsection{Giao thức 4: Ngoại tuyến và đồng bộ lô chống trùng}
+Khi mất mạng, agent tiếp tục đếm giờ và áp chính sách đã lưu; sự kiện vào bảng cục bộ \texttt{offline\_events}, yêu cầu của trẻ vào \texttt{offline\_requests}. Mỗi sự kiện mang \texttt{idempotency\_key} (mặc định là UUIDv4) sinh khi ghi cục bộ. Khi có mạng, agent gửi \texttt{POST} \path{/api/v1/events/batch} theo lô 200 sự kiện (giới hạn giao thức là 500) và chỉ đánh dấu đã đồng bộ khi server nhận thành công. Server bỏ qua khóa đã có trong CSDL hoặc lặp trong cùng lô; cột khóa có ràng buộc duy nhất. Vì thế gửi lại lô không làm sự kiện bị đếm hai lần.
+
+\subsection{Giao thức 5: Chính sách hết hạn khi mất kết nối dài ngày}
+\label{sec:safeedu}
+\textbf{Câu hỏi của đề.} Nếu máy trẻ không liên lạc được với máy chủ trong $N$ ngày, chính sách đang lưu bị coi là cũ. Nhóm phải chọn \emph{fail-open} (mở ra) hay \emph{fail-closed} (đóng lại) và bảo vệ lựa chọn. $N$ tính từ lần cuối agent gửi nhịp tim thành công; trước hạn đó, agent vẫn áp nguyên chính sách đã lưu.
+
+\textbf{Vì sao không chọn một cực.} \emph{Mở hết} làm việc rút mạng trở thành cách bỏ giới hạn: trẻ chỉ cần chặn kết nối rồi chờ. \emph{Đóng hết} thì một sự cố không do trẻ gây ra (máy chủ hỏng, gia đình đi xa) có thể làm trẻ mất công cụ đang cần cho việc học.
+
+\textbf{Lựa chọn của nhóm:} $N=7$ ngày và chế độ \texttt{SAFE\_EDUCATIONAL}, \emph{xử lý riêng từng quyền} theo nguyên tắc: không quyền nào được nới so với trước khi mất kết nối. Mốc 7 ngày đủ dài để sự cố ngắn ngày không làm đổi luật, và đủ ngắn để chính sách không bị coi là còn mới mãi.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Cách xử lý từng quyền khi chính sách hết hạn.}
+\begin{tabularx}{\textwidth}{@{} L{3.6cm} Y L{2.4cm} @{}}
+\toprule
+\textbf{Quyền} & \textbf{Sau 7 ngày mất kết nối} & \textbf{Nghiêng về} \\
+\midrule
+Lọc web & Giữ nguyên danh sách chặn đã nhận & Fail-closed \\
+SafeSearch & Ép bật, kể cả khi trước đó phụ huynh tắt & Fail-closed \\
+Giờ giải trí mỗi ngày & Lấy mức \emph{nhỏ hơn} giữa mức thường ngày và mức ngoại tuyến (mặc định 30 phút ngày thường, 45 phút cuối tuần) & Fail-closed \\
+Ứng dụng học tập & Vẫn dùng được, không trừ vào hạn mức & Giữ nguyên \\
+Giờ giới nghiêm, lịch tuần & Giữ nguyên & Giữ nguyên \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent Đây là \textbf{fail-closed có chọn lọc}: siết phần rủi ro nhưng không tắt việc học chỉ vì mất mạng. Ví dụ: hạn mức thường ngày 60 phút thì khi hết hạn còn 30 phút; nếu phụ huynh vốn chỉ cho 20 phút thì vẫn là 20 phút. Phụ huynh có thể đặt trước mức ngoại tuyến (NC-1: mức giải trí áp dụng khi mất kết nối quá hạn). Khi kết nối lại, agent tải lại chính sách thật và báo cho trẻ.
+
+\textbf{So với các chế độ khác.} Mã nguồn có sẵn chế độ \texttt{FAIL\_CLOSED} và \texttt{FAIL\_OPEN}; lệnh khởi chạy cố định \texttt{SAFE\_EDUCATIONAL}. \texttt{FAIL\_CLOSED} trong mã không khóa hẳn máy mà đặt giờ giải trí về 0 phút, nên khác biệt chính giữa hai chế độ là 0 phút so với tối đa 30 hoặc 45 phút. ``Học tập'' ở đây là ứng dụng được xếp vào nhóm học tập.
+
+\section{Mô hình dữ liệu và thu nhỏ dữ liệu}
+\label{sec:data}
+CSDL máy chủ có 13 bảng, theo quan hệ \emph{1 phụ huynh : n trẻ : m thiết bị}, mỗi trẻ một chính sách. Luật ứng dụng và luật web là các cột JSON của \texttt{policies}.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[e/.style={draw=ogknavy, fill=ogknavy!4, rounded corners=2pt, font=\scriptsize\ttfamily, minimum width=2.9cm, minimum height=0.55cm, align=center},
+  x2/.style={e, draw=ogkteal, fill=ogkteal!9}, r/.style={-{Latex[length=1.6mm]}, line width=0.6pt}]
+  \node[e] (u) at (0,0) {users};
+  \node[e] (c) at (4.2,0) {children};
+  \node[e] (p) at (8.4,0.8) {policies};
+  \node[e] (ec) at (8.4,0) {enrollment\_codes};
+  \node[e] (d) at (8.4,-0.8) {devices};
+  \node[e] (ev) at (12.6,-0.4) {events};
+  \node[e] (ur) at (12.6,-1.2) {unlock\_requests};
+  \node[e] (al) at (4.2,-1.2) {audit\_logs};
+  \node[x2] (pr) at (0,-0.8) {password\_resets};
+  \node[x2] (no) at (0,-2.1) {notifications};
+  \node[x2] (rm) at (4.2,-2.1) {reminders};
+  \node[x2] (ts) at (8.4,-2.1) {tasks};
+  \node[x2] (pm) at (12.6,-2.1) {parent\_messages};
+  \draw[r] (u) -- node[above,font=\tiny]{1:n} (c);
+  \draw[r] (c.east) -- (p.west); \draw[r] (c) -- (ec); \draw[r] (c.east) -- (d.west);
+  \draw[r] (d.east) -- (ev.west); \draw[r] (d.east) -- (ur.west);
+  \draw[r] (c) -- (al); \draw[r] (u) -- (pr);
+\end{tikzpicture}
+\caption{Quan hệ chính giữa 13 bảng (ô xanh lá: bảng cho tính năng làm thêm). Hình lược bớt một số khóa ngoại: \texttt{events}, \texttt{unlock\_requests}, \texttt{notifications}, \texttt{reminders}, \texttt{tasks}, \texttt{parent\_messages} đều gắn với \texttt{children}.}
+\end{figure}
+
+\sloppy\noindent Bảng \texttt{events} lưu đúng 7 trường nghiệp vụ của đề: \texttt{ts, device\_id, child\_id, type, subject, duration\_sec, policy\_id}; ngoài ra có khóa kỹ thuật (\texttt{id}, \texttt{idempotency\_key}). Trường \texttt{type} thuộc 9 giá trị: \texttt{app\_start, app\_stop, domain\_query, blocked\_app, blocked\_domain, quota\_warning, locked, unlock\_request, override\_granted}. Server có 7 router (\texttt{auth, enroll, policy, telemetry, reports, features, admin}).\par
+
+% ==============================================================================
+\chapter{Thực hiện kỹ thuật hệ thống \& mạng}
+
+\section{Dịch vụ Windows, Session 0 và IPC cục bộ}
+\label{sec:svc}
+\noindent\emph{\textbf{Ý chính:} phần cần quyền cao chạy dưới dạng dịch vụ Windows để trẻ không tắt được; phần trẻ nhìn thấy chạy bằng chính tài khoản của trẻ; hai bên nói chuyện qua một kênh nội bộ có mật khẩu ngẫu nhiên (token).}\par
+\textbf{Dịch vụ và Session 0.} Từ Windows Vista, dịch vụ chạy trong Session 0, tách khỏi màn hình người dùng, nên không đọc được cửa sổ đang dùng hay khóa phiên của trẻ. OGK tách thành:
+\begin{enumerate}[leftmargin=1cm,itemsep=0pt]
+  \item \textbf{Dịch vụ} (\texttt{LocalSystem}): đặt ACL, trỏ DNS card mạng về 127.0.0.1 khi agent chạy và trả lại khi agent dừng. SCM được cấu hình khởi động lại sau 5 giây khi dịch vụ lỗi.
+  \item \textbf{Tiến trình agent trong phiên của trẻ:} dịch vụ lấy phiên đang hoạt động bằng \texttt{WTSGetActiveConsoleSessionId}, nhân bản token \emph{của chính nó} (\texttt{DuplicateTokenEx}), đổi \texttt{TokenSessionId} rồi gọi \texttt{CreateProcessAsUser}. Agent chạy đúng phiên với quyền SYSTEM nên tài khoản thường không kết thúc được; cứ 5 giây dịch vụ kiểm tra và chạy lại nếu agent đã thoát.
+  \item \textbf{Giao diện trẻ:} tiến trình riêng (pywebview, pystray). Dịch vụ mở nó bằng token \emph{của trẻ} (\texttt{WTSQueryUserToken}), không dùng token SYSTEM, và mở lại nếu bị tắt, nên biểu tượng khay tự có khi trẻ đăng nhập (NT1).
+\end{enumerate}
+
+\textbf{IPC cục bộ} tại \texttt{127.0.0.1:18153}:
+\begin{itemize}[leftmargin=1cm,itemsep=0pt]
+  \item mọi đường dẫn \path{/ipc/*} cần header \texttt{X-Local-IPC-Token}; token ngẫu nhiên 192 bit, so sánh thời gian hằng;
+  \item kiểm tra header \texttt{Host} (chỉ \texttt{localhost}/\texttt{127.0.0.1}) để chống DNS rebinding; giới hạn kích thước và thời gian chờ của yêu cầu;
+  \item \texttt{icacls} chỉ cho \texttt{SYSTEM} và \texttt{Administrators} toàn quyền trên thư mục dữ liệu; riêng thư mục \texttt{public/} chứa \texttt{ipc.json} cho nhóm Users quyền đọc.
+\end{itemize}
+
+\textbf{Chống chạy ẩn (F5).} Giao diện trẻ phải báo ``biểu tượng đang hiển thị'' qua \path{/ipc/tray-status}. Nếu biểu tượng không hiển thị được, hoặc quá 180 giây không có báo cáo, agent gửi tín hiệu cho phụ huynh rồi tự dừng và thoát bằng mã riêng. Dịch vụ mở lại giao diện và thử tối đa 3 lần liên tiếp; vẫn thất bại thì để agent dừng, trả DNS card mạng về như cũ và chỉ thử lại sau 30 phút hoặc khi đăng nhập lại. Lúc chưa ai đăng nhập thì không tính là thất bại. Cách này giữ đúng yêu cầu ``không hiện được biểu tượng thì tự dừng'' mà không để bộ lọc bị tắt vĩnh viễn.
+
+\textbf{Điều kiện cài đặt.} Script cài đặt bắt buộc HTTPS khi máy chủ ở máy khác và từ chối thư mục mã mà người dùng thường ghi được (mã ở đó chạy bằng SYSTEM). Python phải cài cho mọi người dùng; tài khoản của trẻ là tài khoản thường.
+
+\section{DNS Proxy UDP/TCP và kiểm soát mạng}
+\label{sec:dns}
+\noindent\emph{\textbf{Ý chính:} mọi chương trình muốn vào một trang web đều phải hỏi địa chỉ của tên miền. OGK trả lời câu hỏi đó thay DNS thật, nên chặn được mọi trình duyệt dùng DNS hệ thống mà không cần đọc nội dung truy cập.}\par
+Proxy dùng thư viện \texttt{dnslib}, nghe cả UDP lẫn TCP cổng 53 (Windows thử lại bằng TCP khi phản hồi bị cắt). Tối đa 32 luồng xử lý và 512 yêu cầu chờ; gói UDP vượt trần bị bỏ để máy khách tự gửi lại. Thứ tự đánh giá tên miền (khớp đầu tiên thắng):
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Thứ tự ưu tiên của bộ luật DNS (hàm \texttt{evaluate\_domain}).}
+\begin{tabularx}{\textwidth}{@{} C{0.9cm} L{4.8cm} Y @{}}
+\toprule
+\textbf{Bậc} & \textbf{Luật} & \textbf{Phản hồi} \\
+\midrule
+1 & Miễn chặn vĩnh viễn (NT6), sau đó danh sách cho phép của phụ huynh & Chuyển tiếp lên DNS thượng nguồn \\
+2 & SafeSearch (Google, YouTube, Bing, DuckDuckGo), chỉ khớp \emph{chính xác} tên miền tìm kiếm/trình phát & Trả IP ép an toàn, ví dụ 216.239.38.120 cho Google \\
+3 & Tên miền canary của DoH & Chặn; trả \texttt{NXDOMAIN} khi hỏi đúng tên canary \\
+4 & Danh sách chặn riêng của phụ huynh, kèm mọi tên miền con & Sinkhole về 127.0.0.1 \\
+5 & NC-6: giờ tập trung, nếu đang bật (tạm chặn giải trí, mạng xã hội, trò chơi để trẻ học) & Sinkhole \\
+6 & Nhóm phân loại đang bị chặn (gồm điểm cuối DoH) & Sinkhole \\
+7 & Còn lại & Chuyển tiếp (mặc định 1.1.1.1) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent Không ép SafeSearch cho tên miền con của Google để tránh làm hỏng Gmail, Classroom hay Docs. Với tên bị chặn hoặc bị ép IP, truy vấn không phải loại A nhận câu trả lời rỗng, nhằm không rò qua IPv6.
+
+\textbf{Trang giải thích.} Máy chủ nhỏ đa luồng tại 127.0.0.1, cổng 80 (HTTP) và 443 (HTTPS với chứng chỉ tự ký), hiển thị tên miền, lý do, người đặt luật và nút gửi yêu cầu. Nhóm không cài CA gốc giả vào máy trẻ.
+
+\textbf{Phân loại và mặc định 6--11 tuổi.} Sáu nhóm theo đề là giáo dục, giải trí, mạng xã hội, trò chơi, không phù hợp lứa tuổi và \emph{chưa phân loại} (mọi tên miền không có trong bảng). Chính sách mặc định cho 6--11 tuổi chặn mạng xã hội, trò chơi, nội dung không phù hợp và DoH; hạn mức 60 phút ngày thường, 120 phút cuối tuần, giới nghiêm 22:00--06:00.
+
+\section{Đếm giờ, nhận diện ứng dụng và chống chỉnh đồng hồ}
+\label{sec:time}
+\noindent\emph{\textbf{Ý chính:} cứ 2 giây agent xem trẻ đang dùng chương trình nào; chỉ cộng giờ khi trẻ thực sự dùng máy; nhận ra tệp bị đổi tên bằng ``dấu vân tay'' của nội dung tệp; và không tin đồng hồ hệ thống khi nó bị chỉnh.}\par
+\textbf{Đếm thời gian thực.} Cứ 2 giây, agent lấy cửa sổ tiền cảnh. Thời gian không được tính khi màn hình khóa (\texttt{GetForegroundWindow} trả về 0, hoặc tiến trình là \texttt{LockApp}/\texttt{LogonUI}) hay khi \texttt{GetLastInputInfo} cho thấy không có thao tác từ 300 giây trở lên. Hạn mức ngày tính cho giải trí, trò chơi, mạng xã hội, nội dung không phù hợp và ứng dụng chưa phân loại (gồm trình duyệt); học tập và tiến trình hệ thống không bị trừ.
+
+\textbf{Thực thi hạn mức.} Có cấu hình riêng ngày thường và cuối tuần, lịch tuần $7\times 48$ ô 30 phút và giờ giới nghiêm. Agent cảnh báo ở 10, 5, 1 phút, cho 60 giây ân hạn rồi gọi \texttt{LockWorkStation()}; nếu trẻ mở khóa khi vẫn hết giờ, máy bị khóa lại (giãn cách tối thiểu 10 giây). Phụ huynh xếp một ứng dụng vào nhóm theo tên tiến trình (mã băm là tùy chọn), kể cả ứng dụng không có trong danh sách mặc định. Ngân sách theo nhóm đếm độc lập; khi một nhóm hết ngân sách (ví dụ trò chơi), chỉ ứng dụng thuộc nhóm đó bị đóng. Khóa máy và đóng ứng dụng chỉ chạy thật khi bật \texttt{-{}-enforce}; mặc định là chế độ thử để an toàn khi phát triển.
+
+\textbf{Nhận diện bằng SHA-256.} Agent băm tệp thực thi và lưu đệm theo bộ khóa $(\texttt{đường dẫn},\ \texttt{mtime},\ \texttt{kích thước})$. Mã băm được đối chiếu \emph{trước} tên tiến trình, nên đổi tên tệp bị chặn không làm mất nhận diện; ngược lại, tệp hợp lệ đã biết mã băm không bị chặn oan vì mang tên giả. Khi chặn, agent kết thúc tiến trình và mở hộp thoại giải thích ở luồng riêng.
+
+\textbf{Neo đồng hồ đơn điệu.} Agent lưu một mốc $(\tau_0, m_0)$ gồm giờ hệ thống và \texttt{time.monotonic()}. Giờ tin cậy và điều kiện phát hiện là:
+\begin{equation}
+\tau_{\text{tin cậy}}=\tau_0+(m-m_0), \qquad \big|\tau_{\text{hệ thống}}-\tau_{\text{tin cậy}}\big|>60\ \text{giây}
+\end{equation}
+Ngày, lịch và hạn mức dùng $\tau_{\text{tin cậy}}$, nên chỉnh giờ khi agent đang chạy không làm quota tăng; việc lệch được ghi thành sự kiện và báo phụ huynh. Trạng thái được lưu định kỳ 30 giây. Khi khởi động lại, nếu giờ hệ thống thấp hơn mốc đã lưu quá 120 giây, agent tiếp tục dùng mốc cũ. Trường hợp chỉnh giờ \emph{tới} rồi khởi động lại được xử lý bằng \texttt{server\_time} trong phản hồi nhịp tim: nếu đồng hồ tin cậy lệch quá 120 giây, agent lấy giờ máy chủ, cộng trả bộ đếm đã lưu của đúng ngày đó và ghi sự kiện. Mỗi lần chỉnh giờ chỉ được báo một lần.
+
+\section{Ghi sự kiện bất đồng bộ vào SQLite WAL}
+\label{sec:writer}
+\noindent\emph{\textbf{Ý chính:} việc lọc web phải trả lời ngay, nên sự kiện được xếp vào hàng đợi rồi một luồng khác ghi xuống đĩa sau.}\par
+Nếu ghi đĩa ngay trong đường xử lý DNS, mỗi truy vấn phải chờ mở CSDL và mã hóa. Vì thế \texttt{AsyncEventWriter} chỉ đưa sự kiện vào hàng đợi trong RAM; luồng nền ghi mỗi 0,25 giây, tối đa 500 sự kiện trong một giao dịch. Hàng đợi có trần 50\,000; khi đầy, sự kiện cũ nhất bị bỏ và được đếm lại.
+
+\section{Giao diện phụ huynh và giao diện của trẻ}
+\label{sec:ui}
+\noindent\emph{\textbf{Ý chính:} phụ huynh điều khiển bằng trang web; trẻ có cửa sổ riêng trên máy để xem còn bao nhiêu giờ, vì sao bị chặn, và gửi phản hồi.}\par
+Web phụ huynh có các trang tổng quan, hoạt động (biểu đồ theo ngày/tuần, top 10 ứng dụng, top 10 tên miền, số lần bị chặn), chính sách (lưới $7\times 48$, luật ứng dụng), thiết bị, yêu cầu, nhiệm vụ, lời nhắn khẩn và nhật ký. Cửa sổ của trẻ hiển thị thời gian còn lại, mục ``Hôm nay con đã dùng gì'', nút xin thêm giờ, báo chặn nhầm, trạng thái yêu cầu và nhật ký đổi luật. Mục báo cáo của trẻ có hai chế độ ``Hôm nay'' (từ 0 giờ) và ``7 ngày'': thời lượng theo ngày, top ứng dụng, top tên miền và số lần bị chặn, tính từ bộ đệm của chính máy đó nên xem được khi mất mạng.
+
+\textbf{Lời nhắn khẩn.} Phụ huynh gửi tối đa 300 ký tự; server lưu lại rồi đẩy tín hiệu \texttt{SYNC\_MESSAGES} qua WebSocket, agent tải nội dung bằng token thiết bị (máy đang tắt nhận ở nhịp tim sau). Cửa sổ của trẻ được đưa lên, hiện hộp thoại chỉ đóng được bằng một câu trả lời soạn sẵn, và được đưa lên lại mỗi 60 giây nếu chưa xác nhận. Đây là kênh một chiều chỉ có chữ, không dùng micro hay camera.
+
+\anh{images/dashboard.png}{Web Dashboard của phụ huynh.}
+\anh{images/child.png}{Giao diện dành cho trẻ.}
+\anh{images/block.png}{Trang giải thích khi chặn website.}
+
+% ==============================================================================
+\chapter{An ninh, mật mã \& Quyền riêng tư}
+
+\section{Mô hình đe dọa}
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{Bảy kịch bản đe dọa và biện pháp giảm thiểu.}
+\begin{tabularx}{\textwidth}{@{} L{4.4cm} Y @{}}
+\toprule
+\textbf{Kịch bản} & \textbf{Biện pháp} \\
+\midrule
+Tắt agent bằng Task Manager & Agent mang quyền SYSTEM; dịch vụ chạy lại; SCM recovery \\
+Chỉnh lùi đồng hồ & Neo đơn điệu, mốc lưu trong CSDL, báo phụ huynh \\
+Đổi tên tệp trò chơi & Đối chiếu SHA-256 \\
+Bật DoH, VPN, proxy & Canary, chặn điểm cuối; tùy chọn tường lửa; phát hiện và báo \\
+Sửa hoặc phát lại chính sách & HMAC-SHA256, chống hạ phiên bản \\
+Nghe lén, giả mạo máy chủ & TLS 1.2+, ghim chứng chỉ \\
+IDOR, CSRF trên web & Kiểm quyền sở hữu khi truy vấn; token CSRF cho thao tác ghi \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Mật mã ứng dụng}
+\label{sec:crypto}
+\begin{itemize}[leftmargin=1cm,itemsep=0pt]
+  \item \textbf{Mật khẩu:} tối thiểu 10 ký tự, băm Argon2id (\texttt{time\_cost}=2, bộ nhớ 64 MiB, song song 2, muối 16 byte).
+  \item \textbf{TOTP} theo RFC 6238: HMAC-SHA1, 6 chữ số, chu kỳ 30 giây, cho lệch $\pm 1$ bước, có chống dùng lại mã.
+  \item \textbf{Kênh truyền:} TLS 1.2 trở lên. Khi đặt mã ghim, agent so SHA-256 của \emph{toàn bộ chứng chỉ} (dạng DER) ngay trên kết nối đang dùng, trước khi gửi token. Đổi chứng chỉ thì phải cập nhật mã ghim. Chế độ HTTP chỉ dành cho phát triển.
+  \item \textbf{Bí mật trên server:} khóa HMAC thiết bị và khóa TOTP mã hóa AES-256-GCM, nonce ngẫu nhiên 96 bit; khóa chủ và khóa JWT lấy từ biến môi trường hoặc \texttt{.env}, không ghi trong mã.
+  \item \textbf{Bí mật trên agent:} token và khóa HMAC mã hóa AES-256-GCM; khóa ngẫu nhiên 32 byte được bọc bằng DPAPI \emph{phạm vi máy}. Phạm vi này ngăn việc chép sang máy khác để giải mã; ACL trên tệp khóa là lớp bảo vệ đi kèm.
+\end{itemize}
+
+\section{Phiên làm việc và phân quyền (F5)}
+\label{sec:session}
+\begin{itemize}[leftmargin=1cm,itemsep=0pt]
+  \item Cookie phiên \texttt{HttpOnly}, \texttt{SameSite=Lax}, thêm \texttt{Secure} khi chạy HTTPS; hạn 12 giờ. Server giữ danh sách phiên còn hiệu lực nên đăng xuất và đặt lại mật khẩu hủy được phiên. Thao tác ghi xác thực bằng cookie bắt buộc có \texttt{X-CSRF-Token}.
+  \item Sai mật khẩu 5 lần thì khóa tạm 15 phút. Giới hạn theo IP mỗi phút: đăng nhập 20, đăng ký 10, ghép đôi 10, quên mật khẩu 5, toàn bộ API 600.
+  \item Server gửi các header bảo mật (\texttt{nosniff}, \texttt{X-Frame-Options}, CSP và \texttt{no-store} cho API); có tùy chọn ép HTTPS; chỉ gửi HSTS khi dùng HTTPS và tên máy chủ không phải \texttt{localhost}.
+  \item \textbf{Vai trò:} \texttt{parent} dùng phiên đăng nhập; \texttt{child-view} dùng token riêng chỉ để đọc báo cáo, chính sách, nhật ký; \texttt{admin} chỉ quản trị hệ thống (số liệu tổng hợp, mở khóa tài khoản bị khóa tạm). Theo quyền tối thiểu, \texttt{admin} \emph{không} bỏ qua kiểm tra sở hữu nên không đọc được dữ liệu trẻ nhà khác; vai trò chỉ gán được bằng script \path{set_role.py} trên máy chủ. Thiết bị dùng token riêng, chỉ truy cập được hồ sơ trẻ của mình.
+  \item Mọi truy cập hồ sơ trẻ đi qua hàm kiểm tra quyền sở hữu ở server, không dựa vào việc ẩn nút trên giao diện.
+\end{itemize}
+
+\section{Quyền riêng tư và PRIVACY.md (NT2, F3)}
+\label{sec:privacy}
+\begin{table}[H]
+\centering\footnotesize
+\caption{Bảy trường nghiệp vụ của bảng \texttt{events}; lưu tối đa 90 ngày, phụ huynh và trẻ đều được xem.}
+\begin{tabularx}{\textwidth}{@{} L{2.6cm} Y @{}}
+\toprule
+\textbf{Trường} & \textbf{Mục đích và giới hạn} \\
+\midrule
+\texttt{ts} & Thời điểm (Unix, giây), dùng vẽ biểu đồ ngày, tuần, giờ \\
+\texttt{device\_id} & Phân biệt các máy của cùng một trẻ \\
+\texttt{child\_id} & Gắn dữ liệu với đúng hồ sơ và quyền sở hữu \\
+\texttt{type} & Một trong 9 loại sự kiện \\
+\texttt{subject} & Tên ứng dụng, tên miền cấp hai hoặc mã tín hiệu ngắn; không URL đầy đủ, không tiêu đề cửa sổ \\
+\texttt{duration\_sec} & Thời lượng dùng cho thống kê và hạn mức \\
+\texttt{policy\_id} & Đối chiếu sự kiện với chính sách đang áp dụng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent Ví dụ \texttt{portal.fit.hcmus.edu.vn/login?id=1} chỉ được lưu là \texttt{hcmus.edu.vn}. Các bảng còn lại được liệt kê theo dạng trường -- mục đích -- thời hạn -- người xem trong \path{PRIVACY.md} (Phụ lục~D).
+\begin{itemize}[leftmargin=1cm,itemsep=0pt]
+  \item Server xóa sự kiện, thông báo và lời nhắn quá 90 ngày khi khởi động và mỗi 6 giờ; agent cũng tự dọn sự kiện cũ trong bộ đệm.
+  \item Nút ``Xóa toàn bộ dữ liệu của con tôi'' xóa sự kiện, yêu cầu, thông báo, nhắc nhở, nhiệm vụ, lời nhắn trên server và gửi \texttt{WIPE\_LOCAL\_CACHE} cho agent. Nhật ký kiểm toán được giữ và ghi thêm chính thao tác xóa. Máy đang ngoại tuyến lúc xóa vẫn thực hiện khi kết nối lại, kể cả sau khi server khởi động lại: mốc xóa lấy từ nhật ký trong CSDL và được gửi trong mỗi nhịp tim (\texttt{data\_wiped\_ts}); agent xóa dữ liệu cũ hơn mốc này trước khi đồng bộ, còn server không nhận lại sự kiện và yêu cầu cũ.
+  \item Mỗi thay đổi luật được ghi: ai, lúc nào, IP, giá trị cũ và mới; trẻ được xem. Với lời nhắn khẩn, nhật ký chỉ ghi mã tin, không chép nội dung.
+  \item \textbf{Thư điện tử (tùy chọn):} khi chưa cấu hình SMTP, thư chỉ được ghi vào \path{backend/outbox/}. Khi bật, thư đặt lại mật khẩu và thông báo (có thể chứa tên trẻ, tên máy) đi qua nhà cung cấp SMTP, ví dụ Gmail, tới email phụ huynh. Cấu hình mặc định để tắt.
+\end{itemize}
+
+% ==============================================================================
+\chapter{Kiểm thử, nghiệm thu \& Kịch bản demo}
+
+\section{Kiểm thử tự động}
+Kết quả chạy ngày 29/11/2026:
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{Kết quả các bộ kiểm thử tự động.}
+\begin{tabularx}{\textwidth}{@{} L{4.7cm} Y C{2.6cm} @{}}
+\toprule
+\textbf{Bộ kiểm thử} & \textbf{Phạm vi} & \textbf{Kết quả} \\
+\midrule
+\texttt{test\_agent\_fixes} & Hồi quy các lỗi của agent & 39/39 \\
+\texttt{test\_advanced\_features} & Tính năng làm thêm phía agent & 18/18 \\
+\texttt{test\_tester\_fixes} & Lỗi do người kiểm thử báo & 10/10 \\
+\texttt{test\_child\_view} & Dữ liệu và giao diện của trẻ & 13/13 \\
+\path{test_requirement_gaps} & Giao diện trẻ, báo cáo, lời nhắn, phân loại, đồng hồ, chống chạy ẩn, xóa dữ liệu & 22/22 \\
+\texttt{test\_dns}, \texttt{test\_monitor} & DNS proxy, giám sát tiến trình & 8/8, 5/5 \\
+\texttt{test\_backend} & API, xác thực, IDOR, CSRF, TLS, tính năng làm thêm & 50/50 \\
+\texttt{e2e\_with\_backend} & Agent thật nối server thật & 49/49 kiểm tra \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent Tổng cộng 165 ca (115 agent, 50 backend), cùng 49 kiểm tra đầu--cuối; \texttt{vite build} thành công và \texttt{eslint} đạt trên 5 tệp web được kiểm. Trong kiểm tra đầu--cuối trên cùng một máy, lời nhắn khẩn tới agent sau 0,10 giây.
+
+\section{Nghiệm thu F1--F5}
+\label{sec:accept}
+\textbf{Môi trường.} Máy chủ: Ryzen 7 8745HS, RAM 16 GB, Windows 11, Python 3.14.0. Máy khách: máy ảo Windows 11 26H2, 4 vCPU, RAM 4 GB; dịch vụ cài bằng quyền quản trị, phiên thử đăng nhập tài khoản người dùng thường. Bảng~\ref{tab:accept} gồm số liệu nhóm đo thủ công trên môi trường này.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{Kết quả đo nghiệm thu.}
+\label{tab:accept}
+\begin{tabularx}{\textwidth}{@{} L{4.1cm} Y L{3.2cm} C{1.7cm} @{}}
+\toprule
+\textbf{Tiêu chí} & \textbf{Phương pháp đo} & \textbf{Kết quả} & \textbf{Đánh giá} \\
+\midrule
+F1: ngoài lịch $7\times 48$, khóa trong 5 giây & Tắt ô 30 phút hiện tại trên Dashboard, đo tới lúc khóa & 2,16 giây & Đạt \\
+F1: sai số không quá $\pm 30$ giây mỗi giờ & Đối chiếu đồng hồ bấm tay 1 giờ, có nghỉ hơn 5 phút & $\pm 9{,}5$ giây & Đạt \\
+F1: lùi đồng hồ 3 giờ, quota không tăng & Chỉnh lùi giờ máy ảo, kiểm quota & Quota không đổi & Đạt \\
+F2: đổi tên tệp vẫn nhận diện & Đổi \texttt{notepad.exe} thành \texttt{game.exe} & Vẫn bị chặn & Đạt \\
+F2: chặn ít nhất 95\% của 50 tên miền & \texttt{dnsq.py} tới 127.0.0.1:53 (Phụ lục A) & 50/50 (100\%) & Đạt \\
+F2: 0 dương tính giả trên 20 tên miền giáo dục & \texttt{dnsq.py} (Phụ lục A) & 0/20 bị chặn & Đạt \\
+F4: lệnh khẩn trong 5 giây & Từ lúc bấm \texttt{LOCK\_NOW} / \texttt{ADD\_TIME} tới khi agent thực thi & 1,2 giây / 3,47 giây & Đạt \\
+F4: chính sách có hiệu lực trong 60 giây & Đổi trên web, đo tới khi agent xác minh HMAC & 9,1 giây & Đạt \\
+F4: từ chối chính sách bị sửa, chống hạ phiên bản & Script nghiệm thu & Bị từ chối đúng & Đạt \\
+Bộ nhớ agent (ngưỡng 40 MB) & Cột Memory trên Task Manager máy ảo & 12,9 MB & Đạt \\
+Độ trễ DNS tăng thêm (trung vị / p95) & 1000 truy vấn bằng script & 1,24 / 41,29 ms & Ghi nhận \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent Kết quả script ngày 03/11/2026 (Phụ lục~B, cổng 10199) dùng bộ tên miền khác: 50/50 tên mô phỏng bị chặn, 0/20 dương tính giả, 5/5 điểm cuối DoH bị chặn, \texttt{www.google.com} trả 216.239.38.120 và \texttt{mail.google.com} không bị ép. Ngày 29/11, hai bộ ở Phụ lục~A được đối chiếu lại với bộ luật hiện tại (chính sách 6--11 tuổi): chặn 50/50, dương tính giả 0/20.
+
+\section{Bộ phân loại và dữ liệu kiểm thử}
+\label{sec:class}
+Bảng phân loại đầy đủ ở Phụ lục~C, xuất trực tiếp từ mã, có \textbf{267 mục không trùng}: 223 tên miền (giáo dục 50, giải trí 32, mạng xã hội 26, trò chơi 30, không phù hợp lứa tuổi và cờ bạc 70, điểm cuối DoH 15) và 44 ứng dụng (học tập 25, giải trí và trò chơi 19). Luật \texttt{*.tên miền} được gộp với tên gốc; nhóm thứ sáu ``chưa phân loại'' là mặc định cho mục ngoài bảng. Tên miền không phù hợp và cờ bạc là tên mô phỏng dưới \texttt{example}, \texttt{test}, \texttt{invalid} (RFC 2606). Hai bộ kiểm thử ở Phụ lục~A chỉ dùng địa chỉ công khai, không có nội dung người lớn.
+
+\section{Năm kịch bản trình diễn}
+\begin{enumerate}[leftmargin=1.2cm,itemsep=1pt,label=\textbf{D\arabic*.}]
+  \item \textbf{Đếm ngược và ân hạn:} đặt quota ngắn, quan sát cảnh báo 10, 5, 1 phút, 60 giây ân hạn, khóa máy.
+  \item \textbf{Lọc web:} vào tên miền bị chặn để xem trang giải thích; kiểm SafeSearch bằng \texttt{nslookup} và trình duyệt; đổi tên một ứng dụng bị chặn.
+  \item \textbf{Đối thoại hai chiều:} trẻ xin thêm 15 phút, phụ huynh duyệt, máy trẻ nhận qua WebSocket; thử thêm từ chối kèm lời nhắn.
+  \item \textbf{Chịu lỗi:} ngắt mạng, tiếp tục dùng, nối lại và kiểm sự kiện không trùng; sửa gói chính sách để thấy HMAC từ chối.
+  \item \textbf{Minh bạch:} trẻ xem nhật ký đổi luật; phụ huynh xóa toàn bộ dữ liệu, kiểm cả server lẫn bộ đệm máy trẻ.
+\end{enumerate}
+\noindent Các thao tác khóa máy, đổi DNS và tường lửa chỉ thực hiện trên máy ảo có snapshot.
+
+% ==============================================================================
+\chapter{Các điểm mới so với đề bài}
+Chương này chỉ liệt kê phần \emph{vượt yêu cầu bắt buộc}. Các nguyên tắc NT1--NT6 và mục BẮT BUỘC không được tính là điểm mới. Mã NC là mã nội bộ của nhóm cho tính năng nâng cao; số thứ tự theo lúc lập kế hoạch nên không trình bày theo thứ tự số.
+
+\section{Mở rộng quản lý thời gian}
+\begin{itemize}[leftmargin=1cm,itemsep=1pt]
+  \item \textbf{Ngân sách theo nhóm ứng dụng} (mục NÊN CÓ). Một hạn mức chung không phân biệt học và chơi; agent đếm riêng từng nhóm và chỉ đóng ứng dụng của nhóm đã hết.
+  \item \textbf{NC-7: Nhiệm vụ thưởng giờ} (mục CÓ THÌ TỐT). Phụ huynh giao việc kèm số phút thưởng. Trẻ báo ``đã xong'', chỉ khi phụ huynh duyệt mới cộng phút; cập nhật có điều kiện chống duyệt hai lần (trả 409).
+  \item \textbf{NC-6: Giờ tập trung.} Một khoảng thời gian dành riêng cho việc học, do phụ huynh hoặc trẻ bật. Chặn tạm giải trí, mạng xã hội, trò chơi; học tập và danh sách NT6 vẫn dùng được; phiên được lưu qua lần khởi động lại; trẻ không dừng được phiên do phụ huynh đặt.
+  \item \textbf{NC-4: Nhắc việc và nhắc nghỉ mắt.} Đếm ngược tới hạn một việc cần làm và nhắc nghỉ sau khi dùng máy liên tục. Nhắc nhở do trẻ tự đặt chỉ lưu trên máy (đúng tinh thần NT2). Nhắc nhở không tự khóa máy.
+  \item \textbf{NC-1: Mức giải trí khi mất kết nối} (mục~\ref{sec:safeedu}). Phụ huynh đặt trước số phút áp dụng khi chính sách hết hạn, làm sâu câu hỏi fail-open/fail-closed.
+\end{itemize}
+
+\section{Phát hiện và hạn chế lách luật}
+\begin{itemize}[leftmargin=1cm,itemsep=1pt]
+  \item \textbf{NC-10: Chặn DoH/DoT bằng Windows Firewall.} Ngăn DNS mã hóa đi vòng qua bộ lọc (tùy chọn \texttt{-{}-block-doh}). Tạo các luật \texttt{OGK-DoH-*}: chặn cổng 443 tới điểm cuối đã biết và cổng 853; gỡ luật khi dừng agent.
+  \item \textbf{NC-9: Phát hiện lách luật.} Nhận ra khi máy bật VPN, bật proxy hoặc bị đổi DNS. Dựa trên ba loại tín hiệu, báo cho phụ huynh và cho trẻ biết; chỉ đọc trạng thái, không tự gỡ. Khi cài dạng dịch vụ, agent còn báo phụ huynh nếu tài khoản đang đăng nhập thuộc nhóm Administrators.
+\end{itemize}
+
+\section{Hỗ trợ phụ huynh và bảo mật tài khoản}
+\begin{itemize}[leftmargin=1cm,itemsep=1pt]
+  \item \textbf{Lời nhắn khẩn} (mục 3.5). Phụ huynh nhắn bất cứ lúc nào và biết tin đã tới máy, đã đọc hay chưa; trẻ trả lời bằng ba câu soạn sẵn, riêng ``cần nói chuyện'' gửi thêm thông báo. Nhóm cố ý không làm cuộc gọi tự kết nối vì nó cho phép nghe trong phòng của trẻ.
+  \item \textbf{NC-5: Thông báo cho phụ huynh.} Gồm các việc: yêu cầu mới, báo xong việc, máy mất kết nối quá 10 phút, chỉnh đồng hồ, agent dừng, chính sách hết hạn, lách luật; mỗi loại không lặp quá một lần mỗi giờ trên cùng thiết bị hoặc trẻ.
+  \item \textbf{NC-3: Xuất báo cáo.} Tải số liệu ra tệp để lưu hoặc xem lại: xuất CSV đọc được tiếng Việt trong Excel; in hoặc lưu PDF báo cáo.
+  \item \textbf{NC-8: Gợi ý chính sách.} Đề xuất chỉnh hạn mức bằng luật cố định trên số liệu 7 ngày, không dùng AI; mỗi gợi ý nêu bằng chứng, chỉ áp dụng khi phụ huynh bấm.
+  \item \textbf{NC-2: Xác thực hai lớp.} Ngoài mật khẩu, phụ huynh nhập mã TOTP (điểm cộng trong đề); có mã QR để thiết lập.
+  \item \textbf{NC-11a: Quên mật khẩu.} Đặt lại qua liên kết gửi tới email; token chỉ lưu bản băm, dùng một lần, hạn 30 phút; tài khoản bật TOTP vẫn phải nhập mã; liên kết không lấy từ header \texttt{Host}/\texttt{Origin}; đặt lại xong thì hủy mọi phiên cũ.
+\end{itemize}
+
+\section{Làm sâu yêu cầu và bảng tra nhanh}
+Ngoài các mục trên, hệ thống có header bảo mật và tùy chọn ép HTTPS; trang giải thích chạy cả HTTP và HTTPS; heartbeat cho phụ huynh biết agent đang thực thi thật hay chạy chế độ thử; thiết bị bị thu hồi tự nhận biết và ngừng đồng bộ.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Phần làm thêm và bằng chứng (tên test tự động).}
+\begin{tabularx}{\textwidth}{@{} L{3.2cm} Y L{5.4cm} @{}}
+\toprule
+\textbf{Liên hệ với đề} & \textbf{Nhóm làm thêm} & \textbf{Bằng chứng} \\
+\midrule
+F1: NÊN CÓ, CÓ THÌ TỐT & Ngân sách theo nhóm; NC-7 (nhiệm vụ thưởng giờ) & \path{test_group_budget_*}, \path{test_nc7_*} \\
+Chính sách hết hạn & NC-1 (mức giải trí khi mất kết nối) & \path{test_nc1_nc4_policy_fields_signed} \\
+Không yêu cầu & NC-4 (nhắc việc), NC-6 (giờ tập trung) & \path{test_nc4_*}, \path{test_nc6_*} \\
+Xử lý DoH & NC-9 (phát hiện lách luật), NC-10 (tường lửa chặn DoH) & \path{test_nc9_*}, \path{test_nc10_*} \\
+Không yêu cầu & Lời nhắn khẩn & \path{test_parent_urgent_message_lifecycle} \\
+Không yêu cầu & NC-3 (xuất báo cáo), NC-8 (gợi ý chính sách) & \path{test_series_export_suggestions} \\
+Không yêu cầu & NC-5 (thông báo), NC-11a (quên mật khẩu) & \path{test_nc5_*}, \path{test_nc11a_*} \\
+TOTP là điểm cộng & NC-2 (xác thực hai lớp) & \path{test_be13_totp_is_enforced} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+% ==============================================================================
+\chapter{Hạn chế, hướng phát triển \& Kết luận}
+
+\section{Hạn chế và hướng phát triển}
+\label{sec:limits}
+\begin{itemize}[leftmargin=1cm,itemsep=0pt]
+  \item \textbf{Quyền quản trị:} trẻ thuộc nhóm Administrators hoặc khởi động hệ điều hành khác có thể vượt qua. Hệ thống cảnh báo phụ huynh chứ không tự hạ quyền tài khoản.
+  \item \textbf{Tiến trình SYSTEM trên màn hình trẻ:} agent mang token SYSTEM và mở hộp thoại trong phiên tương tác, làm tăng bề mặt leo thang đặc quyền. Hướng sửa: giữ phần đặc quyền trong dịch vụ, chuyển phần hiển thị sang tiến trình quyền thường.
+  \item \textbf{Chống chạy ẩn:} tín hiệu hiển thị biểu tượng dựa trên báo cáo qua IPC mà tài khoản trẻ đọc được token, nên có thể bị giả mạo. Nếu trẻ cố làm giao diện lỗi nhiều lần liên tiếp thì bộ lọc ngừng cho tới lần thử lại (tối đa 30 phút) hoặc lần đăng nhập sau; phụ huynh nhận thông báo agent dừng.
+  \item \textbf{Phân loại ứng dụng:} trình duyệt mặc định thuộc nhóm chưa phân loại nên bị trừ giờ giải trí, kể cả khi trẻ đang học trực tuyến. Phụ huynh có thể xếp trình duyệt vào nhóm học tập, nhưng khi đó toàn bộ thời gian duyệt web không bị trừ vì OGK không lưu URL hay tiêu đề cửa sổ (bộ lọc DNS vẫn hoạt động).
+  \item \textbf{Chính sách hết hạn:} gia đình mất kết nối chính đáng quá 7 ngày sẽ thấy giờ giải trí giảm.
+  \item \textbf{Đồng hồ:} việc phát hiện chỉnh giờ \emph{tới} rồi khởi động lại cần liên lạc được với máy chủ; khi máy ngoại tuyến, agent chỉ phát hiện chỉnh \emph{lùi}. Windows mặc định không cho tài khoản thường đổi giờ hệ thống.
+  \item \textbf{Mạng:} lọc DNS không chặn truy cập thẳng bằng IP; VPN và DoH chỉ được phát hiện hoặc giảm thiểu; trang HTTPS bị chặn sẽ báo lỗi chứng chỉ.
+  \item \textbf{Máy chủ:} phiên đăng nhập, hàng chờ lệnh và bộ đếm giới hạn tần suất nằm trong RAM, nên lệnh khẩn đang chờ (khóa, cộng giờ) mất khi server khởi động lại; chứng chỉ phòng lab là tự ký.
+  \item \textbf{Pháp lý:} hệ thống ghi nhận đồng ý của cha mẹ, không ghi nhận ý kiến đồng ý của trẻ. Việc triển khai thực tế phải theo quy định hiện hành về dữ liệu trẻ em.
+\end{itemize}
+\noindent\textbf{Hướng phát triển:} tách quyền giữa dịch vụ và phần hiển thị; lưu phiên và hàng chờ lệnh vào CSDL; bộ cài đặt; nhiều phụ huynh cùng quản lý một trẻ (NC-11b), phần cần thiết kế lại phân quyền và cách ghi nhận đồng ý; hỗ trợ hệ điều hành khác.
+
+\section{Kết luận}
+Nhóm đã xây dựng một hệ thống gồm agent Windows, máy chủ, web phụ huynh và giao diện cho trẻ, bao phủ các nhóm chức năng F1--F5 cùng một số tính năng làm thêm. Phần kỹ thuật hệ thống và mạng gồm dịch vụ Windows và phiên làm việc, DNS proxy UDP/TCP, nhận diện tiến trình bằng SHA-256, đồng hồ đơn điệu, đồng bộ chịu lỗi, WebSocket, TLS ghim chứng chỉ và chính sách ký HMAC. Các bộ kiểm thử tự động ở Chương 5 đều đạt, và các tiêu chí đo trong Bảng~\ref{tab:accept} đạt ngưỡng đặt ra.
+
+\section{Phân công và đóng góp thành viên}
+\begin{table}[H]
+\centering\footnotesize
+\caption{Phân công theo vai trò của nhóm.}
+\begin{tabularx}{\textwidth}{@{} L{3.9cm} Y C{2.0cm} @{}}
+\toprule
+\textbf{Thành viên} & \textbf{Phần việc phụ trách} & \textbf{Đóng góp} \\
+\midrule
+\textbf{Hứa Phước Duy} (trưởng nhóm), 25120182 & Agent: dịch vụ Windows, DNS proxy, giám sát tiến trình, đếm giờ, IPC, bộ đệm và đồng bộ; viết báo cáo chính. & \dien \\
+\textbf{Huỳnh Hải Đăng}, 25120002 & Máy chủ FastAPI, bảo mật, CSDL; giao diện web và giao diện máy trẻ (bản viết lại). & \dien \\
+\textbf{Trương Lâm Thành Danh}, 23120174 & Frontend/kiểm thử: chạy thử từ bản clone mới, kiểm lỗi, kiểm tính năng, cung cấp kết quả và ảnh. & \dien \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==============================================================================
+\section*{Tài liệu tham khảo}
+\addcontentsline{toc}{section}{Tài liệu tham khảo}
+\begin{enumerate}[leftmargin=1cm,itemsep=0pt,label={[\arabic*]}]
+\footnotesize
+  \item Đề bài đồ án ``Xây dựng ứng dụng hỗ trợ quản lý việc sử dụng máy tính của trẻ em''.
+  \item P. Mockapetris, \emph{RFC 1035: Domain Names -- Implementation and Specification}, 1987.
+  \item P. Hoffman, P. McManus, \emph{RFC 8484: DNS Queries over HTTPS (DoH)}, 2018.
+  \item D. Eastlake, A. Panitz, \emph{RFC 2606: Reserved Top Level DNS Names}, 1999.
+  \item I. Fette, A. Melnikov, \emph{RFC 6455: The WebSocket Protocol}, 2011.
+  \item H. Krawczyk và cộng sự, \emph{RFC 2104: HMAC: Keyed-Hashing for Message Authentication}, 1997.
+  \item D. M'Raihi và cộng sự, \emph{RFC 6238: TOTP: Time-Based One-Time Password Algorithm}, 2011.
+  \item A. Biryukov và cộng sự, \emph{RFC 9106: Argon2 Memory-Hard Function}, 2021.
+  \item\sloppy Microsoft Learn, tài liệu Win32 API: Services, Remote Desktop Services (WTS), \texttt{GetLastInputInfo}, \texttt{LockWorkStation}, DPAPI.
+  \item Chính phủ Việt Nam, \emph{Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân}.
+\end{enumerate}
+
+% ==============================================================================
+\needspace{0.4\textheight}
+\renewcommand{\thetable}{P.\arabic{table}}\setcounter{table}{0}
+\renewcommand{\chaptermark}[1]{}\markboth{Phụ lục}{}
+\phantomsection\addcontentsline{toc}{chapter}{Phụ lục: số liệu và tài liệu kèm theo}
+\needspace{8\baselineskip}
+\section*{Phụ lục A. Bộ tên miền đo trên máy ảo}
+\phantomsection\addcontentsline{toc}{section}{Phụ lục A. Bộ tên miền đo trên máy ảo}
+\label{app:A}
+\begin{table}[H]
+\centering\footnotesize
+\caption{20 tên miền giáo dục: địa chỉ đầu tiên trả về, (+n) là số địa chỉ còn lại.}
+\begin{tabularx}{\textwidth}{@{} L{3.7cm} Y L{3.7cm} Y @{}}
+\toprule
+\textbf{Tên miền} & \textbf{IP trả về} & \textbf{Tên miền} & \textbf{IP trả về} \\
+\midrule
+\texttt{loigiaihay.com} & 210.211.97.4 & \texttt{vndoc.com} & 104.26.3.101 (+2) \\
+\texttt{tailieu.vn} & 14.225.236.180 & \texttt{vied.vn} & 172.67.154.49 (+1) \\
+\texttt{vietjack.com} & 103.74.121.247 (+6) & \texttt{vnuhcm.edu.vn} & 103.88.121.211 \\
+\texttt{w3schools.com} & 76.223.115.82 (+1) & \texttt{moet.gov.vn} & 117.5.229.196 \\
+\texttt{cetqa.vnuhcm.edu.vn} & 118.69.123.136 & \texttt{shool.vnedu.vn} & 14.225.13.22 \\
+\texttt{vqa.moet.gov.vn} & 203.171.27.20 & \texttt{wikipedia.org} & 103.102.166.224 \\
+\texttt{oj.vnoi.info} & 104.21.86.239 (+1) & \texttt{violympic.vn} & 203.29.19.81 (+2) \\
+\texttt{duolingo.com} & 98.80.23.16 (+5) & \texttt{vio.edu.vn} & 103.160.85.93 (+5) \\
+\texttt{hcmus.edu.vn} & 123.21.32.1 & \texttt{hocmai.vn} & 104.26.4.172 (+2) \\
+\texttt{tinhoctre.vn} & 172.67.209.20 (+1) & \texttt{violet.vn} & 210.211.101.112 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+{\scriptsize\raggedright\setlength{\parskip}{2pt}\setlength{\parindent}{0pt}
+\textbf{50 tên miền bị hạn chế (trò chơi, mạng xã hội, điểm cuối DoH), cả 50 đều trả về 127.0.0.1:} \mbox{\ttfamily roblox.com}; \mbox{\ttfamily facebook.com}; \mbox{\ttfamily poki.com}; \mbox{\ttfamily messenger.com}; \mbox{\ttfamily y8.com}; \mbox{\ttfamily tiktok.com}; \mbox{\ttfamily friv.com}; \mbox{\ttfamily instagram.com}; \mbox{\ttfamily crazygames.com}; \mbox{\ttfamily twitter.com}; \mbox{\ttfamily miniclip.com}; \mbox{\ttfamily x.com}; \mbox{\ttfamily kongregate.com}; \mbox{\ttfamily threads.net}; \mbox{\ttfamily addictinggames.com}; \mbox{\ttfamily snapchat.com}; \mbox{\ttfamily armorgames.com}; \mbox{\ttfamily pinterest.com}; \mbox{\ttfamily newgrounds.com}; \mbox{\ttfamily reddit.com}; \mbox{\ttfamily coolmathgames.com}; \mbox{\ttfamily discord.com}; \mbox{\ttfamily agame.com}; \mbox{\ttfamily telegram.org}; \mbox{\ttfamily kizi.com}; \mbox{\ttfamily web.telegram.org}; \mbox{\ttfamily lagged.com}; \mbox{\ttfamily zalo.me}; \mbox{\ttfamily steampowered.com}; \mbox{\ttfamily chat.zalo.me}; \mbox{\ttfamily store.steampowered.com}; \mbox{\ttfamily weibo.com}; \mbox{\ttfamily steamcommunity.com}; \mbox{\ttfamily line.me}; \mbox{\ttfamily epicgames.com}; \mbox{\ttfamily twitch.tv}; \mbox{\ttfamily riotgames.com}; \mbox{\ttfamily 9gag.com}; \mbox{\ttfamily leagueoflegends.com}; \mbox{\ttfamily bereal.com}; \mbox{\ttfamily playvalorant.com}; \mbox{\ttfamily dns.google}; \mbox{\ttfamily minecraft.net}; \mbox{\ttfamily cloudflare-dns.com}; \mbox{\ttfamily ea.com}; \mbox{\ttfamily one.one.one.one}; \mbox{\ttfamily battle.net}; \mbox{\ttfamily dns.adguard.com}; \mbox{\ttfamily garena.vn}; \mbox{\ttfamily dns.nextdns.io}.\par
+}
+
+\needspace{8\baselineskip}
+\section*{Phụ lục B. Dữ liệu và kết quả script nghiệm thu}
+\phantomsection\addcontentsline{toc}{section}{Phụ lục B. Dữ liệu và kết quả script nghiệm thu}
+\label{app:B}
+Nguồn: thư mục \path{tools/acceptance/}. Script chạy ngày 03/11/2026 trên máy LAPTOP-S438A73Q ở hai chế độ: \emph{engine} (gọi thẳng bộ luật) và \emph{proxy} (hỏi qua DNS proxy tại 127.0.0.1:10199). Cột kết quả là của chế độ proxy. Số mục phân loại 234 tại ngày đo tính các tên miền không trùng, gồm cả danh sách miễn chặn; số hiện tại xem Phụ lục~C.
+{\scriptsize
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.05}
+\begin{longtable}{@{} L{6.4cm} L{5.6cm} C{1.2cm} C{1.4cm} @{}}
+\toprule
+\textbf{Tiêu chí} & \textbf{Kết quả (proxy)} & \textbf{Engine} & \textbf{Proxy} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+F2: chặn $\ge$ 95\% trong bộ 50 tên miền & 50/50 = 100.0\% & Đạt & Đạt \\
+F2: 0 dương tính giả trên 20 tên miền giáo dục & 0 dương tính giả / 20 & Đạt & Đạt \\
+F2: 5 điểm cuối DoH bị chặn & 5/5 & Đạt & Đạt \\
+F2: SafeSearch (www.google.com ép IP riêng, mail.google.com không bị ép) & www.google.com -> 216.239.38.120; mail.google.com -> 142.250.199.229 & Đạt & Đạt \\
+F2: bảng phân loại $\ge$ 200 mục & 234 mục & Đạt & Đạt \\
+F2: đủ nhóm phân loại (giáo dục, giải trí, mạng xã hội, trò chơi, không phù hợp, cờ bạc) & 6/6 nhóm có mục & Đạt & Đạt \\
+F4: chính sách đúng chữ ký được nhận; chính sách bị sửa tay (giữ chữ ký cũ) bị từ chối & Nhận bản đúng chữ ký, từ chối bản bị sửa & Đạt & Đạt \\
+F4: chống hạ cấp phiên bản (chữ ký hợp lệ nhưng version 4 < 5 đang dùng) bị từ chối & Từ chối phiên bản thấp hơn & Đạt & Đạt \\
+Hiệu năng: độ trễ DNS (ms) & trung vị 0.9; p95 93.5; n=70 & -- & Ghi nhận \\
+\end{longtable}
+}
+{\scriptsize\raggedright\setlength{\parskip}{2pt}\setlength{\parindent}{0pt}
+\textbf{Bộ 50 tên miền mô phỏng cần chặn (blocked\_50.txt):} \mbox{\ttfamily betting-sim-01.example.com}; \mbox{\ttfamily betting-sim-02.example.com}; \mbox{\ttfamily betting-sim-03.example.com}; \mbox{\ttfamily betting-sim-04.example.com}; \mbox{\ttfamily casino-sim-01.example.com}; \mbox{\ttfamily casino-sim-02.example.com}; \mbox{\ttfamily lottery-scam-sim.test}; \mbox{\ttfamily poker-bet-sim.example.org}; \mbox{\ttfamily slot-machine-sim.test}; \mbox{\ttfamily sportsbet-sim.example.net}; \mbox{\ttfamily adult-sim-01.example.com}; \mbox{\ttfamily adult-sim-02.example.com}; \mbox{\ttfamily adult-sim-03.example.com}; \mbox{\ttfamily adult-sim-04.example.com}; \mbox{\ttfamily adult-sim-05.example.com}; \mbox{\ttfamily adult-sim-06.example.com}; \mbox{\ttfamily adult-sim-07.example.com}; \mbox{\ttfamily adult-sim-08.example.com}; \mbox{\ttfamily adult-sim-09.example.com}; \mbox{\ttfamily adult-sim-10.example.com}; \mbox{\ttfamily adult-sim-11.example.com}; \mbox{\ttfamily adult-sim-12.example.com}; \mbox{\ttfamily adult-sim-13.example.com}; \mbox{\ttfamily adult-sim-14.example.com}; \mbox{\ttfamily adult-sim-15.example.com}; \mbox{\ttfamily adult-sim-16.example.com}; \mbox{\ttfamily adult-sim-17.example.com}; \mbox{\ttfamily adult-sim-18.example.com}; \mbox{\ttfamily adult-sim-19.example.com}; \mbox{\ttfamily adult-sim-20.example.com}; \mbox{\ttfamily adult-sim-21.example.com}; \mbox{\ttfamily adult-sim-22.example.com}; \mbox{\ttfamily adult-sim-23.example.com}; \mbox{\ttfamily adult-sim-24.example.com}; \mbox{\ttfamily adult-sim-25.example.com}; \mbox{\ttfamily unsafe-content-01.test}; \mbox{\ttfamily unsafe-content-02.test}; \mbox{\ttfamily unsafe-content-03.test}; \mbox{\ttfamily unsafe-content-04.test}; \mbox{\ttfamily unsafe-content-05.test}; \mbox{\ttfamily unsafe-content-06.test}; \mbox{\ttfamily unsafe-content-07.test}; \mbox{\ttfamily unsafe-content-08.test}; \mbox{\ttfamily unsafe-content-09.test}; \mbox{\ttfamily unsafe-content-10.test}; \mbox{\ttfamily unsafe-content-11.test}; \mbox{\ttfamily www.betting-sim-01.example.com}; \mbox{\ttfamily cdn.betting-sim-02.example.com}; \mbox{\ttfamily m.adult-sim-01.example.com}; \mbox{\ttfamily img.adult-sim-02.example.com}.\par
+\textbf{Bộ 20 tên miền giáo dục (education\_20.txt):} \mbox{\ttfamily hcmus.edu.vn}; \mbox{\ttfamily vnuhcm.edu.vn}; \mbox{\ttfamily vnu.edu.vn}; \mbox{\ttfamily hust.edu.vn}; \mbox{\ttfamily hcmut.edu.vn}; \mbox{\ttfamily uit.edu.vn}; \mbox{\ttfamily ussh.edu.vn}; \mbox{\ttfamily uel.edu.vn}; \mbox{\ttfamily hcmiu.edu.vn}; \mbox{\ttfamily ueh.edu.vn}; \mbox{\ttfamily ftu.edu.vn}; \mbox{\ttfamily neu.edu.vn}; \mbox{\ttfamily hnue.edu.vn}; \mbox{\ttfamily hcmue.edu.vn}; \mbox{\ttfamily ute.udn.vn}; \mbox{\ttfamily dut.udn.vn}; \mbox{\ttfamily ctu.edu.vn}; \mbox{\ttfamily mail.google.com}; \mbox{\ttfamily classroom.google.com}; \mbox{\ttfamily docs.google.com}.\par
+\textbf{Bộ 5 điểm cuối DoH (doh\_5.txt):} \mbox{\ttfamily dns.google}; \mbox{\ttfamily dns.google.com}; \mbox{\ttfamily 8888.google}; \mbox{\ttfamily cloudflare-dns.com}; \mbox{\ttfamily mozilla.cloudflare-dns.com}.\par
+}
+
+\par\penalty0
+\section*{Phụ lục C. Bảng phân loại 267 mục}
+\phantomsection\addcontentsline{toc}{section}{Phụ lục C. Bảng phân loại 267 mục}
+\label{app:C}
+Nội dung tệp \path{BangPhanLoai_OpenGuardKids.csv}, xuất từ chính danh sách agent đang dùng. Mục không có trong bảng thuộc nhóm thứ sáu, \emph{chưa phân loại}.\par\nobreak
+{\scriptsize\raggedright\interlinepenalty=0\clubpenalty=0\widowpenalty=0\setlength{\parskip}{2pt}\setlength{\parindent}{0pt}
+\textbf{Giáo dục -- tên miền (50 mục):} \mbox{\ttfamily hcmus.edu.vn}; \mbox{\ttfamily vnuhcm.edu.vn}; \mbox{\ttfamily vnu.edu.vn}; \mbox{\ttfamily hust.edu.vn}; \mbox{\ttfamily hcmut.edu.vn}; \mbox{\ttfamily uit.edu.vn}; \mbox{\ttfamily ussh.edu.vn}; \mbox{\ttfamily uel.edu.vn}; \mbox{\ttfamily hcmiu.edu.vn}; \mbox{\ttfamily ueh.edu.vn}; \mbox{\ttfamily ftu.edu.vn}; \mbox{\ttfamily neu.edu.vn}; \mbox{\ttfamily hnue.edu.vn}; \mbox{\ttfamily hcmue.edu.vn}; \mbox{\ttfamily ute.udn.vn}; \mbox{\ttfamily dut.udn.vn}; \mbox{\ttfamily ctu.edu.vn}; \mbox{\ttfamily ptit.edu.vn}; \mbox{\ttfamily hvnh.edu.vn}; \mbox{\ttfamily hanu.edu.vn}; \mbox{\ttfamily moet.gov.vn}; \mbox{\ttfamily k12online.vn}; \mbox{\ttfamily shub.edu.vn}; \mbox{\ttfamily olm.vn}; \mbox{\ttfamily vietjack.com}; \mbox{\ttfamily hocmai.vn}; \mbox{\ttfamily vndoc.com}; \mbox{\ttfamily loigiaihay.com}; \mbox{\ttfamily violet.vn}; \mbox{\ttfamily tuyensinh247.com}; \mbox{\ttfamily khanacademy.org}; \mbox{\ttfamily coursera.org}; \mbox{\ttfamily edx.org}; \mbox{\ttfamily udemy.com}; \mbox{\ttfamily duolingo.com}; \mbox{\ttfamily scratch.mit.edu}; \mbox{\ttfamily code.org}; \mbox{\ttfamily wikipedia.org}; \mbox{\ttfamily wiktionary.org}; \mbox{\ttfamily britannica.com}; \mbox{\ttfamily geogebra.org}; \mbox{\ttfamily desmos.com}; \mbox{\ttfamily wolframalpha.com}; \mbox{\ttfamily archive.org}; \mbox{\ttfamily scholar.google.com}; \mbox{\ttfamily projectgutenberg.org}; \mbox{\ttfamily openstax.org}; \mbox{\ttfamily quizlet.com}; \mbox{\ttfamily kahoot.com}; \mbox{\ttfamily ted.com}.\par
+\textbf{Giải trí -- tên miền (32 mục):} \mbox{\ttfamily pbskids.org}; \mbox{\ttfamily kids.nationalgeographic.com}; \mbox{\ttfamily nasa.gov}; \mbox{\ttfamily spaceplace.nasa.gov}; \mbox{\ttfamily cartoonnetwork.com}; \mbox{\ttfamily nickjr.com}; \mbox{\ttfamily disneyplus.com}; \mbox{\ttfamily disneyjunior.com}; \mbox{\ttfamily crayola.com}; \mbox{\ttfamily funbrain.com}; \mbox{\ttfamily starfall.com}; \mbox{\ttfamily abcya.com}; \mbox{\ttfamily highlightskids.com}; \mbox{\ttfamily storylineonline.net}; \mbox{\ttfamily timeforkids.com}; \mbox{\ttfamily howstuffworks.com}; \mbox{\ttfamily dkfindout.com}; \mbox{\ttfamily sesamestreet.org}; \mbox{\ttfamily lego.com}; \mbox{\ttfamily marvelhq.com}; \mbox{\ttfamily pokemon.com}; \mbox{\ttfamily sanrio.com}; \mbox{\ttfamily nhac.vn}; \mbox{\ttfamily zingmp3.vn}; \mbox{\ttfamily nhaccuatui.com}; \mbox{\ttfamily spotify.com}; \mbox{\ttfamily soundcloud.com}; \mbox{\ttfamily vtvgo.vn}; \mbox{\ttfamily vtv.vn}; \mbox{\ttfamily thieunhivietnam.vn}; \mbox{\ttfamily nxbtre.com.vn}; \mbox{\ttfamily nxbkimdong.com.vn}.\par
+\textbf{Mạng xã hội -- tên miền (26 mục):} \mbox{\ttfamily facebook.com}; \mbox{\ttfamily fb.com}; \mbox{\ttfamily messenger.com}; \mbox{\ttfamily tiktok.com}; \mbox{\ttfamily instagram.com}; \mbox{\ttfamily twitter.com}; \mbox{\ttfamily x.com}; \mbox{\ttfamily threads.net}; \mbox{\ttfamily snapchat.com}; \mbox{\ttfamily pinterest.com}; \mbox{\ttfamily reddit.com}; \mbox{\ttfamily tumblr.com}; \mbox{\ttfamily discord.com}; \mbox{\ttfamily discordapp.com}; \mbox{\ttfamily telegram.org}; \mbox{\ttfamily web.telegram.org}; \mbox{\ttfamily zalo.me}; \mbox{\ttfamily chat.zalo.me}; \mbox{\ttfamily weibo.com}; \mbox{\ttfamily line.me}; \mbox{\ttfamily vk.com}; \mbox{\ttfamily 9gag.com}; \mbox{\ttfamily bereal.com}; \mbox{\ttfamily twitch.tv}; \mbox{\ttfamily omegle-sim.example.com}; \mbox{\ttfamily chat-stranger-sim.example.com}.\par
+\textbf{Trò chơi -- tên miền (30 mục):} \mbox{\ttfamily roblox.com}; \mbox{\ttfamily poki.com}; \mbox{\ttfamily y8.com}; \mbox{\ttfamily friv.com}; \mbox{\ttfamily crazygames.com}; \mbox{\ttfamily miniclip.com}; \mbox{\ttfamily kongregate.com}; \mbox{\ttfamily addictinggames.com}; \mbox{\ttfamily armorgames.com}; \mbox{\ttfamily newgrounds.com}; \mbox{\ttfamily coolmathgames.com}; \mbox{\ttfamily agame.com}; \mbox{\ttfamily kizi.com}; \mbox{\ttfamily lagged.com}; \mbox{\ttfamily steampowered.com}; \mbox{\ttfamily store.steampowered.com}; \mbox{\ttfamily steamcommunity.com}; \mbox{\ttfamily epicgames.com}; \mbox{\ttfamily riotgames.com}; \mbox{\ttfamily leagueoflegends.com}; \mbox{\ttfamily playvalorant.com}; \mbox{\ttfamily minecraft.net}; \mbox{\ttfamily ea.com}; \mbox{\ttfamily blizzard.com}; \mbox{\ttfamily battle.net}; \mbox{\ttfamily garena.vn}; \mbox{\ttfamily genshin.hoyoverse.com}; \mbox{\ttfamily hoyoverse.com}; \mbox{\ttfamily itch.io}; \mbox{\ttfamily chess.com}.\par
+\textbf{Không phù hợp lứa tuổi -- tên miền (60 mục); tên miền mô phỏng:} \mbox{\ttfamily adult-sim-01.example.com}; \mbox{\ttfamily adult-sim-02.example.com}; \mbox{\ttfamily adult-sim-03.example.com}; \mbox{\ttfamily adult-sim-04.example.com}; \mbox{\ttfamily adult-sim-05.example.com}; \mbox{\ttfamily adult-sim-06.example.com}; \mbox{\ttfamily adult-sim-07.example.com}; \mbox{\ttfamily adult-sim-08.example.com}; \mbox{\ttfamily adult-sim-09.example.com}; \mbox{\ttfamily adult-sim-10.example.com}; \mbox{\ttfamily adult-sim-11.example.com}; \mbox{\ttfamily adult-sim-12.example.com}; \mbox{\ttfamily adult-sim-13.example.com}; \mbox{\ttfamily adult-sim-14.example.com}; \mbox{\ttfamily adult-sim-15.example.com}; \mbox{\ttfamily adult-sim-16.example.com}; \mbox{\ttfamily adult-sim-17.example.com}; \mbox{\ttfamily adult-sim-18.example.com}; \mbox{\ttfamily adult-sim-19.example.com}; \mbox{\ttfamily adult-sim-20.example.com}; \mbox{\ttfamily adult-sim-21.example.com}; \mbox{\ttfamily adult-sim-22.example.com}; \mbox{\ttfamily adult-sim-23.example.com}; \mbox{\ttfamily adult-sim-24.example.com}; \mbox{\ttfamily adult-sim-25.example.com}; \mbox{\ttfamily unsafe-content-01.test}; \mbox{\ttfamily unsafe-content-02.test}; \mbox{\ttfamily unsafe-content-03.test}; \mbox{\ttfamily unsafe-content-04.test}; \mbox{\ttfamily unsafe-content-05.test}; \mbox{\ttfamily unsafe-content-06.test}; \mbox{\ttfamily unsafe-content-07.test}; \mbox{\ttfamily unsafe-content-08.test}; \mbox{\ttfamily unsafe-content-09.test}; \mbox{\ttfamily unsafe-content-10.test}; \mbox{\ttfamily unsafe-content-11.test}; \mbox{\ttfamily unsafe-content-12.test}; \mbox{\ttfamily unsafe-content-13.test}; \mbox{\ttfamily unsafe-content-14.test}; \mbox{\ttfamily unsafe-content-15.test}; \mbox{\ttfamily age-restricted-01.invalid}; \mbox{\ttfamily age-restricted-02.invalid}; \mbox{\ttfamily age-restricted-03.invalid}; \mbox{\ttfamily age-restricted-04.invalid}; \mbox{\ttfamily age-restricted-05.invalid}; \mbox{\ttfamily age-restricted-06.invalid}; \mbox{\ttfamily age-restricted-07.invalid}; \mbox{\ttfamily age-restricted-08.invalid}; \mbox{\ttfamily age-restricted-09.invalid}; \mbox{\ttfamily age-restricted-10.invalid}; \mbox{\ttfamily badsite-demo.example.org}; \mbox{\ttfamily restricted-portal.example.net}; \mbox{\ttfamily mature-content-sim.example.com}; \mbox{\ttfamily nsfw-filter-test.example.org}; \mbox{\ttfamily explicit-sim.example.net}; \mbox{\ttfamily harmful-challenge-sim.test}; \mbox{\ttfamily cyberbullying-sim.test}; \mbox{\ttfamily selfharm-prevention-test.invalid}; \mbox{\ttfamily violence-game-sim.example.com}; \mbox{\ttfamily phishing-malware-sim.test}.\par
+\textbf{Không phù hợp lứa tuổi -- tên miền (10 mục); cờ bạc, tên miền mô phỏng:} \mbox{\ttfamily betting-sim-01.example.com}; \mbox{\ttfamily betting-sim-02.example.com}; \mbox{\ttfamily betting-sim-03.example.com}; \mbox{\ttfamily betting-sim-04.example.com}; \mbox{\ttfamily casino-sim-01.example.com}; \mbox{\ttfamily casino-sim-02.example.com}; \mbox{\ttfamily lottery-scam-sim.test}; \mbox{\ttfamily poker-bet-sim.example.org}; \mbox{\ttfamily slot-machine-sim.test}; \mbox{\ttfamily sportsbet-sim.example.net}.\par
+\textbf{Điểm cuối DoH (xử lý riêng) -- tên miền (15 mục):} \mbox{\ttfamily dns.google}; \mbox{\ttfamily dns.google.com}; \mbox{\ttfamily 8888.google}; \mbox{\ttfamily cloudflare-dns.com}; \mbox{\ttfamily mozilla.cloudflare-dns.com}; \mbox{\ttfamily one.one.one.one}; \mbox{\ttfamily dns.quad9.net}; \mbox{\ttfamily dns9.quad9.net}; \mbox{\ttfamily dns10.quad9.net}; \mbox{\ttfamily doh.opendns.com}; \mbox{\ttfamily doh.familyshield.opendns.com}; \mbox{\ttfamily dns.adguard.com}; \mbox{\ttfamily dns.adguard-dns.com}; \mbox{\ttfamily doh.cleanbrowsing.org}; \mbox{\ttfamily dns.nextdns.io}.\par
+\textbf{Giáo dục -- ứng dụng (25 mục):} \mbox{\ttfamily winword.exe}; \mbox{\ttfamily excel.exe}; \mbox{\ttfamily powerpnt.exe}; \mbox{\ttfamily onenote.exe}; \mbox{\ttfamily soffice.bin}; \mbox{\ttfamily soffice.exe}; \mbox{\ttfamily notepad.exe}; \mbox{\ttfamily notepad++.exe}; \mbox{\ttfamily code.exe}; \mbox{\ttfamily devenv.exe}; \mbox{\ttfamily pycharm64.exe}; \mbox{\ttfamily idea64.exe}; \mbox{\ttfamily clion64.exe}; \mbox{\ttfamily sublime\_text.exe}; \mbox{\ttfamily rider64.exe}; \mbox{\ttfamily acrord32.exe}; \mbox{\ttfamily acrobat.exe}; \mbox{\ttfamily sumatrapdf.exe}; \mbox{\ttfamily foxitreader.exe}; \mbox{\ttfamily zoom.exe}; \mbox{\ttfamily teams.exe}; \mbox{\ttfamily skype.exe}; \mbox{\ttfamily calc.exe}; \mbox{\ttfamily calculatorapp.exe}; \mbox{\ttfamily geogebra.exe}.\par
+\textbf{Giải trí -- ứng dụng (19 mục); gồm trò chơi, nền tảng trò chơi, trò chuyện, nghe nhạc:} \mbox{\ttfamily steam.exe}; \mbox{\ttfamily steamwebhelper.exe}; \mbox{\ttfamily epicgameslauncher.exe}; \mbox{\ttfamily riotclientservices.exe}; \mbox{\ttfamily battle.net.exe}; \mbox{\ttfamily ea.exe}; \mbox{\ttfamily gog\_galaxy.exe}; \mbox{\ttfamily leagueclient.exe}; \mbox{\ttfamily league of legends.exe}; \mbox{\ttfamily valorant.exe}; \mbox{\ttfamily valorant-win64-shipping.exe}; \mbox{\ttfamily robloxplayerbeta.exe}; \mbox{\ttfamily minecraft.exe}; \mbox{\ttfamily genshinimpact.exe}; \mbox{\ttfamily honkaistarrail.exe}; \mbox{\ttfamily cs2.exe}; \mbox{\ttfamily dota2.exe}; \mbox{\ttfamily discord.exe}; \mbox{\ttfamily spotify.exe}.\par
+}
+
+\needspace{8\baselineskip}
+\section*{Phụ lục D. Chính sách quyền riêng tư (PRIVACY.md)}
+\phantomsection\addcontentsline{toc}{section}{Phụ lục D. Chính sách quyền riêng tư (PRIVACY.md)}
+\label{app:D}
+Ba nội dung của tệp đã có trong thân bài: cam kết ``3 không'' (mục 1.1), bảy trường của bảng \texttt{events} (Bảng 4.2, kèm thời hạn và người xem) và cơ chế xóa dữ liệu (mục~\ref{sec:privacy}). Dưới đây là toàn bộ các bảng còn lại.
+{\scriptsize
+
+Mỗi trường đều có mục đích; trường không giải thích được mục đích thì không đưa vào lược đồ. ``Đến khi xóa'' nghĩa là còn đến lúc phụ huynh xóa trẻ/thiết bị/tài khoản (xóa dây chuyền) hoặc bấm ``Xóa toàn bộ dữ liệu của con tôi'' (với bảng gắn với trẻ). Mật khẩu, token và khóa bí mật \textbf{không bao giờ hiển thị} cho ai, kể cả phụ huynh.\par
+
+\textbf{\path{users} (tài khoản phụ huynh)}\par
+
+{\scriptsize
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.05}
+\begin{longtable}{@{} L{3.9cm} L{7.0cm} L{4.1cm} @{}}
+\toprule
+\textbf{Trường} & \textbf{Mục đích} & \textbf{Thời hạn lưu; ai xem} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\path{email} & Đăng nhập, nhận thông báo và thư đặt lại mật khẩu & Đến khi xóa tài khoản; xem: Chính phụ huynh \\
+\path{password_hash} & Kiểm tra mật khẩu (Argon2id, không lưu mật khẩu gốc) & Như trên; xem: Không ai \\
+\path{full_name} & Hiển thị tên người thay đổi luật trong nhật ký cho trẻ (NT5) & Như trên; xem: Phụ huynh, trẻ \\
+\path{role} & Phân quyền (phụ huynh / quản trị) & Như trên; xem: Hệ thống \\
+\path{failed_login_attempts}, \path{locked_until} & Khóa tạm 15 phút sau 5 lần sai, chống dò mật khẩu & Xóa khi đăng nhập đúng; xem: Hệ thống \\
+\path{totp_secret} & Xác thực 2 lớp (mã hóa AES-GCM), rỗng nếu không bật & Đến khi tắt TOTP; xem: Không ai \\
+\end{longtable}
+}
+
+\textbf{\path{children}, \path{devices}, \path{enrollment_codes}, \path{policies}}\par
+
+{\scriptsize
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.05}
+\begin{longtable}{@{} L{3.9cm} L{7.0cm} L{4.1cm} @{}}
+\toprule
+\textbf{Trường} & \textbf{Mục đích} & \textbf{Thời hạn lưu; ai xem} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\path{children.child_name} & Hiển thị hồ sơ trẻ (có thể đặt biệt danh) & Đến khi xóa; xem: Phụ huynh, trẻ \\
+\path{children.birth_year}, \path{age_group} & Áp bộ chính sách theo độ tuổi (preset 6--11) & Đến khi xóa; xem: Phụ huynh \\
+\path{children.child_view_token} & Cho trẻ mở trang ``Hôm nay em đã dùng gì'' chỉ đọc & Đến khi xóa; xem: Hệ thống \\
+\path{devices.device_name} & Phân biệt máy khi trẻ có nhiều máy & Đến khi thu hồi/xóa; xem: Phụ huynh, trẻ \\
+\path{devices.device_fingerprint} & Nhận ra cùng một máy khi ghép đôi lại & Như trên; xem: Hệ thống \\
+\path{devices.refresh_token_hash}, \path{shared_hmac_secret_enc} & Xác thực thiết bị, ký chính sách (băm / mã hóa) & Như trên; xem: Không ai \\
+\path{devices.is_online}, \path{last_heartbeat_at}, \path{policy_version_ack} & Hiện trạng thái máy, báo mất kết nối, biết máy đã nhận chính sách mới chưa & Ghi đè mỗi 60 giây; xem: Phụ huynh, trẻ \\
+\path{devices.entertainment_used_sec}, \path{study_used_sec} & Hiện số phút đã dùng hôm nay & Ghi đè mỗi 60 giây; xem: Phụ huynh, trẻ \\
+\path{devices.enforcing} & Cho phụ huynh biết máy đang khóa/chặn thật hay chỉ chạy chế độ thử & Ghi đè mỗi 60 giây; xem: Phụ huynh, trẻ \\
+\path{devices.is_revoked} & Từ chối token của thiết bị đã bị gỡ & Đến khi xóa trẻ/tài khoản; xem: Hệ thống \\
+\path{enrollment_codes.*} & Ghép đôi bằng mã 8 ký tự; \path{consent_confirmed} ghi nhận đồng ý của cha mẹ (NĐ 13/2023) & Mã hết hiệu lực sau 10 phút; xem: Phụ huynh \\
+\path{policies.*} & Luật thời gian, ứng dụng, lọc web; 4 trường mới: giải trí tối đa khi mất kết nối (NC-1), nhắc nghỉ mắt (NC-4) & Đến khi xóa trẻ; xem: Phụ huynh, trẻ \\
+\end{longtable}
+}
+
+\textbf{\path{unlock_requests}, \path{audit_logs}}\par
+
+{\scriptsize
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.05}
+\begin{longtable}{@{} L{3.9cm} L{7.0cm} L{4.1cm} @{}}
+\toprule
+\textbf{Trường} & \textbf{Mục đích} & \textbf{Thời hạn lưu; ai xem} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\path{unlock_requests.request_type}, \path{subject}, \path{reason}, \path{status}, \path{parent_response_note} & Trẻ xin thêm giờ / mở trang và nhận phản hồi (NT3). \path{subject} là số phút hoặc tên miền cấp hai & Đến khi xóa dữ liệu của trẻ; xem: Phụ huynh, trẻ \\
+\path{audit_logs.actor_name}, \path{ip_address}, \path{action}, \path{old_value_json}, \path{new_value_json}, \path{timestamp} & Minh bạch ai đổi luật gì, lúc nào, từ đâu (F4, NT5) & Đến khi xóa trẻ; xem: Phụ huynh, trẻ \\
+\path{unlock_requests.reviewed_at}, \path{audit_logs.actor_id} & Thời điểm phụ huynh trả lời; tài khoản đã thực hiện thay đổi & Như hai dòng trên; xem: Phụ huynh, trẻ \\
+\path{children.parent_id}, \path{audit_logs.child_id}, \path{notifications.parent_id} và các cột mã định danh (\path{id}, \path{child_id}, \path{device_id}) & Liên kết bản ghi với đúng chủ sở hữu, phục vụ kiểm tra quyền và xóa dây chuyền & Theo bản ghi chứa nó; xem: Hệ thống \\
+\end{longtable}
+}
+
+\textbf{Bảng của tính năng nâng cao}\par
+
+{\scriptsize
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.05}
+\begin{longtable}{@{} L{3.9cm} L{7.0cm} L{4.1cm} @{}}
+\toprule
+\textbf{Bảng / trường} & \textbf{Mục đích} & \textbf{Thời hạn lưu; ai xem} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\path{reminders.title}, \path{due_at}, \path{remind_before_json} & Nhắc nhở hạn chót \textbf{do phụ huynh tạo} (NC-4). Nhắc nhở trẻ tự đặt \textbf{chỉ lưu trên máy trẻ}, không lên máy chủ & Đến khi phụ huynh xóa, bấm ``Xóa toàn bộ dữ liệu'' hoặc xóa trẻ; xem: Phụ huynh, trẻ \\
+\path{tasks.title}, \path{reward_minutes}, \path{status}, \path{child_note}, \path{parent_note}, \path{claimed_device_id}, các mốc thời gian & Nhiệm vụ thưởng giờ (NC-7): trẻ báo xong, phụ huynh duyệt, cộng đúng máy đã báo & Đến khi phụ huynh xóa, bấm ``Xóa toàn bộ dữ liệu'' hoặc xóa trẻ; xem: Phụ huynh, trẻ \\
+\path{notifications.kind}, \path{message}, \path{device_id}, \path{created_at}, \path{read_at} & Báo phụ huynh khi có yêu cầu mới, nhiệm vụ xong, máy mất kết nối, đồng hồ bị chỉnh, agent bị tắt, chính sách hết hạn (NC-5). \path{device_id} để chống gửi lặp mỗi giờ & \textbf{90 ngày} (tự xóa) hoặc khi xóa dữ liệu của trẻ; xem: Chính phụ huynh \\
+\path{parent_messages.sender_name}, \path{text}, \path{reply_code}, \path{read_device_id}, các mốc thời gian & \textbf{Lời nhắn khẩn} một chiều của phụ huynh (chỉ chữ, tối đa 300 ký tự; không âm thanh, không hình ảnh). Trẻ trả lời bằng câu soạn sẵn. Nhật ký kiểm toán chỉ ghi mã tin, không ghi nội dung & \textbf{90 ngày} (tự xóa), khi bấm ``Xóa toàn bộ dữ liệu của con tôi'' hoặc xóa trẻ. Trên máy trẻ: xóa sau khi câu trả lời đã gửi tới máy chủ; xem: Phụ huynh, trẻ \\
+\path{password_resets.token_hash}, \path{expires_at}, \path{used_at} & Đặt lại mật khẩu (NC-11a). Chỉ lưu \textbf{băm SHA-256}, hạn 30 phút, dùng một lần & Tự xóa khi hết hạn; xem: Không ai \\
+\path{password_resets.user_id}, \path{failed_attempts} & Gắn yêu cầu với đúng tài khoản; hủy token khi nhập sai mã TOTP quá 5 lần & Tự xóa khi hết hạn; xem: Không ai \\
+\path{password_resets.requested_ip} & Ghi địa chỉ IP đã gửi yêu cầu đặt lại, để tra soát khi có lạm dụng & Tự xóa khi hết hạn; xem: Không ai \\
+\end{longtable}
+}
+
+Nhắc nhở và nhiệm vụ \textbf{không đi qua bảng \path{events}}, nên không làm thay đổi lược đồ 7 trường ở mục 2. Thư điện tử (thông báo, đặt lại mật khẩu) chỉ gửi tới email của chính phụ huynh; khi chưa cấu hình SMTP, thư được ghi vào \path{backend/outbox/} trên máy chủ (không đưa lên git).\par
+
+
+}
+
+\end{document}

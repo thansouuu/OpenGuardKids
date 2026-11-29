@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, Request
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api import auth, enroll, features, policy, reports, telemetry
+from app.api import admin, auth, enroll, features, policy, reports, telemetry
 from app.core.database import get_db, init_db
 from app.middleware import install_middleware, parse_extra_cors_origins
 from app.workers import (
@@ -57,7 +57,7 @@ app = FastAPI(
 )
 install_middleware(app, _EXTRA_CORS_ORIGINS)
 
-for _router_module in (auth, enroll, policy, telemetry, reports, features):
+for _router_module in (auth, enroll, policy, telemetry, reports, features, admin):
     app.include_router(_router_module.router)
 
 

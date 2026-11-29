@@ -431,8 +431,8 @@ export function usePortal(props) {
         },
         {
           route: '/tasks',
-          label: 'Nhiệm vụ & Nhắc nhở',
-          sub: 'Thưởng giờ, hạn nộp bài',
+          label: 'Lời nhắn & Nhiệm vụ',
+          sub: 'Nhắn khẩn, thưởng giờ, nhắc việc',
           icon: ClipboardList,
           iconColor: 'text-blue-700',
           iconBg: 'bg-blue-50',

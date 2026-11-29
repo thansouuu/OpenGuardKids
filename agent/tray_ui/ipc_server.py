@@ -67,6 +67,8 @@ class LocalIPCServer:
         add_reminder_cb: Optional[Callable[[str, Any], Dict[str, Any]]] = None,
         done_reminder_cb: Optional[Callable[[Any], Dict[str, Any]]] = None,
         get_tasks_cb: Optional[Callable[[], List[Dict[str, Any]]]] = None,
+        get_messages_cb: Optional[Callable[[], List[Dict[str, Any]]]] = None,
+        ack_message_cb: Optional[Callable[[Any, str], Dict[str, Any]]] = None,
         claim_task_cb: Optional[Callable[[Any, str], Dict[str, Any]]] = None,
         focus_start_cb: Optional[Callable[[Any], Dict[str, Any]]] = None,
         focus_stop_cb: Optional[Callable[[], Dict[str, Any]]] = None,
@@ -88,6 +90,8 @@ class LocalIPCServer:
         self.add_reminder_cb = add_reminder_cb
         self.done_reminder_cb = done_reminder_cb
         self.get_tasks_cb = get_tasks_cb
+        self.get_messages_cb = get_messages_cb
+        self.ack_message_cb = ack_message_cb
         self.claim_task_cb = claim_task_cb
         self.focus_start_cb = focus_start_cb
         self.focus_stop_cb = focus_stop_cb
@@ -239,6 +243,9 @@ class LocalIPCServer:
                 elif path == "/ipc/reminders":
                     items = parent_server.get_reminders_cb() if parent_server.get_reminders_cb else []
                     self._send_json(200, {"items": items})
+                elif path == "/ipc/messages":
+                    items = parent_server.get_messages_cb() if parent_server.get_messages_cb else []
+                    self._send_json(200, {"items": items})
                 elif path == "/ipc/tasks":
                     items = parent_server.get_tasks_cb() if parent_server.get_tasks_cb else []
                     self._send_json(200, {"items": items})
@@ -285,7 +292,7 @@ class LocalIPCServer:
                         self._send_json(400, {"error": str(exc)})
                         return
                     self._send_json(201, res)
-                elif path in ("/ipc/reminders", "/ipc/tasks/claim", "/ipc/focus", "/ipc/focus/stop") or path.startswith("/ipc/reminders/"):
+                elif path in ("/ipc/reminders", "/ipc/tasks/claim", "/ipc/messages/ack", "/ipc/focus", "/ipc/focus/stop") or path.startswith("/ipc/reminders/"):
                     self._handle_feature_post(path, payload)
                 elif path == "/ipc/tray-status":
                     visible = bool(payload.get("visible", False))
@@ -302,6 +309,8 @@ class LocalIPCServer:
                     elif path.startswith("/ipc/reminders/") and path.endswith("/done") and parent_server.done_reminder_cb:
                         rid = path[len("/ipc/reminders/"):-len("/done")]
                         self._send_json(200, parent_server.done_reminder_cb(rid))
+                    elif path == "/ipc/messages/ack" and parent_server.ack_message_cb:
+                        self._send_json(200, parent_server.ack_message_cb(payload.get("message_id"), str(payload.get("reply", ""))))
                     elif path == "/ipc/tasks/claim" and parent_server.claim_task_cb:
                         self._send_json(200, parent_server.claim_task_cb(payload.get("task_id"), str(payload.get("note", ""))))
                     elif path == "/ipc/focus" and parent_server.focus_start_cb:

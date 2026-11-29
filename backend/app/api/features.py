@@ -19,10 +19,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models import AuditLog, Child, Device, Event, Notification, Reminder, Task, UnlockRequest, User
+from app.models import AuditLog, Child, Device, Event, Notification, ParentMessage, Reminder, Task, UnlockRequest, User
 from app.services.notify import create_notification
 from app.api.policy import ensure_default_policy_for_child, policy_version_label
-from app.schemas import ReminderCreate, TaskClaim, TaskCreate, TaskReview
+from app.schemas import MessageAck, MessageCreate, ReminderCreate, TaskClaim, TaskCreate, TaskReview
 from app.core.security import get_current_device, get_current_parent, verify_child_ownership
 from app.services.ws_manager import ws_manager
 
@@ -297,6 +297,113 @@ def device_claim_task(
     db.commit()
     db.refresh(row)
     return _task_out(row)
+
+
+# ------------------------------------------------------------------------------
+# LỜI NHẮN KHẨN: phụ huynh -> máy con (một chiều, chỉ chữ)
+# ------------------------------------------------------------------------------
+_REPLY_LABELS = {"READ": "đã đọc", "ON_IT": "sẽ làm ngay", "NEED_TALK": "cần nói chuyện với Bố/Mẹ"}
+
+
+def _message_out(row: ParentMessage) -> dict:
+    return {
+        "id": row.id,
+        "sender_name": row.sender_name,
+        "text": row.text,
+        "created_at": _iso(row.created_at),
+        "created_ts": int(row.created_at.replace(tzinfo=datetime.timezone.utc).timestamp()),
+        "delivered_at": _iso(row.delivered_at),
+        "read_at": _iso(row.read_at),
+        "reply_code": row.reply_code,
+    }
+
+
+@router.post("/api/v1/messages/{child_id}", status_code=status.HTTP_201_CREATED)
+async def send_message(
+    child_id: int,
+    payload: MessageCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_parent),
+):
+    child = verify_child_ownership(db, child_id, current_user)
+    row = ParentMessage(child_id=child.id, sender_name=current_user.full_name, text=payload.text)
+    db.add(row)
+    db.flush()
+    # Trẻ xem được nhật ký này (NT5). Không chép nội dung vào nhật ký vì nhật ký không bị xóa theo dữ liệu của trẻ.
+    _audit(db, request, child, current_user, "SEND_MESSAGE", {}, {"message_id": row.id})
+    db.commit()
+    db.refresh(row)
+    # Chỉ gửi tín hiệu qua WebSocket; agent tự tải nội dung bằng token thiết bị. Máy đang tắt sẽ nhận ở nhịp tim sau.
+    await _push_to_child_devices(db, child.id, "SYNC_MESSAGES", {})
+    return _message_out(row)
+
+
+@router.get("/api/v1/messages/{child_id}")
+def list_messages(child_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_parent)):
+    child = verify_child_ownership(db, child_id, current_user)
+    rows = (
+        db.query(ParentMessage)
+        .filter(ParentMessage.child_id == child.id)
+        .order_by(ParentMessage.created_at.desc(), ParentMessage.id.desc())
+        .limit(20)
+        .all()
+    )
+    return {"items": [_message_out(r) for r in rows]}
+
+
+@router.get("/api/v1/device/messages")
+def device_messages(db: Session = Depends(get_db), device: Device = Depends(get_current_device)):
+    """Các lời nhắn CHƯA ĐỌC của đúng trẻ gắn với token thiết bị, cũ nhất trước."""
+    rows = (
+        db.query(ParentMessage)
+        .filter(ParentMessage.child_id == device.child_id, ParentMessage.read_at.is_(None))
+        .order_by(ParentMessage.created_at.asc(), ParentMessage.id.asc())
+        .limit(20)
+        .all()
+    )
+    now = _utcnow()
+    for row in rows:
+        if row.delivered_at is None:
+            row.delivered_at = now
+    db.commit()
+    return {"items": [_message_out(r) for r in rows]}
+
+
+@router.post("/api/v1/device/messages/{message_id}/ack")
+def device_ack_message(
+    message_id: int,
+    payload: MessageAck,
+    db: Session = Depends(get_db),
+    device: Device = Depends(get_current_device),
+):
+    row = (
+        db.query(ParentMessage)
+        .filter(ParentMessage.id == message_id, ParentMessage.child_id == device.child_id)
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lời nhắn.")
+    updated = (
+        db.query(ParentMessage)
+        .filter(ParentMessage.id == row.id, ParentMessage.read_at.is_(None))
+        .update(
+            {ParentMessage.read_at: _utcnow(), ParentMessage.reply_code: payload.reply,
+             ParentMessage.read_device_id: device.id},
+            synchronize_session=False,
+        )
+    )
+    if updated != 1:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Lời nhắn đã được xác nhận trước đó.")
+    if payload.reply == "NEED_TALK":
+        create_notification(
+            db, device.child, "MESSAGE_REPLY",
+            f"{device.child.child_name} {_REPLY_LABELS['NEED_TALK']} sau khi đọc lời nhắn.", device_id=device.id,
+        )
+    db.commit()
+    db.refresh(row)
+    return _message_out(row)
 
 
 # ------------------------------------------------------------------------------
