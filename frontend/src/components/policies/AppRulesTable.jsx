@@ -1,13 +1,10 @@
 // File: frontend/src/components/AppRulesTable.jsx
 import { useState } from 'react';
 import {
-  Sparkles,
   Plus,
   Trash2,
   FileCode2,
-  Hash,
   CheckCircle2,
-  Info,
   Copy,
   Check,
 } from 'lucide-react';
@@ -57,7 +54,7 @@ export default function AppRulesTable({
     // FE-06: không tự sinh hash giả. Để trống thì agent chỉ nhận diện theo tên file.
     const finalSha256 = sha256.trim().toLowerCase();
     if (finalSha256 && !/^[0-9a-f]{64}$/.test(finalSha256)) {
-      setFormError('Mã băm SHA-256 phải để trống hoặc gồm đúng 64 ký tự hex (0-9, a-f).');
+      setFormError('Mã băm phải để trống hoặc gồm đúng 64 ký tự (0-9, a-f).');
       return;
     }
     setFormError('');
@@ -107,37 +104,37 @@ export default function AppRulesTable({
     switch (cat) {
       case 'GAME':
         return (
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200">
             Trò chơi
           </span>
         );
       case 'SOCIAL':
         return (
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-pink-50 text-pink-700 border border-pink-200">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-pink-50 text-pink-700 border border-pink-200">
             Mạng xã hội
           </span>
         );
       case 'EDUCATION':
         return (
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
             Giáo dục
           </span>
         );
       case 'INAPPROPRIATE':
         return (
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-slate-100 text-slate-900 border border-slate-200">
             Không phù hợp
           </span>
         );
       case 'AGE_ENTERTAINMENT':
         return (
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-teal-50 text-teal-700 border border-teal-200">
             Giải trí lứa tuổi
           </span>
         );
       default:
         return (
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
             Hệ thống / Khác
           </span>
         );
@@ -147,7 +144,7 @@ export default function AppRulesTable({
   const renderActionBadge = (act) => {
     if (act === 'BLOCKED' || act === 'BLOCK') {
       return (
-        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-600 border border-rose-200">
+        <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-slate-100 text-slate-900 border border-slate-200">
           Chặn (.exe)
         </span>
       );
@@ -171,24 +168,17 @@ export default function AppRulesTable({
       {/* TIÊU ĐỀ & NÚT ÁP DỤNG NHANH CHÍNH SÁCH 6-11 TUỔI */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold mb-1.5">
-            <Sparkles className="w-3.5 h-3.5" /> Mục F2 • Kiểm soát Ứng dụng (.exe) & Nhận diện SHA-256
-          </div>
           <h3 className="text-lg font-bold text-slate-900">
             Danh sách Kiểm soát Ứng dụng (.exe) & Gói Chính sách Độ tuổi
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Quản lý các tệp thực thi trên máy tính của trẻ kết hợp chữ ký số SHA-256 chống lách luật đổi tên file.
-          </p>
         </div>
 
         {/* NÚT BẮT BUỘC: Áp dụng nhanh chính sách mặc định cho trẻ 6–11 tuổi */}
         <button
           type="button"
           onClick={handleTriggerPreset}
-          className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs md:text-sm font-bold shadow-sm transition cursor-pointer shrink-0"
+          className="inline-flex h-9 items-center justify-center gap-2 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-900/80 text-white text-sm font-medium transition-[background-color,scale] active:scale-[0.97] cursor-pointer shrink-0"
         >
-          <span className="text-base leading-none">👶</span>
           <span>Áp dụng nhanh chính sách mặc định cho trẻ 6–11 tuổi</span>
         </button>
       </div>
@@ -201,51 +191,32 @@ export default function AppRulesTable({
             Cấu hình chuẩn Gói 6–11 tuổi (Lứa tuổi Tiểu học):
           </div>
           {presetAppliedBanner && (
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-              ✓ Đã kích hoạt chính sách 6–11 tuổi
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+              Đã kích hoạt chính sách 6–11 tuổi
             </span>
           )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1">
-          <div className="p-2.5 rounded-lg bg-white border border-rose-200/80 flex items-center justify-between">
+          <div className="p-2.5 rounded-lg bg-white border border-slate-200 flex items-center justify-between">
             <span className="text-slate-700 font-medium">
-              🚫 Mạng xã hội, Trò chơi, Nội dung không phù hợp
+              Mạng xã hội, Trò chơi, Nội dung không phù hợp
             </span>
-            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700">
+            <span className="px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-900">
               Tự động Chặn
             </span>
           </div>
           <div className="p-2.5 rounded-lg bg-white border border-emerald-200/80 flex items-center justify-between">
             <span className="text-slate-700 font-medium">
-              ✅ Giáo dục & Giải trí phù hợp lứa tuổi
+              Giáo dục & Giải trí phù hợp lứa tuổi
             </span>
-            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700">
+            <span className="px-2 py-0.5 rounded text-xs font-bold bg-emerald-50 text-emerald-700">
               Tự động Mở
             </span>
           </div>
         </div>
       </div>
 
-      {/* GHI CHÚ GIẢI THÍCH RÕ CƠ CHẾ MÃ BĂM SHA-256 (YÊU CẦU BẮT BUỘC) */}
-      <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 flex items-start gap-3">
-        <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 mt-0.5">
-          <Hash className="w-5 h-5" />
-        </div>
-        <div className="text-xs text-slate-700 space-y-1 leading-relaxed">
-          <div className="font-bold text-slate-900 flex items-center gap-1.5">
-            <Info className="w-3.5 h-3.5 text-amber-600" />
-            Tại sao cần kiểm soát bằng Mã băm SHA-256 bên cạnh tên file (.exe)?
-          </div>
-          <p>
-            Mã băm <strong>SHA-256</strong> là "vân tay kỹ thuật số" duy nhất được tính toán từ nội dung nhị phân của tệp tin. Cơ chế này{' '}
-            <strong className="text-amber-900 underline decoration-amber-400">
-              giúp nhận diện đúng ngay cả khi trẻ đổi tên <code className="px-1.5 py-0.5 rounded bg-white border border-amber-200 font-mono text-[11px]">notepad.exe</code> thành <code className="px-1.5 py-0.5 rounded bg-white border border-amber-200 font-mono text-[11px]">game.exe</code>
-            </strong>{' '}
-            (hoặc đổi tên file trò chơi <code className="px-1 py-0.5 rounded bg-white border border-amber-200 font-mono text-[11px]">valorant.exe</code> thành <code className="px-1 py-0.5 rounded bg-white border border-amber-200 font-mono text-[11px]">baitap_toan.exe</code> để qua mặt phụ huynh).
-          </p>
-        </div>
-      </div>
 
       {/* FORM THÊM QUY TẮC KIỂM SOÁT ỨNG DỤNG (.EXE) MỚI */}
       <form
@@ -258,13 +229,13 @@ export default function AppRulesTable({
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
           <div className="sm:col-span-3">
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              Tên file thực thi (.exe) *
+            <label className="block text-xs font-bold text-slate-600 mb-1">
+              Tên tệp chương trình (.exe) *
             </label>
             <input
               type="text"
               required
-              placeholder="VD: game.exe, chrome.exe"
+              placeholder="game.exe"
               value={exeName}
               onChange={(e) => setExeName(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono"
@@ -272,12 +243,12 @@ export default function AppRulesTable({
           </div>
 
           <div className="sm:col-span-3">
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+            <label className="block text-xs font-bold text-slate-600 mb-1">
               Tên hiển thị ứng dụng
             </label>
             <input
               type="text"
-              placeholder="VD: Trò chơi điện tử"
+              placeholder=""
               value={appName}
               onChange={(e) => setAppName(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
@@ -285,7 +256,7 @@ export default function AppRulesTable({
           </div>
 
           <div className="sm:col-span-3">
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+            <label className="block text-xs font-bold text-slate-600 mb-1">
               Danh mục
             </label>
             <select
@@ -293,16 +264,16 @@ export default function AppRulesTable({
               onChange={(e) => setCategory(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold"
             >
-              <option value="GAME">🎮 Trò chơi (Game)</option>
-              <option value="SOCIAL">💬 Mạng xã hội</option>
-              <option value="EDUCATION">📚 Giáo dục & Học tập</option>
-              <option value="AGE_ENTERTAINMENT">🎨 Giải trí phù hợp lứa tuổi</option>
-              <option value="INAPPROPRIATE">🚫 Không phù hợp lứa tuổi</option>
+              <option value="GAME">Trò chơi</option>
+              <option value="SOCIAL">Mạng xã hội</option>
+              <option value="EDUCATION">Giáo dục & Học tập</option>
+              <option value="AGE_ENTERTAINMENT">Giải trí phù hợp lứa tuổi</option>
+              <option value="INAPPROPRIATE">Không phù hợp lứa tuổi</option>
             </select>
           </div>
 
           <div className="sm:col-span-3">
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+            <label className="block text-xs font-bold text-slate-600 mb-1">
               Chính sách áp dụng
             </label>
             <select
@@ -310,37 +281,34 @@ export default function AppRulesTable({
               onChange={(e) => setAction(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold"
             >
-              <option value="BLOCKED">🚫 Chặn chạy (.exe)</option>
+              <option value="BLOCKED">Chặn chạy (.exe)</option>
               <option value="LIMIT">⏳ Giới hạn theo giờ giải trí</option>
-              <option value="ALLOWED">✅ Cho phép chạy</option>
+              <option value="ALLOWED">Cho phép chạy</option>
             </select>
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
           <div className="sm:col-span-5">
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              Mã băm SHA-256 của file (không bắt buộc)
+            <label className="block text-xs font-bold text-slate-600 mb-1">
+              Mã băm của tệp (không bắt buộc)
             </label>
             <input
               type="text"
-              placeholder="Dán 64 ký tự hex; để trống thì chỉ khớp theo tên file"
+              placeholder=""
               value={sha256}
               onChange={(e) => setSha256(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono"
             />
-            <p className="text-[10px] text-slate-400 mt-1">
-              Lấy trên máy của con bằng PowerShell: <code>Get-FileHash game.exe -Algorithm SHA256</code>
-            </p>
           </div>
 
           <div className="sm:col-span-5">
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+            <label className="block text-xs font-bold text-slate-600 mb-1">
               Lý do giải thích minh bạch cho con
             </label>
             <input
               type="text"
-              placeholder="VD: Chặn trong giờ học bài buổi tối..."
+              placeholder=""
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
@@ -365,14 +333,11 @@ export default function AppRulesTable({
       <div className="overflow-x-auto border border-slate-200 rounded-xl">
         <table className="w-full text-left border-collapse text-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-[11px] text-slate-400 uppercase bg-slate-50">
+            <tr className="border-b border-slate-200 text-xs text-slate-400 uppercase bg-slate-50">
               <th className="py-3 px-4">Tệp thực thi (.exe)</th>
               <th className="py-3 px-4">Danh mục</th>
               <th className="py-3 px-4">
-                <div>Mã băm SHA-256 (Chống đổi tên file)</div>
-                <div className="text-[10px] font-normal normal-case text-slate-400">
-                  Nhận diện đúng dù đổi tên notepad.exe → game.exe
-                </div>
+                <div>Mã băm</div>
               </th>
               <th className="py-3 px-4">Lý do hiển thị cho con</th>
               <th className="py-3 px-4">Trạng thái</th>
@@ -408,7 +373,7 @@ export default function AppRulesTable({
                           <div className="font-mono font-bold text-xs text-slate-900">
                             {rule.exeName}
                           </div>
-                          <div className="text-[11px] text-slate-400">
+                          <div className="text-xs text-slate-400">
                             {rule.appName}
                           </div>
                         </div>
@@ -421,14 +386,14 @@ export default function AppRulesTable({
 
                     <td className="py-3.5 px-4">
                       {hashStr ? (
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono text-[11px] text-slate-700">
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono text-xs text-slate-700">
                           <span title={hashStr}>{shortHash}</span>
                           <button
                             type="button"
                             onClick={() =>
                               handleCopyHash(rule.id || rule.exeName, hashStr)
                             }
-                            title="Sao chép toàn bộ mã băm SHA-256"
+                            title="Sao chép mã băm"
                             className="text-slate-400 hover:text-blue-600 cursor-pointer"
                           >
                             {copiedId === (rule.id || rule.exeName) ? (
@@ -440,8 +405,8 @@ export default function AppRulesTable({
                         </div>
                       ) : (
                         <span
-                          className="text-[11px] text-slate-400"
-                          title="Chưa có mã băm thật của file: agent chỉ nhận diện theo tên file, đổi tên file có thể lách được"
+                          className="text-xs text-slate-400"
+                          title="Chưa có mã băm của tệp: máy con chỉ nhận diện theo tên tệp, đổi tên tệp có thể lách được"
                         >
                           Chưa có mã băm (chỉ khớp theo tên)
                         </span>

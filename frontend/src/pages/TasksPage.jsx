@@ -11,7 +11,7 @@ const TASK_STATUS = {
   ASSIGNED: { label: 'Đang làm', cls: 'bg-slate-100 text-slate-600' },
   CLAIMED: { label: 'Con báo đã xong', cls: 'bg-amber-100 text-amber-800' },
   APPROVED: { label: 'Đã thưởng', cls: 'bg-emerald-100 text-emerald-700' },
-  REJECTED: { label: 'Chưa đạt', cls: 'bg-rose-100 text-rose-700' },
+  REJECTED: { label: 'Chưa đạt', cls: 'bg-slate-100 text-slate-900' },
 };
 
 const inputCls =
@@ -85,13 +85,10 @@ function MessagesSection({ childId, onNotify }) {
         <Megaphone className="w-5 h-5 text-blue-700" />
         <h2 className="font-bold text-slate-900">Lời nhắn khẩn</h2>
       </div>
-      <p className="text-xs text-slate-500">
-        Lời nhắn hiện lên trên máy con và ở đó cho đến khi con bấm trả lời. Chỉ gửi chữ, không nghe hay nhìn được gì từ máy con.
-      </p>
       <form onSubmit={send} className="grid sm:grid-cols-[1fr_auto] gap-2 items-end">
         <label className="text-xs font-semibold text-slate-600">
           Nội dung
-          <input className={inputCls} value={text} maxLength={300} onChange={(e) => setText(e.target.value)} placeholder="Ví dụ: Xuống ăn cơm nhé con" />
+          <input className={inputCls} value={text} maxLength={300} onChange={(e) => setText(e.target.value)} placeholder="" />
         </label>
         <button type="submit" disabled={busy || !text.trim()} className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-700 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer">
           <Send className="w-4 h-4" /> Gửi ngay
@@ -105,9 +102,9 @@ function MessagesSection({ childId, onNotify }) {
             <li key={m.id} className="py-2.5 flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <div className="text-sm text-slate-800 break-words">{m.text}</div>
-                <div className="text-[11px] text-slate-400">Gửi lúc {formatDue(m.created_ts)}</div>
+                <div className="text-xs text-slate-400">Gửi lúc {formatDue(m.created_ts)}</div>
               </div>
-              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${st.cls}`}>{st.label}</span>
+              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${st.cls}`}>{st.label}</span>
             </li>
           );
         })}
@@ -175,14 +172,11 @@ function TasksSection({ childId, onNotify }) {
         <ClipboardList className="w-5 h-5 text-blue-700" />
         <h2 className="font-bold text-slate-900">Nhiệm vụ thưởng giờ</h2>
       </div>
-      <p className="text-xs text-slate-500">
-        Con làm xong và bấm "Con đã xong" trên máy. Bố mẹ duyệt thì máy con được cộng thêm số phút giải trí.
-      </p>
 
       <form onSubmit={create} className="grid sm:grid-cols-[1fr_8rem_auto] gap-2 items-end">
         <label className="text-xs font-semibold text-slate-600">
           Nhiệm vụ
-          <input className={inputCls} value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Ví dụ: Dọn phòng, đọc 20 trang sách" />
+          <input className={inputCls} value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="" />
         </label>
         <label className="text-xs font-semibold text-slate-600">
           Thưởng (phút)
@@ -219,7 +213,7 @@ function TasksSection({ childId, onNotify }) {
                   <button type="button" disabled={busy} onClick={() => review(t, 'APPROVED')} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer">
                     <Check className="w-4 h-4" /> Duyệt & thưởng
                   </button>
-                  <button type="button" disabled={busy} onClick={() => review(t, 'REJECTED')} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-rose-300 text-rose-700 text-xs font-semibold disabled:opacity-50 cursor-pointer">
+                  <button type="button" disabled={busy} onClick={() => review(t, 'REJECTED')} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 text-slate-900 text-xs font-semibold disabled:opacity-50 cursor-pointer">
                     <X className="w-4 h-4" /> Chưa đạt
                   </button>
                 </div>
@@ -239,10 +233,10 @@ function TasksSection({ childId, onNotify }) {
             <li key={t.id} className="py-2.5 flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <div className="text-sm text-slate-800 break-words">{t.title}</div>
-                {t.parent_note && <div className="text-[11px] text-slate-400 break-words">Bố mẹ nhắn: {t.parent_note}</div>}
+                {t.parent_note && <div className="text-xs text-slate-400 break-words">Bố mẹ nhắn: {t.parent_note}</div>}
               </div>
               <span className="text-xs text-slate-500 shrink-0">+{t.reward_minutes}p</span>
-              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${st.cls}`}>{st.label}</span>
+              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${st.cls}`}>{st.label}</span>
               <button type="button" onClick={() => remove(t)} className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer" aria-label={`Xóa nhiệm vụ ${t.title}`}>
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -291,11 +285,10 @@ function RemindersSection({ childId, onNotify }) {
         <AlarmClock className="w-5 h-5 text-blue-700" />
         <h2 className="font-bold text-slate-900">Nhắc nhở hạn chót</h2>
       </div>
-      <p className="text-xs text-slate-500">Máy con hiện đếm ngược và nhắc trước 10, 5 và 1 phút.</p>
       <form onSubmit={create} className="grid sm:grid-cols-[1fr_9rem_auto] gap-2 items-end">
         <label className="text-xs font-semibold text-slate-600">
           Nội dung
-          <input className={inputCls} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} placeholder="Ví dụ: Nộp bài Toán" />
+          <input className={inputCls} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} placeholder="" />
         </label>
         <label className="text-xs font-semibold text-slate-600">
           Sau bao lâu (phút)
@@ -329,7 +322,6 @@ export default function TasksPage({ childId, onNotify }) {
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-bold text-slate-900">Lời nhắn, Nhiệm vụ & Nhắc nhở</h1>
-        <p className="text-sm text-slate-500">Khuyến khích con tự giác: làm việc nhà để có thêm giờ, và không quên hạn nộp bài.</p>
       </div>
       <MessagesSection childId={childId} onNotify={onNotify} />
       <TasksSection childId={childId} onNotify={onNotify} />

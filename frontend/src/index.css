@@ -1,47 +1,261 @@
 @import "tailwindcss";
 
-/* Bảng màu web phụ huynh: nền xám-navy, điểm nhấn indigo. Đổi tại đây là đổi toàn bộ giao diện. */
+/*
+ * Giao diện web phụ huynh theo vertigo/DESIGN.md ("a quiet desk"): giấy mát, mực gần đen, không màu thương hiệu,
+ * góc 4px, phẳng (chỉ thứ nổi mới có bóng), đỏ chỉ cho lỗi và thao tác xóa.
+ * Các trang vẫn dùng tên lớp Tailwind cũ; ở đây đổi giá trị của chúng cho đúng phong cách:
+ *   slate-*                  -> xám lạnh Vertigo (hue 265)
+ *   blue/emerald/amber/...   -> thang "mực": 50-200 là nền nhạt (fill), 600+ là mực (nút chính, trạng thái đang bật)
+ *   rose/red                 -> đỏ Vertigo (lỗi, xóa)
+ * Máy con (agent/tray_ui) KHÔNG dùng tệp này và giữ tông xanh ngọc/cam ấm theo ràng buộc A2 của đề.
+ * Phông tự lưu trữ (CSP chỉ cho font-src 'self'): một họ duy nhất Be Vietnam Pro.
+ */
 @theme {
-  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
 
-  --color-slate-50: #f5f7fb;
-  --color-slate-100: #eceff6;
-  --color-slate-200: #dde2ee;
-  --color-slate-300: #c2cadb;
-  --color-slate-400: #8e99b3;
-  --color-slate-500: #64708c;
-  --color-slate-600: #4a556f;
-  --color-slate-700: #363f57;
-  --color-slate-800: #232b41;
-  --color-slate-900: #141a2e;
+  --color-slate-50: oklch(0.985 0.003 265);
+  --color-slate-100: oklch(0.97 0.003 265);
+  --color-slate-200: oklch(0.922 0.003 265);
+  --color-slate-300: oklch(0.87 0.006 265);
+  --color-slate-400: oklch(0.708 0.008 265);
+  --color-slate-500: oklch(0.556 0.008 265);
+  --color-slate-600: oklch(0.44 0.008 265);
+  --color-slate-700: oklch(0.37 0.008 265);
+  --color-slate-800: oklch(0.269 0.008 265);
+  --color-slate-900: oklch(0.205 0.008 265);
+  --color-slate-950: oklch(0.145 0.008 265);
 
-  --color-blue-50: #eef0ff;
-  --color-blue-100: #e0e3ff;
-  --color-blue-200: #c7cbfe;
-  --color-blue-300: #a5a9fc;
-  --color-blue-400: #8185f8;
-  --color-blue-500: #6366f1;
-  --color-blue-600: #4f46e5;
-  --color-blue-700: #4338ca;
-  --color-blue-800: #3730a3;
-  --color-blue-900: #312e81;
+  --color-blue-50: oklch(0.97 0.003 265);
+  --color-blue-100: oklch(0.945 0.004 265);
+  --color-blue-200: oklch(0.905 0.005 265);
+  --color-blue-300: oklch(0.82 0.006 265);
+  --color-blue-400: oklch(0.66 0.008 265);
+  --color-blue-500: oklch(0.45 0.008 265);
+  --color-blue-600: oklch(0.205 0.008 265);
+  --color-blue-700: oklch(0.175 0.008 265);
+  --color-blue-800: oklch(0.145 0.008 265);
+  --color-blue-900: oklch(0.145 0.008 265);
+  --color-blue-950: oklch(0.145 0.008 265);
 
-  --radius-xl: 0.625rem;
-  --radius-2xl: 0.875rem;
-  --shadow-2xs: 0 1px 2px rgb(20 26 46 / 0.06);
+  --color-emerald-50: oklch(0.97 0.003 265);
+  --color-emerald-100: oklch(0.945 0.004 265);
+  --color-emerald-200: oklch(0.905 0.005 265);
+  --color-emerald-300: oklch(0.82 0.006 265);
+  --color-emerald-400: oklch(0.66 0.008 265);
+  --color-emerald-500: oklch(0.45 0.008 265);
+  --color-emerald-600: oklch(0.205 0.008 265);
+  --color-emerald-700: oklch(0.175 0.008 265);
+  --color-emerald-800: oklch(0.145 0.008 265);
+  --color-emerald-900: oklch(0.145 0.008 265);
+  --color-emerald-950: oklch(0.145 0.008 265);
+
+  --color-green-50: oklch(0.97 0.003 265);
+  --color-green-100: oklch(0.945 0.004 265);
+  --color-green-200: oklch(0.905 0.005 265);
+  --color-green-300: oklch(0.82 0.006 265);
+  --color-green-400: oklch(0.66 0.008 265);
+  --color-green-500: oklch(0.45 0.008 265);
+  --color-green-600: oklch(0.205 0.008 265);
+  --color-green-700: oklch(0.175 0.008 265);
+  --color-green-800: oklch(0.145 0.008 265);
+  --color-green-900: oklch(0.145 0.008 265);
+  --color-green-950: oklch(0.145 0.008 265);
+
+  --color-amber-50: oklch(0.97 0.003 265);
+  --color-amber-100: oklch(0.945 0.004 265);
+  --color-amber-200: oklch(0.905 0.005 265);
+  --color-amber-300: oklch(0.82 0.006 265);
+  --color-amber-400: oklch(0.66 0.008 265);
+  --color-amber-500: oklch(0.45 0.008 265);
+  --color-amber-600: oklch(0.205 0.008 265);
+  --color-amber-700: oklch(0.175 0.008 265);
+  --color-amber-800: oklch(0.145 0.008 265);
+  --color-amber-900: oklch(0.145 0.008 265);
+  --color-amber-950: oklch(0.145 0.008 265);
+
+  --color-orange-50: oklch(0.97 0.003 265);
+  --color-orange-100: oklch(0.945 0.004 265);
+  --color-orange-200: oklch(0.905 0.005 265);
+  --color-orange-300: oklch(0.82 0.006 265);
+  --color-orange-400: oklch(0.66 0.008 265);
+  --color-orange-500: oklch(0.45 0.008 265);
+  --color-orange-600: oklch(0.205 0.008 265);
+  --color-orange-700: oklch(0.175 0.008 265);
+  --color-orange-800: oklch(0.145 0.008 265);
+  --color-orange-900: oklch(0.145 0.008 265);
+  --color-orange-950: oklch(0.145 0.008 265);
+
+  --color-yellow-50: oklch(0.97 0.003 265);
+  --color-yellow-100: oklch(0.945 0.004 265);
+  --color-yellow-200: oklch(0.905 0.005 265);
+  --color-yellow-300: oklch(0.82 0.006 265);
+  --color-yellow-400: oklch(0.66 0.008 265);
+  --color-yellow-500: oklch(0.45 0.008 265);
+  --color-yellow-600: oklch(0.205 0.008 265);
+  --color-yellow-700: oklch(0.175 0.008 265);
+  --color-yellow-800: oklch(0.145 0.008 265);
+  --color-yellow-900: oklch(0.145 0.008 265);
+  --color-yellow-950: oklch(0.145 0.008 265);
+
+  --color-indigo-50: oklch(0.97 0.003 265);
+  --color-indigo-100: oklch(0.945 0.004 265);
+  --color-indigo-200: oklch(0.905 0.005 265);
+  --color-indigo-300: oklch(0.82 0.006 265);
+  --color-indigo-400: oklch(0.66 0.008 265);
+  --color-indigo-500: oklch(0.45 0.008 265);
+  --color-indigo-600: oklch(0.205 0.008 265);
+  --color-indigo-700: oklch(0.175 0.008 265);
+  --color-indigo-800: oklch(0.145 0.008 265);
+  --color-indigo-900: oklch(0.145 0.008 265);
+  --color-indigo-950: oklch(0.145 0.008 265);
+
+  --color-purple-50: oklch(0.97 0.003 265);
+  --color-purple-100: oklch(0.945 0.004 265);
+  --color-purple-200: oklch(0.905 0.005 265);
+  --color-purple-300: oklch(0.82 0.006 265);
+  --color-purple-400: oklch(0.66 0.008 265);
+  --color-purple-500: oklch(0.45 0.008 265);
+  --color-purple-600: oklch(0.205 0.008 265);
+  --color-purple-700: oklch(0.175 0.008 265);
+  --color-purple-800: oklch(0.145 0.008 265);
+  --color-purple-900: oklch(0.145 0.008 265);
+  --color-purple-950: oklch(0.145 0.008 265);
+
+  --color-violet-50: oklch(0.97 0.003 265);
+  --color-violet-100: oklch(0.945 0.004 265);
+  --color-violet-200: oklch(0.905 0.005 265);
+  --color-violet-300: oklch(0.82 0.006 265);
+  --color-violet-400: oklch(0.66 0.008 265);
+  --color-violet-500: oklch(0.45 0.008 265);
+  --color-violet-600: oklch(0.205 0.008 265);
+  --color-violet-700: oklch(0.175 0.008 265);
+  --color-violet-800: oklch(0.145 0.008 265);
+  --color-violet-900: oklch(0.145 0.008 265);
+  --color-violet-950: oklch(0.145 0.008 265);
+
+  --color-teal-50: oklch(0.97 0.003 265);
+  --color-teal-100: oklch(0.945 0.004 265);
+  --color-teal-200: oklch(0.905 0.005 265);
+  --color-teal-300: oklch(0.82 0.006 265);
+  --color-teal-400: oklch(0.66 0.008 265);
+  --color-teal-500: oklch(0.45 0.008 265);
+  --color-teal-600: oklch(0.205 0.008 265);
+  --color-teal-700: oklch(0.175 0.008 265);
+  --color-teal-800: oklch(0.145 0.008 265);
+  --color-teal-900: oklch(0.145 0.008 265);
+  --color-teal-950: oklch(0.145 0.008 265);
+
+  --color-pink-50: oklch(0.97 0.003 265);
+  --color-pink-100: oklch(0.945 0.004 265);
+  --color-pink-200: oklch(0.905 0.005 265);
+  --color-pink-300: oklch(0.82 0.006 265);
+  --color-pink-400: oklch(0.66 0.008 265);
+  --color-pink-500: oklch(0.45 0.008 265);
+  --color-pink-600: oklch(0.205 0.008 265);
+  --color-pink-700: oklch(0.175 0.008 265);
+  --color-pink-800: oklch(0.145 0.008 265);
+  --color-pink-900: oklch(0.145 0.008 265);
+  --color-pink-950: oklch(0.145 0.008 265);
+
+  --color-sky-50: oklch(0.97 0.003 265);
+  --color-sky-100: oklch(0.945 0.004 265);
+  --color-sky-200: oklch(0.905 0.005 265);
+  --color-sky-300: oklch(0.82 0.006 265);
+  --color-sky-400: oklch(0.66 0.008 265);
+  --color-sky-500: oklch(0.45 0.008 265);
+  --color-sky-600: oklch(0.205 0.008 265);
+  --color-sky-700: oklch(0.175 0.008 265);
+  --color-sky-800: oklch(0.145 0.008 265);
+  --color-sky-900: oklch(0.145 0.008 265);
+  --color-sky-950: oklch(0.145 0.008 265);
+
+  --color-rose-50: oklch(0.971 0.013 25);
+  --color-rose-100: oklch(0.936 0.032 25);
+  --color-rose-200: oklch(0.885 0.062 25);
+  --color-rose-300: oklch(0.808 0.114 25);
+  --color-rose-400: oklch(0.704 0.191 25);
+  --color-rose-500: oklch(0.637 0.237 25);
+  --color-rose-600: oklch(0.577 0.245 25);
+  --color-rose-700: oklch(0.505 0.213 25);
+  --color-rose-800: oklch(0.444 0.177 25);
+  --color-rose-900: oklch(0.396 0.141 25);
+  --color-rose-950: oklch(0.258 0.092 25);
+
+  --color-red-50: oklch(0.971 0.013 25);
+  --color-red-100: oklch(0.936 0.032 25);
+  --color-red-200: oklch(0.885 0.062 25);
+  --color-red-300: oklch(0.808 0.114 25);
+  --color-red-400: oklch(0.704 0.191 25);
+  --color-red-500: oklch(0.637 0.237 25);
+  --color-red-600: oklch(0.577 0.245 25);
+  --color-red-700: oklch(0.505 0.213 25);
+  --color-red-800: oklch(0.444 0.177 25);
+  --color-red-900: oklch(0.396 0.141 25);
+  --color-red-950: oklch(0.258 0.092 25);
+
+  /* Thang cỡ chữ Vertigo: 10 / 11 / 12 / 14 / 16 / 18 / 24 */
+  --text-3xs: 0.625rem;
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.125rem;
+  --text-xl--line-height: 1.625rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 1.5rem;
+  --text-3xl--line-height: 2rem;
+
+  /* Góc 4px cho nút/ô/thanh; khối gom nhóm 5.6px; tròn chỉ cho ảnh đại diện và chấm */
+  --radius-sm: 0.15rem;
+  --radius-md: 0.2rem;
+  --radius-lg: 0.25rem;
+  --radius-xl: 0.35rem;
+  --radius-2xl: 0.35rem;
+  --radius-3xl: 0.35rem;
+
+  /* Phẳng: thẻ không có bóng; chỉ menu/hộp thoại/thông báo nổi mới có */
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.55, 0, 1, 0.45);
 }
 
-body {
-  background: var(--color-slate-50);
-  color: var(--color-slate-800);
+@layer base {
+  * {
+    border-color: var(--color-slate-200);
+  }
+
+  html,
+  body {
+    background: oklch(0.995 0.002 265);
+    color: oklch(0.145 0.008 265);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    -webkit-font-smoothing: antialiased;
+    scrollbar-color: color-mix(in oklch, var(--color-slate-500) 40%, transparent) transparent;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--color-slate-950) 18%, transparent);
+  }
+
+  /* Trong @layer base để lớp tiện ích ghi đè được */
+  :focus-visible {
+    outline: 3px solid color-mix(in oklch, var(--color-slate-400) 50%, transparent);
+    outline-offset: 0;
+  }
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-blue-500);
-  outline-offset: 2px;
-}
-
-/* Số liệu thẳng cột khi tự làm mới 10 giây */
+/* Số liệu thẳng cột khi tự làm mới */
 .tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -50,5 +264,93 @@ body {
   * {
     animation: none !important;
     transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+}
+
+/*
+ * Màn đăng nhập theo phong cách Vertigo (vertigo/DESIGN.md): giấy mát, mực gần đen, không màu thương hiệu,
+ * góc 4px, đỏ chỉ cho lỗi. Token đặt tên riêng (bg-paper, text-ink, ...) để không đổi giao diện các trang khác.
+ */
+:root {
+  --vg-paper: oklch(0.995 0.002 265);
+  --vg-ink: oklch(0.145 0.008 265);
+  --vg-primary: oklch(0.205 0.008 265);
+  --vg-primary-foreground: oklch(0.985 0.003 265);
+  --vg-fill: oklch(0.97 0.003 265);
+  --vg-pencil: oklch(0.556 0.008 265);
+  --vg-seam: oklch(0.922 0.003 265);
+  --vg-ring: oklch(0.708 0.008 265);
+  --vg-red: oklch(0.577 0.245 27.325);
+}
+
+@theme inline {
+  --color-paper: var(--vg-paper);
+  --color-ink: var(--vg-ink);
+  --color-ink-primary: var(--vg-primary);
+  --color-ink-primary-foreground: var(--vg-primary-foreground);
+  --color-fill: var(--vg-fill);
+  --color-pencil: var(--vg-pencil);
+  --color-seam: var(--vg-seam);
+  --color-vg-ring: var(--vg-ring);
+  --color-vg-red: var(--vg-red);
+
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.55, 0, 1, 0.45);
+}
+
+/* Nội dung hiện lên từ một lớp mờ, lần lượt từng phần tử con */
+.reveal > * {
+  animation: vg-rise 520ms var(--ease-drawer) both;
+}
+.reveal > :nth-child(2) {
+  animation-delay: 70ms;
+}
+.reveal > :nth-child(n + 3) {
+  animation-delay: 140ms;
+}
+@keyframes vg-rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+    filter: blur(4px);
+  }
+}
+
+/* Form bị từ chối thì rung nhẹ, tắt dần (360ms) */
+.shake {
+  animation: vg-shake 360ms var(--ease-drawer);
+}
+@keyframes vg-shake {
+  20% {
+    translate: -6px 0;
+  }
+  40% {
+    translate: 5px 0;
+  }
+  60% {
+    translate: -3px 0;
+  }
+  80% {
+    translate: 1px 0;
+  }
+}
+
+/* Thông báo nổi (toast) hiện lên từ dưới, kèm làm mờ */
+.toast-in {
+  animation: vg-toast-in 320ms var(--ease-drawer) both;
+}
+@keyframes vg-toast-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+    scale: 0.95;
+    filter: blur(6px);
   }
 }

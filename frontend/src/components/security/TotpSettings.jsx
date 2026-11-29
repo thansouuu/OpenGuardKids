@@ -3,7 +3,6 @@
 // Luồng: Thiết lập (server sinh khóa, CHƯA bật) -> quét QR (NC-2) hoặc nhập khóa vào app Authenticator -> nhập mã 6 số đầu tiên để xác nhận -> bật.
 // Tắt: bắt buộc nhập lại mật khẩu và mã hiện tại. Khóa chỉ hiện trong lúc thiết lập, không lưu trong trình duyệt.
 import { useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
 import { getErrorMessage } from '../../services/api';
 import ogkApi from '../../services/ogkApi';
 import TotpQr from './TotpQr';
@@ -46,7 +45,7 @@ export default function TotpSettings({ enabled, onChanged, onNotify }) {
     e.preventDefault();
     call(async () => {
       await ogkApi.enableTotp({ code: code.trim() });
-      onNotify?.('Đã bật xác thực 2 lớp (TOTP).', 'success');
+      onNotify?.('Đã bật xác thực 2 lớp.', 'success');
       reset();
       await onChanged?.();
     });
@@ -65,20 +64,15 @@ export default function TotpSettings({ enabled, onChanged, onNotify }) {
   return (
     <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs space-y-3 text-left">
       <div className="flex items-center gap-2">
-        <ShieldCheck className="w-5 h-5 text-emerald-600" />
-        <h3 className="font-bold text-sm text-slate-900">Xác thực 2 lớp (TOTP)</h3>
+        <h3 className="font-bold text-sm text-slate-900">Xác thực 2 lớp</h3>
         <span
-          className={`ml-auto px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+          className={`ml-auto px-2.5 py-0.5 rounded-full text-xs font-bold border ${
             enabled ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'
           }`}
         >
           {enabled ? 'Đang bật' : 'Chưa bật'}
         </span>
       </div>
-      <p className="text-xs text-slate-500">
-        Khi bật, mỗi lần đăng nhập cần thêm mã 6 số từ ứng dụng Authenticator (Google Authenticator, Microsoft
-        Authenticator...). Tài khoản phụ huynh là nơi ghi nhận sự đồng ý của cha mẹ nên nên được bảo vệ kỹ.
-      </p>
 
       {!enabled && !setup && (
         <button
@@ -94,16 +88,16 @@ export default function TotpSettings({ enabled, onChanged, onNotify }) {
       {!enabled && setup && (
         <form onSubmit={confirmEnable} className="space-y-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
           <p className="text-xs font-semibold text-slate-700">
-            1. Mở ứng dụng Authenticator và quét mã QR (hiệu lực 10 phút):
+            Quét mã QR trong ứng dụng xác thực
           </p>
           {setup.totp_uri && <TotpQr uri={setup.totp_uri} />}
           <p className="text-xs text-slate-500">
-            Không quét được? Chọn thêm tài khoản bằng <em>khóa thiết lập</em> (nhập thủ công) và dán khóa sau:
+            Hoặc nhập khóa:
           </p>
           <code className="block p-2 rounded-lg bg-white border border-slate-200 text-xs font-mono break-all select-all">
             {setup.totp_secret}
           </code>
-          <p className="text-xs font-semibold text-slate-700">2. Nhập mã 6 số mà ứng dụng đang hiển thị để xác nhận:</p>
+          <p className="text-xs font-semibold text-slate-700">Mã 6 số</p>
           <div className="flex flex-wrap gap-2">
             <input
               type="text"
@@ -148,7 +142,7 @@ export default function TotpSettings({ enabled, onChanged, onNotify }) {
       {enabled && disabling && (
         <form onSubmit={confirmDisable} className="space-y-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200">
           <p className="text-xs font-semibold text-rose-800">
-            Để tắt, hãy nhập lại mật khẩu và mã 6 số hiện tại từ ứng dụng Authenticator.
+            Để tắt, hãy nhập lại mật khẩu và mã 6 số hiện tại từ ứng dụng xác thực.
           </p>
           <div className="flex flex-wrap gap-2">
             <input
@@ -177,7 +171,7 @@ export default function TotpSettings({ enabled, onChanged, onNotify }) {
             <button
               type="submit"
               disabled={busy || code.length !== 6 || !password}
-              className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+              className="h-9 px-3.5 rounded-lg bg-rose-600/10 hover:bg-rose-600/20 text-rose-600 font-medium disabled:opacity-50 text-sm cursor-pointer active:scale-[0.97] transition-[background-color,scale]"
             >
               Xác nhận tắt
             </button>

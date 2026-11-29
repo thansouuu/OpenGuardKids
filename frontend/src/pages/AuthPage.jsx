@@ -1,7 +1,11 @@
 // File: src/pages/AuthPage.jsx
-// Đăng nhập / Đăng ký / Quên mật khẩu (NC-11a) / Đặt lại mật khẩu từ liên kết email
+// Đăng nhập / Đăng ký / Quên mật khẩu (NC-11a) / Đặt lại mật khẩu từ liên kết email.
+// Trình bày theo vertigo/DESIGN.md: tiêu đề nhỏ, các ô nhập, một nút chính; không lời giới thiệu.
+// Mã TOTP chỉ hỏi khi máy chủ báo tài khoản đã bật xác thực 2 lớp (bước thứ hai), không hiện sẵn cho mọi người.
 import { useEffect, useState } from 'react';
 import { ForgotPasswordForm, ResetPasswordForm } from '../components/security/PasswordRecovery';
+import Field from '../components/ui/Field';
+import { buttonClass, errorClass, titleClass } from '../components/ui/vertigo';
 
 // Liên kết trong email có dạng /?reset=<token>; đọc một lần rồi xóa khỏi thanh địa chỉ (không để token trong lịch sử)
 const readResetTokenFromUrl = () => {
@@ -12,163 +16,165 @@ const readResetTokenFromUrl = () => {
   }
 };
 
-export default function AuthPage({ authMode, setAuthMode, nameInput, setNameInput, emailInput, setEmailInput, passwordInput, setPasswordInput, totpInput, setTotpInput, authError, setAuthError, authLoading, handleLoginSubmit }) {
+// Thông báo của máy chủ (app/api/auth.py): thiếu mã -> chuyển sang bước nhập mã; mã sai -> báo lỗi ngay ở ô mã
+const isTotpRequired = (msg) => /vui lòng nhập mã TOTP/i.test(msg || '');
+const isTotpInvalid = (msg) => /\(TOTP\) không đúng/i.test(msg || '');
+
+export default function AuthPage({
+  authMode, setAuthMode, nameInput, setNameInput, emailInput, setEmailInput, passwordInput, setPasswordInput,
+  totpInput, setTotpInput, authError, setAuthError, authLoading, handleLoginSubmit,
+}) {
   const [resetToken, setResetToken] = useState(readResetTokenFromUrl);
+  const [totpStep, setTotpStep] = useState(false);
+  const [shaking, setShaking] = useState(false);
+  const [seenError, setSeenError] = useState('');
 
   useEffect(() => {
     if (resetToken) window.history.replaceState(null, '', window.location.pathname);
   }, [resetToken]);
 
+  // Điều chỉnh trạng thái theo lỗi mới ngay khi vẽ (cách React khuyên dùng thay cho setState trong effect)
+  if (authError !== seenError) {
+    setSeenError(authError);
+    if (authError && !isTotpRequired(authError)) setShaking(true);
+    if (authMode === 'login' && (isTotpRequired(authError) || isTotpInvalid(authError)) && !totpStep) setTotpStep(true);
+  }
+
+  const switchMode = (mode) => {
+    setAuthMode(mode);
+    setAuthError('');
+    setTotpStep(false);
+    setTotpInput('');
+  };
+
   if (resetToken) {
     return (
-      <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs max-w-md mx-auto">
-        <ResetPasswordForm
-          token={resetToken}
-          onDone={() => {
-            setResetToken('');
-            setAuthMode('login');
-            setAuthError('');
-          }}
-        />
-      </div>
+      <ResetPasswordForm
+        token={resetToken}
+        onDone={() => {
+          setResetToken('');
+          switchMode('login');
+        }}
+      />
     );
   }
 
   if (authMode === 'forgot') {
-    return (
-      <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs max-w-md mx-auto">
-        <ForgotPasswordForm
-          initialEmail={emailInput}
-          onBack={() => {
-            setAuthMode('login');
-            setAuthError('');
-          }}
-        />
-      </div>
-    );
+    return <ForgotPasswordForm initialEmail={emailInput} onBack={() => switchMode('login')} />;
   }
 
+  const isRegister = authMode === 'register';
+  const totpError = isTotpInvalid(authError) ? 'Mã xác thực 2 lớp không đúng hoặc đã được dùng.' : '';
+  const formError = authError && !isTotpRequired(authError) && !totpError ? authError : '';
+
+  const title = isRegister ? 'Tạo tài khoản phụ huynh' : totpStep ? 'Xác thực 2 lớp' : 'Đăng nhập';
+  const submitLabel = authLoading
+    ? isRegister
+      ? 'Đang tạo tài khoản...'
+      : 'Đang đăng nhập...'
+    : isRegister
+    ? 'Tạo tài khoản'
+    : totpStep
+    ? 'Xác nhận'
+    : 'Đăng nhập';
+
   return (
-        <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200 shadow-2xs max-w-md mx-auto space-y-4">
+    <div className="reveal flex flex-col gap-6">
+      <h1 className={titleClass}>{title}</h1>
 
-          <div className="flex gap-2 bg-slate-100 p-1 rounded-xl">
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('login');
-                setAuthError('');
-              }}
-              className={`flex-1 py-2 rounded-lg text-xs font-bold cursor-pointer ${
-                authMode === 'login' ? 'bg-white shadow-2xs text-slate-800' : 'text-slate-500'
-              }`}
-            >
-              Đăng nhập
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('register');
-                setAuthError('');
-              }}
-              className={`flex-1 py-2 rounded-lg text-xs font-bold cursor-pointer ${
-                authMode === 'register' ? 'bg-white shadow-2xs text-slate-800' : 'text-slate-500'
-              }`}
-            >
-              Đăng ký
-            </button>
-          </div>
-
-          <form onSubmit={handleLoginSubmit} className="space-y-4">
-            {authMode === 'register' && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Họ và tên Phụ huynh
-                </label>
-                <input
+      {/* Rung ở lớp bọc trong: lớp con trực tiếp của .reveal mà đổi animation sẽ chạy lại hiệu ứng hiện lên */}
+      <div>
+        <form
+          onSubmit={handleLoginSubmit}
+          className={`flex flex-col gap-3 ${shaking ? 'shake' : ''}`}
+          onAnimationEnd={() => setShaking(false)}
+        >
+          {totpStep && !isRegister ? (
+            <>
+              <p className="text-xs text-pencil break-words">{emailInput}</p>
+              <Field
+                label="Mã 6 số trong ứng dụng"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                required
+                maxLength={6}
+                pattern="[0-9]{6}"
+                value={totpInput}
+                onChange={(e) => setTotpInput(e.target.value.replace(/\D/g, ''))}
+                error={totpError}
+                inputClassName="font-mono tracking-[0.3em] placeholder:font-sans placeholder:tracking-normal"
+              />
+            </>
+          ) : (
+            <>
+              {isRegister && (
+                <Field
+                  label="Họ và tên"
                   type="text"
-                  value={nameInput}
-                  placeholder="Ví dụ: Nguyễn Thị Mai"
-                  onChange={(e) => setNameInput(e.target.value)}
+                  autoComplete="name"
                   required
                   minLength={2}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
                 />
-              </div>
-            )}
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Email Phụ huynh
-              </label>
-              <input
+              )}
+              <Field
+                label="Email"
                 type="email"
+                autoComplete="email"
+                required
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
-                required
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Mật khẩu
-              </label>
-              <input
+              <Field
+                label="Mật khẩu"
                 type="password"
-                value={passwordInput}
-                placeholder={authMode === 'register' ? 'Tối thiểu 10 ký tự' : 'Nhập mật khẩu...'}
-                onChange={(e) => setPasswordInput(e.target.value)}
+                autoComplete={isRegister ? 'new-password' : 'current-password'}
                 required
-                minLength={authMode === 'register' ? 10 : undefined}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                minLength={isRegister ? 10 : undefined}
+                value={passwordInput}
+                onChange={(e) => setPasswordInput(e.target.value)}
+                hint={isRegister ? 'Tối thiểu 10 ký tự.' : undefined}
               />
-            </div>
-            {authMode === 'login' && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Mã xác thực 2 lớp <span className="font-normal text-slate-400">(chỉ cần nếu bạn đã bật TOTP)</span>
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  value={totpInput}
-                  onChange={(e) => setTotpInput(e.target.value.replace(/\D/g, ''))}
-                  placeholder="6 số từ ứng dụng Authenticator"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-mono tracking-widest"
-                />
-              </div>
-            )}
-            {authMode === 'login' && (
-              <div className="text-right -mt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('forgot');
-                    setAuthError('');
-                  }}
-                  className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
-                >
-                  Quên mật khẩu?
-                </button>
-              </div>
-            )}
-            {authError && (
-              <p className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
-                {authError}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={authLoading}
-              className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold rounded-xl text-sm transition cursor-pointer"
-            >
-              {authLoading
-                ? 'Đang xử lý...'
-                : authMode === 'login'
-                ? 'Đăng nhập'
-                : 'Tạo tài khoản Phụ huynh'}
+            </>
+          )}
+
+          {formError && (
+            <p role="alert" className={errorClass}>
+              {formError}
+            </p>
+          )}
+
+          <button type="submit" disabled={authLoading} className={`${buttonClass('primary')} w-full mt-1`}>
+            {submitLabel}
+          </button>
+        </form>
+      </div>
+
+      <div className="flex flex-col items-start gap-1 -ml-2.5">
+        {!isRegister && totpStep && (
+          <button type="button" onClick={() => switchMode('login')} className={buttonClass('ghost', 'sm')}>
+            Dùng tài khoản khác
+          </button>
+        )}
+        {!isRegister && !totpStep && (
+          <>
+            <button type="button" onClick={() => switchMode('forgot')} className={buttonClass('ghost', 'sm')}>
+              Quên mật khẩu?
             </button>
-          </form>
-        </div>
+            <button type="button" onClick={() => switchMode('register')} className={buttonClass('ghost', 'sm')}>
+              Tạo tài khoản mới
+            </button>
+          </>
+        )}
+        {isRegister && (
+          <button type="button" onClick={() => switchMode('login')} className={buttonClass('ghost', 'sm')}>
+            Đã có tài khoản? Đăng nhập
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

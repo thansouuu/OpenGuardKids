@@ -3,10 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import {
   Clock,
   Calendar,
-  CheckCircle2,
-  Lock,
   RotateCcw,
-  Sparkles,
   Copy,
 } from 'lucide-react';
 import { DAYS, createDefaultWeeklySchedule } from './scheduleUtils';
@@ -61,7 +58,7 @@ export default function WeeklyScheduleGrid({
 
   // State phục vụ thao tác kéo chuột tô màu (drag-to-paint)
   const [isDragging, setIsDragging] = useState(false);
-  const [paintValue, setPaintValue] = useState(true); // true = Cho phép (Xanh), false = Khóa máy (Đỏ)
+  const [paintValue, setPaintValue] = useState(true); // true = Cho phép (ô nhạt), false = Khóa máy (ô đậm)
   const [brushMode, setBrushMode] = useState('AUTO'); // 'AUTO' | 'ALLOW' | 'LOCK'
   const gridRef = useRef(grid);
 
@@ -246,17 +243,9 @@ export default function WeeklyScheduleGrid({
       {/* TIÊU ĐỀ KHỐI */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold mb-1.5">
-            <Sparkles className="w-3.5 h-3.5" /> Mục F1 • Quản lý Thời gian & Lịch trình Tuần
-          </div>
           <h3 className="text-lg font-bold text-slate-900">
-            Hạn mức Giải trí & Ma trận Khung giờ (7 ngày × 48 khung 30 phút)
+            Giờ dùng máy trong tuần
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Tách biệt hạn mức Ngày thường / Cuối tuần và kéo chuột trực tiếp trên bảng để chọn khung giờ{' '}
-            <strong className="text-emerald-600">Cho phép (Xanh)</strong> hoặc{' '}
-            <strong className="text-rose-600">Khóa máy (Đỏ)</strong>.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -291,9 +280,6 @@ export default function WeeklyScheduleGrid({
                 <div className="text-xs font-bold text-slate-800">
                   Hạn mức Ngày thường (Thứ 2 – Thứ 6)
                 </div>
-                <div className="text-[11px] text-slate-400">
-                  Ưu tiên tập trung học tập trong tuần
-                </div>
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-extrabold shrink-0">
@@ -310,7 +296,7 @@ export default function WeeklyScheduleGrid({
             onChange={handleWeekdaySliderChange}
             className="w-full accent-blue-600 cursor-pointer"
           />
-          <label className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-600">
+          <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
             Hoặc nhập số phút chính xác:
             <input
               type="number"
@@ -324,7 +310,7 @@ export default function WeeklyScheduleGrid({
             phút (1 đến 1440)
           </label>
 
-          <div className="flex justify-between text-[10px] font-semibold text-slate-400">
+          <div className="flex justify-between text-xs font-semibold text-slate-400">
             <span>15 phút</span>
             <span>60 phút</span>
             <span>120 phút</span>
@@ -344,9 +330,6 @@ export default function WeeklyScheduleGrid({
                 <div className="text-xs font-bold text-slate-800">
                   Hạn mức Cuối tuần (Thứ 7 – Chủ nhật)
                 </div>
-                <div className="text-[11px] text-slate-500">
-                  Thư giãn cuối tuần cùng gia đình
-                </div>
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-xs font-extrabold shrink-0">
@@ -363,7 +346,7 @@ export default function WeeklyScheduleGrid({
             onChange={handleWeekendSliderChange}
             className="w-full accent-amber-500 cursor-pointer"
           />
-          <label className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-600">
+          <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
             Hoặc nhập số phút chính xác:
             <input
               type="number"
@@ -377,7 +360,7 @@ export default function WeeklyScheduleGrid({
             phút (1 đến 1440)
           </label>
 
-          <div className="flex justify-between text-[10px] font-semibold text-slate-400">
+          <div className="flex justify-between text-xs font-semibold text-slate-400">
             <span>15 phút</span>
             <span>90 phút</span>
             <span>180 phút</span>
@@ -394,14 +377,14 @@ export default function WeeklyScheduleGrid({
           <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
             {[
               { id: 'AUTO', label: 'Tự động đảo chiều' },
-              { id: 'ALLOW', label: 'Tô vùng Cho phép (Xanh)' },
-              { id: 'LOCK', label: 'Tô vùng Khóa máy (Đỏ)' },
+              { id: 'ALLOW', label: 'Tô vùng Cho phép (ô nhạt)' },
+              { id: 'LOCK', label: 'Tô vùng Khóa máy (ô đậm)' },
             ].map((mode) => (
               <button
                 key={mode.id}
                 type="button"
                 onClick={() => setBrushMode(mode.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                   brushMode === mode.id
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-800'
@@ -416,13 +399,13 @@ export default function WeeklyScheduleGrid({
         {/* Chú thích màu sắc */}
         <div className="flex flex-wrap items-center gap-4 text-xs">
           <div className="flex items-center gap-1.5">
-            <span className="w-3.5 h-3.5 rounded bg-emerald-500 inline-block shadow-2xs" />
+            <span className="size-3.5 rounded-sm bg-slate-200 inline-block" />
             <span className="font-semibold text-slate-700">
               Cho phép ({ (totalAllowedSlots * 0.5).toFixed(1) }h / tuần)
             </span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-3.5 h-3.5 rounded bg-rose-500 inline-block shadow-2xs" />
+            <span className="size-3.5 rounded-sm bg-slate-800 inline-block" />
             <span className="font-semibold text-slate-700">
               Khóa máy ({ ((336 - totalAllowedSlots) * 0.5).toFixed(1) }h / tuần)
             </span>
@@ -435,7 +418,7 @@ export default function WeeklyScheduleGrid({
         <div className="min-w-[820px]">
           {/* Hàng Header 24 Giờ (Mỗi giờ gồm 2 khung 30 phút) */}
           <div className="grid grid-cols-[110px_1fr] items-end mb-1.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-400 px-2">
               Ngày / Giờ
             </div>
             <div
@@ -445,7 +428,7 @@ export default function WeeklyScheduleGrid({
               {Array.from({ length: 24 }, (_, h) => (
                 <div
                   key={h}
-                  className="text-[10px] font-mono font-bold text-slate-500 text-left pl-0.5 border-l border-slate-200/80"
+                  className="text-xs font-mono font-bold text-slate-500 text-left pl-0.5 border-l border-slate-200/80"
                 >
                   {h.toString().padStart(2, '0')}h
                 </div>
@@ -476,7 +459,7 @@ export default function WeeklyScheduleGrid({
                     }`}
                   >
                     <span className="text-xs font-bold">{day.label}</span>
-                    <span className="text-[10px] font-semibold text-slate-400">
+                    <span className="text-xs font-semibold text-slate-400">
                       {allowedHours}h
                     </span>
                   </button>
@@ -500,8 +483,8 @@ export default function WeeklyScheduleGrid({
                           }`}
                           className={`h-7 rounded-[3px] transition-colors cursor-pointer ${
                             isAllowed
-                              ? 'bg-emerald-500 hover:bg-emerald-400'
-                              : 'bg-rose-500 hover:bg-rose-400'
+                              ? 'bg-slate-200 hover:bg-slate-300'
+                              : 'bg-slate-800 hover:bg-slate-700'
                           } ${isHourStart ? 'ml-[1px]' : ''}`}
                         />
                       );
@@ -514,18 +497,6 @@ export default function WeeklyScheduleGrid({
         </div>
       </div>
 
-      {/* CHÚ THÍCH HƯỚNG DẪN NHANH CHO PHỤ HUYNH */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200/80">
-        <div className="flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>
-            <strong>Mẹo thao tác nhanh:</strong> Nhấn giữ chuột trái và kéo ngang/dọc để tô nhiều khung 30 phút cùng lúc, hoặc bấm vào tên <strong>Thứ</strong> ở cột trái để mở/khóa cả ngày.
-          </span>
-        </div>
-        <div className="flex items-center gap-1 text-slate-400 font-mono">
-          <Lock className="w-3.5 h-3.5" /> 1 ô = 30 phút
-        </div>
-      </div>
     </div>
   );
 }

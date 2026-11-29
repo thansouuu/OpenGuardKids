@@ -12,15 +12,9 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
               <h2 className={`text-xl md:text-2xl font-bold text-slate-900`}>
                 Trang tổng quan — {data?.child?.name}
               </h2>
-              <p className="text-xs md:text-sm text-slate-500 mt-0.5">
-                Thiết bị <strong>{data?.child?.device?.name}</strong> đang{' '}
-                {data?.child?.device?.isOnline ? 'hoạt động công khai' : 'ngoại tuyến'}.
-              </p>
               {data?.child?.device?.isOnline && data?.child?.device?.enforcing === false && (
                 <p className="mt-2 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 max-w-xl">
-                  Máy của con đang chạy ở <strong>chế độ thử</strong>: OpenGuard Kids chỉ nhắc và giải thích, chưa khóa
-                  máy hay tắt ứng dụng thật. Khi cài đặt chính thức (dịch vụ Windows) hoặc chạy với <code>--enforce</code>,
-                  các giới hạn giờ, giờ giới nghiêm và chặn ứng dụng mới có hiệu lực thật.
+                  Máy của con đang chạy chế độ thử: chỉ nhắc, chưa khóa máy hay tắt ứng dụng.
                 </p>
               )}
             </div>
@@ -36,14 +30,14 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
 
           {/* Banner khi có yêu cầu chờ duyệt */}
           {data?.child?.pendingRequest && (
-            <div className="bg-white border border-rose-200 rounded-2xl p-4 space-y-3 shadow-2xs">
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-2xs">
               <div className="flex items-start sm:items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
                   <Bell className="w-5 h-5 animate-bounce" />
                 </div>
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-900">
                       Yêu cầu mới từ con
                     </span>
                     <span className="text-xs text-slate-400">
@@ -59,7 +53,7 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-rose-100 flex flex-col sm:flex-row gap-2">
+              <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   value={replyInputs[data.child.pendingRequest.id] || ''}
@@ -69,7 +63,7 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                       [data.child.pendingRequest.id]: e.target.value,
                     }))
                   }
-                  placeholder="Nhập lý do duyệt hoặc từ chối gửi cho con (VD: Mẹ cho thêm 15p để nộp bài nhé)..."
+                  placeholder="Lời nhắn cho con"
                   className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs"
                 />
                 <div className="flex items-center gap-2">
@@ -105,10 +99,9 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                     <h3 className="font-bold text-sm text-slate-800">
                       Thời gian giải trí
                     </h3>
-                    <p className="text-xs text-slate-400">Giới hạn mỗi ngày</p>
                   </div>
                 </div>
-                <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
                   Còn {remainingEntertainment}p
                 </span>
               </div>
@@ -122,11 +115,11 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                   <span className="text-2xl font-extrabold text-blue-600">
                     {screenTime.entertainmentUsedMinutes}p
                   </span>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-xs text-slate-400">
                     / {screenTime.entertainmentLimitMinutes} phút
                   </span>
                   {screenTime.entertainmentExtraMinutes > 0 && (
-                    <span className="text-[10px] font-semibold text-emerald-600">
+                    <span className="text-xs font-semibold text-emerald-600">
                       gồm +{screenTime.entertainmentExtraMinutes} phút Bố/Mẹ cho thêm
                     </span>
                   )}
@@ -151,7 +144,6 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                   <h3 className="font-bold text-sm text-slate-800">
                     Thời gian học tập & Dùng máy
                   </h3>
-                  <p className="text-xs text-slate-400">Tiến độ hoạt động hôm nay</p>
                 </div>
               </div>
 
@@ -167,7 +159,7 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
 
                 <div className="w-full h-4 bg-slate-100 rounded-full overflow-hidden mt-3 p-0.5">
                   <div
-                    className="h-full bg-emerald-500 rounded-full text-[10px] font-bold text-white flex items-center justify-center transition-all duration-300"
+                    className="h-full bg-emerald-500 rounded-full text-xs font-bold text-white flex items-center justify-center transition-all duration-300"
                     style={{ width: `${Math.max(12, studyPercent)}%` }}
                   />
                 </div>
@@ -206,17 +198,17 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                 <div className="flex flex-col items-end gap-1.5 shrink-0">
                   <button
                     onClick={onToggleDeviceLock}
-                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
+                    className={`text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
                       data?.child?.device?.isLocked
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                        : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                        ? 'bg-slate-100 border-slate-200 text-slate-900 hover:bg-slate-200'
+                        : 'bg-slate-100 border-slate-200 text-slate-900 hover:bg-slate-200'
                     }`}
                   >
                     {data?.child?.device?.isLocked ? 'Mở khóa máy' : 'Khóa máy ngay'}
                   </button>
                   <button
                     onClick={() => onAddTime(15)}
-                    className="text-[11px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100"
+                    className="text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100"
                   >
                     +15 phút
                   </button>
@@ -231,14 +223,14 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                 <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold">
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      data?.child?.device?.isOnline ? 'bg-emerald-500' : 'bg-rose-500'
+                      data?.child?.device?.isOnline ? 'bg-slate-900' : 'bg-slate-300'
                     }`}
                   />
                   <span
                     className={
                       data?.child?.device?.isOnline
                         ? 'text-emerald-700'
-                        : 'text-rose-600'
+                        : 'text-slate-900'
                     }
                   >
                     {data?.child?.device?.isOnline
@@ -271,9 +263,6 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                   <h3 className="font-bold text-sm text-slate-800 uppercase tracking-wider">
                     Thời gian dùng máy trong tuần
                   </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Tổng hợp số phút sử dụng qua các ngày
-                  </p>
                 </div>
                 <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
                   7 ngày
@@ -291,7 +280,7 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                       key={idx}
                       className="flex-1 flex flex-col items-center gap-1.5"
                     >
-                      <span className="text-[10px] md:text-[11px] font-semibold text-slate-500">
+                      <span className="text-xs md:text-xs font-semibold text-slate-500">
                         {item.minutes}p
                       </span>
                       <div className="w-full max-w-[36px] h-24 md:h-28 bg-slate-100 rounded-xl flex items-end overflow-hidden p-0.5">
@@ -346,7 +335,7 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                     </div>
                   </div>
                   <span
-                    className={`text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 ${
+                    className={`text-xs font-bold px-2.5 py-1 rounded-full shrink-0 ${
                       sched.status === 'Đang mở'
                         ? 'bg-emerald-50 text-emerald-700'
                         : sched.status === 'Sắp hết'

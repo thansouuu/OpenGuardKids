@@ -523,9 +523,9 @@ export default function App() {
   };
 
   const toastStyles = {
-    success: 'bg-emerald-50 text-emerald-900 border-emerald-300',
-    error: 'bg-rose-50 text-rose-900 border-rose-300',
-    info: 'bg-blue-50 text-blue-900 border-blue-300',
+    success: 'bg-slate-950 text-white',
+    error: 'bg-slate-950 text-white',
+    info: 'bg-slate-950 text-white',
   };
 
   return (
@@ -533,7 +533,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-4 right-4 z-[100] max-w-sm px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold flex items-start gap-3 transition-all ${toastStyles[toast.type] || toastStyles.info
+          className={`toast-in fixed bottom-20 md:bottom-6 inset-x-0 mx-auto z-[100] w-max max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-lg shadow-lg text-sm flex items-center gap-3 ${toastStyles[toast.type] || toastStyles.info
             }`}
         >
           <span className="flex-1">{toast.text}</span>
@@ -541,6 +541,8 @@ export default function App() {
             type="button"
             onClick={dismissToast}
             className="opacity-60 hover:opacity-100 cursor-pointer"
+            aria-label="Đóng thông báo"
+            title="Đóng thông báo"
           >
             ✕
           </button>
@@ -548,7 +550,7 @@ export default function App() {
       )}
 
       {authStatus === 'checking' ? (
-        <div className="min-h-screen flex items-center justify-center text-sm text-slate-400">
+        <div className="min-h-dvh flex items-center justify-center text-sm text-slate-500">
           Đang kiểm tra phiên đăng nhập...
         </div>
       ) : (

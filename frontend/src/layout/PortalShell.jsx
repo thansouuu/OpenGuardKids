@@ -1,6 +1,7 @@
 // File: src/layout/PortalShell.jsx
-// Khung trang web phụ huynh: thanh điều hướng ngang, trạng thái thiết bị, menu và thanh tab trên điện thoại.
-import { LogOut, Menu, Shield, X } from 'lucide-react';
+// Khung web phụ huynh theo vertigo/DESIGN.md: thanh trên không viền (tên ứng dụng bên trái, nút ứng dụng bên phải),
+// điều hướng bằng nút "pill" phẳng, trạng thái máy của con là một dòng chú thích, ngăn kéo menu và thanh tab trên điện thoại.
+import { LogOut, Menu, X } from 'lucide-react';
 import NotificationBell from '../components/notifications/NotificationBell';
 
 const getInitials = (fullName = '') => {
@@ -10,113 +11,132 @@ const getInitials = (fullName = '') => {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 };
 
-function MobileDrawer({
-  data, navItems, activeRoute, isAuthenticated, handleSelectRoute, handleLogout, setMobileMenuOpen,
-}) {
+const LABEL = 'text-2xs font-bold tracking-[0.14em] uppercase text-slate-500';
+const GHOST_ICON =
+  'inline-flex size-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-950 ' +
+  'transition-colors duration-150 active:scale-[0.97] cursor-pointer';
+
+// Chip đếm: mực = đang cần Bố/Mẹ xem
+function CountChip({ value, className = '' }) {
+  if (!value) return null;
   return (
+    <span
+      className={`tabular inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-slate-900 px-1.5 text-2xs font-semibold text-white ${className}`}
+    >
+      {value > 99 ? '99+' : value}
+    </span>
+  );
+}
 
-      <div className="fixed inset-0 z-50 flex">
-        <div
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
-          onClick={() => setMobileMenuOpen(false)}
-        />
-        <div className="relative w-72 max-w-[82vw] bg-white h-full shadow-2xl flex flex-col justify-between z-10 overflow-y-auto">
-          <div>
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center">
-                  {isAuthenticated ? getInitials(data?.parent?.name) : 'KH'}
-                </div>
-                <div>
-                  <div className="font-bold text-xs text-slate-900">
-                    {isAuthenticated ? data?.parent?.name : 'Chưa đăng nhập'}
-                  </div>
-                  <div className="text-[11px] text-slate-400">
-                    {isAuthenticated ? data?.parent?.email : 'Vui lòng đăng nhập'}
-                  </div>
-                </div>
-              </div>
-              <button
-                onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+function BrandMark() {
+  return (
+    <span className="flex items-center gap-2 min-w-0 text-slate-950">
+      <span className="text-sm font-semibold truncate">OpenGuard Kids</span>
+    </span>
+  );
+}
 
-            <div className="p-3 space-y-4">
-              {navItems.map((group, gIdx) => (
-                <div key={gIdx}>
-                  <div className="px-3 mb-1.5 text-[10px] font-bold tracking-wider uppercase text-slate-400">
-                    {group.section}
-                  </div>
-                  <div className="space-y-1">
-                    {group.items.map((item) => {
-                      const Icon = item.icon;
-                      const isActive = activeRoute === item.route;
-                      return (
-                        <button
-                          key={item.route}
-                          onClick={() => handleSelectRoute(item.route)}
-                          className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition cursor-pointer ${
-                            isActive
-                              ? 'bg-slate-100 text-slate-900 font-semibold'
-                              : 'text-slate-600 hover:bg-slate-50'
-                          }`}
-                        >
-                          <div className="flex items-center gap-3">
-                            <div
-                              className={`w-8 h-8 rounded-lg ${item.iconBg} ${item.iconColor} flex items-center justify-center shrink-0`}
-                            >
-                              <Icon className="w-4 h-4" />
-                            </div>
-                            <div>
-                              <div className="text-xs font-bold">{item.label}</div>
-                              <div className="text-[10px] text-slate-400">{item.sub}</div>
-                            </div>
-                          </div>
-                          {isAuthenticated && item.badge > 0 && (
-                            <span className="bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                              {item.badge}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
+function Avatar({ name, size = 'size-7 text-3xs' }) {
+  return (
+    <span
+      className={`${size} rounded-full font-bold text-slate-800 flex items-center justify-center shrink-0`}
+      style={{ background: 'color-mix(in oklab, #0891b2 35%, var(--color-slate-50))' }}
+      aria-hidden="true"
+    >
+      {getInitials(name)}
+    </span>
+  );
+}
+
+// "Bé An · máy PC-cua-An đang trực tuyến": một câu thay cho hàng nhãn trạng thái
+function DeviceSentence({ data }) {
+  const device = data?.child?.device;
+  if (!device?.name) {
+    return <span>Chưa có máy nào của con được ghép đôi.</span>;
+  }
+  return (
+    <span className="inline-flex items-center gap-2 min-w-0 max-w-full">
+      <span
+        className={`size-2 rounded-full shrink-0 ${device.isOnline ? 'bg-slate-900' : 'bg-slate-300'}`}
+        aria-hidden="true"
+      />
+      <span className="truncate">
+        <span className="font-medium text-slate-800">{data?.child?.name}</span>
+        {' · '}máy {device.name} {device.isOnline ? 'đang trực tuyến' : 'đang ngoại tuyến'}
+        {!device.isOnline && device.lastSeen ? `, lần cuối ${device.lastSeen}` : ''}
+      </span>
+    </span>
+  );
+}
+
+function MobileDrawer({ data, navItems, activeRoute, isAuthenticated, handleSelectRoute, handleLogout, setMobileMenuOpen }) {
+  return (
+    <div className="fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label="Danh mục">
+      <div
+        className="fixed inset-0"
+        style={{ background: 'rgb(0 0 0 / 0.1)', backdropFilter: 'blur(4px)' }}
+        onClick={() => setMobileMenuOpen(false)}
+      />
+      <div className="relative w-72 max-w-[82vw] h-full bg-white ring-1 ring-slate-950/10 flex flex-col justify-between z-10 overflow-y-auto">
+        <div>
+          <div className="px-4 min-h-16 flex items-center justify-between">
+            <BrandMark />
+            <button type="button" onClick={() => setMobileMenuOpen(false)} className={GHOST_ICON} aria-label="Đóng danh mục" title="Đóng danh mục">
+              <X className="size-4" />
+            </button>
           </div>
 
-          <div className="p-4 border-t border-slate-100 space-y-2.5 bg-slate-50/60">
-            {isAuthenticated && (
-              <>
-                <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs">
-                  <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        data?.child?.device?.isOnline ? 'bg-emerald-500' : 'bg-rose-500'
+          <nav className="px-2 pb-4 space-y-6" aria-label="Điều hướng">
+            {navItems.map((group) => (
+              <div key={group.section} className="space-y-1">
+                <div className={`px-2 ${LABEL}`}>{group.section}</div>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeRoute === item.route;
+                  return (
+                    <button
+                      key={item.route}
+                      type="button"
+                      onClick={() => handleSelectRoute(item.route)}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={`w-full min-h-11 flex items-center justify-between gap-3 px-2 rounded-lg text-left cursor-pointer transition-colors ${
+                        isActive ? 'bg-slate-100 text-slate-950 font-medium' : 'text-slate-700 hover:bg-slate-100'
                       }`}
-                    />
-                    {data?.child?.device?.name} ({data?.child?.name})
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    Hoạt động: {data?.child?.device?.lastSeen}
-                  </div>
-                </div>
-
-                <button
-                  onClick={handleLogout}
-                  className="w-full py-2 px-3 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" /> Đăng xuất
-                </button>
-              </>
-            )}
-          </div>
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon className={`size-4 shrink-0 ${isActive ? 'text-slate-950' : 'text-slate-500'}`} />
+                        <span className="text-sm truncate">{item.label}</span>
+                      </span>
+                      {isAuthenticated && <CountChip value={item.badge} />}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
         </div>
+
+        {isAuthenticated && (
+          <div className="p-4 bg-slate-100/40 border-t border-slate-200 space-y-3">
+            <div className="text-3xs font-bold tracking-[0.14em] uppercase text-slate-500">Đăng nhập với tên</div>
+            <div className="flex items-center gap-2.5">
+              <Avatar name={data?.parent?.name} />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-slate-950 truncate">{data?.parent?.name}</span>
+                <span className="block text-xs text-slate-500 truncate">{data?.parent?.email}</span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full h-9 rounded-lg border border-slate-200 bg-white text-slate-950 hover:bg-slate-100 text-sm font-medium flex items-center justify-center gap-2 cursor-pointer active:scale-[0.97] transition-[background-color,scale]"
+            >
+              <LogOut className="size-4" /> Đăng xuất
+            </button>
+          </div>
+        )}
       </div>
+    </div>
   );
 }
 
@@ -125,48 +145,24 @@ export default function PortalShell({
   mobileMenuOpen, setMobileMenuOpen, handleSelectRoute, handleLogout,
 }) {
   const flatNav = navItems.flatMap((group) => group.items);
-  const device = data?.child?.device;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col">
-      <header className="bg-slate-900 text-white sticky top-0 z-20 print:hidden">
-        <div className="max-w-6xl w-full mx-auto px-4 md:px-6 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden p-2 -ml-2 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer"
-              aria-label="Mở menu"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <Shield className="w-5 h-5 text-blue-300 shrink-0" />
-            <span className="font-bold text-sm truncate">OpenGuard Kids</span>
-          </div>
+    <div className="min-h-dvh text-slate-950 flex flex-col">
+      <a
+        href="#noi-dung"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-white focus:text-sm"
+      >
+        Bỏ qua điều hướng
+      </a>
 
-          <div className="flex items-center gap-2 md:gap-3 shrink-0">
-            <NotificationBell handleSelectRoute={handleSelectRoute} />
-            <div className="hidden sm:flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-slate-700 text-white font-bold text-[11px] flex items-center justify-center">
-                {getInitials(data?.parent?.name)}
-              </div>
-              <div className="hidden lg:block leading-tight">
-                <div className="font-semibold text-xs">{data?.parent?.name}</div>
-                <div className="text-[11px] text-slate-400">{data?.parent?.syncStatus || 'Đã đồng bộ'}</div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-600 text-slate-200 hover:bg-slate-800 text-xs font-semibold cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" /> Đăng xuất
-            </button>
-          </div>
-        </div>
+      <header className="sticky top-0 z-20 bg-[oklch(0.995_0.002_265)]/95 backdrop-blur-sm print:hidden">
+        <div className="max-w-6xl w-full mx-auto flex min-h-16 sm:min-h-18 items-center gap-3 px-3 sm:px-6 pt-3 sm:pt-4 pb-2">
+          <button type="button" onClick={() => setMobileMenuOpen(true)} className={`md:hidden ${GHOST_ICON}`} aria-label="Mở danh mục" title="Mở danh mục">
+            <Menu className="size-4" />
+          </button>
+          <BrandMark />
 
-        <nav className="hidden md:block border-t border-slate-800" aria-label="Điều hướng chính">
-          <div className="max-w-6xl mx-auto px-4 md:px-6 flex gap-1 overflow-x-auto">
+          <nav className="hidden md:flex flex-1 min-w-0 items-center gap-0.5 lg:gap-1 overflow-x-auto [scrollbar-width:none] ml-2 lg:ml-4" aria-label="Điều hướng chính">
             {flatNav.map((item) => {
               const Icon = item.icon;
               const isActive = activeRoute === item.route;
@@ -176,43 +172,43 @@ export default function PortalShell({
                   type="button"
                   onClick={() => handleSelectRoute(item.route)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`flex items-center gap-2 px-3 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 cursor-pointer transition-colors ${
-                    isActive
-                      ? 'border-blue-300 text-white'
-                      : 'border-transparent text-slate-400 hover:text-white'
+                  title={item.label}
+                  className={`h-8 shrink-0 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-sm whitespace-nowrap cursor-pointer transition-[background-color,color,scale] duration-150 active:scale-[0.97] ${
+                    isActive ? 'bg-slate-100 text-slate-950 font-medium' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-950'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
-                  {item.label}
-                  {item.badge > 0 && (
-                    <span className="min-w-4 h-4 px-1 rounded-full bg-amber-400 text-slate-900 text-[10px] font-bold flex items-center justify-center">
-                      {item.badge}
-                    </span>
-                  )}
+                  <Icon className="hidden lg:block size-4" aria-hidden="true" />
+                  {item.short || item.label}
+                  <CountChip value={item.badge} />
                 </button>
               );
             })}
+          </nav>
+
+          <div className="ml-auto flex items-center gap-1 shrink-0">
+            <NotificationBell handleSelectRoute={handleSelectRoute} />
+            <span className="hidden lg:block h-5 w-px bg-slate-200 mx-1.5" aria-hidden="true" />
+            <span className="hidden lg:flex items-center gap-2" title={data?.parent?.email}>
+              <Avatar name={data?.parent?.name} />
+              <span className="hidden lg:block text-sm text-slate-700 max-w-40 truncate">{data?.parent?.name}</span>
+            </span>
+            <button type="button" onClick={handleLogout} className={`hidden md:inline-flex ${GHOST_ICON}`} aria-label="Đăng xuất" title="Đăng xuất">
+              <LogOut className="size-4" />
+            </button>
           </div>
-        </nav>
+        </div>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-2 text-xs text-slate-500 flex">
+          <DeviceSentence data={data} />
+        </div>
       </header>
 
-      <div className="bg-white border-b border-slate-200 print:border-0">
-        <div className="max-w-6xl mx-auto px-4 md:px-6 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-          <span>
-            Hồ sơ: <strong className="text-slate-800">{data?.child?.name}</strong>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className={`w-2 h-2 rounded-full ${device?.isOnline ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-            {device?.name}: {device?.isOnline ? 'đang trực tuyến' : 'ngoại tuyến'}
-          </span>
-        </div>
-      </div>
-
-      <main className="p-4 md:p-6 pb-24 md:pb-8 max-w-6xl w-full mx-auto space-y-5 flex-1">{children}</main>
+      <main id="noi-dung" className="reveal px-4 sm:px-6 pt-4 pb-24 md:pb-10 max-w-6xl w-full mx-auto space-y-8 flex-1">
+        {children}
+      </main>
 
       <nav
         className="print:hidden md:hidden fixed bottom-0 inset-x-0 h-16 bg-white border-t border-slate-200 px-2 flex items-center justify-around z-30"
-        aria-label="Thanh tab"
+        aria-label="Thanh điều hướng"
       >
         {mobileBottomTabs.map((tab) => {
           const Icon = tab.icon;
@@ -222,27 +218,24 @@ export default function PortalShell({
               key={tab.route}
               type="button"
               onClick={() => handleSelectRoute(tab.route)}
+              aria-current={isActive ? 'page' : undefined}
               className={`flex-1 py-1.5 flex flex-col items-center gap-1 relative cursor-pointer ${
-                isActive ? 'text-blue-600' : 'text-slate-400'
+                isActive ? 'text-slate-950' : 'text-slate-500'
               }`}
             >
-              <Icon className="w-5 h-5" />
-              <span className="text-[10px] font-bold">{tab.label}</span>
-              {tab.badge > 0 && (
-                <span className="absolute top-0.5 right-4 bg-amber-400 text-slate-900 text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
-                  {tab.badge}
-                </span>
-              )}
+              <Icon className="size-5" />
+              <span className={`text-2xs ${isActive ? 'font-semibold' : 'font-medium'}`}>{tab.label}</span>
+              <CountChip value={tab.badge} className="absolute top-0 right-3" />
             </button>
           );
         })}
         <button
           type="button"
           onClick={() => setMobileMenuOpen(true)}
-          className="flex-1 py-1.5 flex flex-col items-center gap-1 text-slate-400 cursor-pointer"
+          className="flex-1 py-1.5 flex flex-col items-center gap-1 text-slate-500 cursor-pointer"
         >
-          <Menu className="w-5 h-5" />
-          <span className="text-[10px] font-bold">Menu</span>
+          <Menu className="size-5" />
+          <span className="text-2xs font-medium">Thêm</span>
         </button>
       </nav>
 
