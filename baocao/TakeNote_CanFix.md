@@ -18,6 +18,8 @@ Làm xong mục nào thì đánh dấu `[x]` và cập nhật báo cáo nếu c�
 
 Đến hết ngày 29/11, **không còn lỗi nào đã tái hiện được mà chưa sửa**. Điều này không có nghĩa dự án hết lỗi: chưa chạy trên máy ảo với bản mới.
 
+**Cập nhật 30/11:** đã xử lý C, D1, D2, G1 #3, #4, #6 (commit `17ed63a`, `eed8083`, `612faf9`, `d44f101`, `cca8941`) và kiểm thêm G0 bằng thành phần thật trên máy phát triển. Toàn bộ test chạy lại trên `cca8941`: agent đều đạt, e2e 49/49, backend 50/50. Việc còn lại của C/D/G0/G1 chủ yếu phải làm **trên máy ảo**.
+
 ## A. Ưu tiên cao: tiêu chí BẮT BUỘC của đề chưa có số đo khớp
 
 Hai dòng này đã **bỏ khỏi Bảng 5.2**. Bảng đối chiếu ghi là "Có". Thầy vẫn có thể yêu cầu làm ngay trong demo (D1, D2).
@@ -40,32 +42,34 @@ Hai dòng này đã **bỏ khỏi Bảng 5.2**. Bảng đối chiếu ghi là "C
 
 ## C. Kiểm thử tự động
 
-- [ ] `test_agent_full` chưa chạy (cần Administrator).
-- [ ] Một test IPC của `test_advanced_features` từng lỗi một lần ngày 26/11, chạy lại đều đạt; chưa rõ nguyên nhân.
+- [x] `test_agent_full`: ghi chú "cần Administrator" đã cũ. Chạy bằng tài khoản thường **đạt 5/5** (test không mở cổng 53, không khóa máy).
+- [x] Test IPC của `test_advanced_features` lỗi ngẫu nhiên (khoảng 3/45 lần chạy cả bộ): **đã tìm ra nguyên nhân và sửa** (`17ed63a`). IPC server trả 401/403/404/413 cho POST mà chưa đọc body rồi đóng socket; Windows gửi RST nên khoảng 3% client nhận `WinError 10053` thay vì mã HTTP. Nay đọc bỏ body trước khi trả lỗi; phép thử 2000 lần POST sai token: 2000/2000 nhận 401. Có test hồi quy.
 - Test giới nghiêm trong `test_tester_fixes` từng phụ thuộc giờ chạy (lỗi từ 22:00 đến 06:00). **Đã sửa** ngày 29/11.
-- [ ] Kết quả 29/11 chạy trên commit `f4b7ad3` cộng các thay đổi **chưa commit**. Commit, chạy lại, rồi lưu mã commit để trả lời khi được hỏi.
-- [ ] `eslint` mới chạy trên 4 tệp web đã sửa, chưa chạy toàn bộ.
+- [x] Thay đổi chưa commit ngày 29/11 đã vào commit `a0a551a`. Chạy lại toàn bộ trên commit mới nhất **`cca8941`**: agent (`test_agent_fixes` 44, `test_tester_fixes` 10, `test_child_view` 13, `test_requirement_gaps` 26, `test_advanced_features` 21, `test_monitor`, `test_dns`, `test_agent_full`) đều đạt, `e2e_with_backend` 49/49, backend 50/50.
+- [x] Chạy lặp mỗi bộ test agent 25 lần, backend 10 lần (trên `48989a3`): không thấy lỗi ngẫu nhiên nào khác.
+- [x] `eslint` chạy trên **toàn bộ** frontend: 0 lỗi, 0 cảnh báo.
+- [x] DNS proxy thật qua UDP (agent chạy với dữ liệu tạm): chặn 50/50, 0/20 chặn nhầm, DoH 5/5, SafeSearch đúng, 1000 truy vấn không mất gói. **Ghi nhận:** proxy **không có cache**; tên miền được phép đi 1.1.1.1 mỗi lần (trung vị khoảng 57 ms, p95 khoảng 213 ms; tên miền bị chặn khoảng 2,7 ms). Khi dùng thật Windows có cache DNS riêng nên ảnh hưởng nhỏ; nên biết khi được hỏi về độ trễ.
 
 ## D. Điểm yếu nhỏ, có thể sửa sau
 
 | Nơi đã lược | Điểm yếu | Hướng sửa gợi ý |
 |---|---|---|
 | Mục 3.2 | Trang bị chặn dùng HTTPS thì trình duyệt cảnh báo chứng chỉ; trang bật HSTS không bỏ qua được (mục 7.1 chỉ nhắc ý chung) | Giữ giải thích qua thông báo và giao diện trẻ; không cài CA giả |
-| Mục 3.3 | Luật chỉ có tên, không có mã băm, thì đổi tên tệp vẫn vượt được. Mã băm do phụ huynh nhập tay, không bắt buộc | Agent tự tính mã băm khi phụ huynh chặn một ứng dụng |
-| Mục 3.4 | Sự kiện chưa kịp ghi sẽ mất nếu tiến trình bị tắt đột ngột | Rút ngắn chu kỳ ghi hoặc ghi bù khi dừng |
-| Bảng 4.1 (cột "Phần còn hở") | Trẻ có quyền Administrator tắt được agent; bản cập nhật ứng dụng làm đổi mã băm; chưa chặn được máy chủ DoH, VPN chưa biết; người đọc được khóa HMAC có thể giả chính sách; chạy HTTP hoặc chưa đặt mã ghim thì dễ bị nghe lén; cần rà soát quyền khi thêm API | Bắt buộc ghim chứng chỉ khi triển khai |
-| Mục 4.2 | Tài khoản khác trên cùng máy giải mã được khóa DPAPI phạm vi máy nếu đọc được tệp khóa | Giữ ACL chặt |
-| Mục 4.4 | Lệnh **khẩn** (khóa, cộng giờ) đang chờ nằm trong RAM, mất khi máy chủ khởi động lại (lệnh xóa dữ liệu đã sửa, xem G0) | Lưu hàng chờ lệnh vào CSDL |
-| Mục 4.4 | Gửi email qua SMTP (ví dụ Gmail) có thể bị coi là gửi dữ liệu cho bên thứ ba | Hỏi giảng viên; mặc định đang tắt |
+| Mục 3.3 | Luật chỉ có tên, không có mã băm, thì đổi tên tệp vẫn vượt được. Mã băm do phụ huynh nhập tay, không bắt buộc | **D1 – ĐÃ SỬA 30/11 (`eed8083`):** luật chỉ có tên khớp tiến trình thì agent tự ghi nhớ mã băm (lưu CSDL, còn sau khởi động lại), bản đổi tên vẫn bị chặn. Chỉ có hiệu lực khi tên gốc còn bị chặn; luật mã băm của phụ huynh thắng; không ghi nhớ tệp trong `%SystemRoot%`. **Giới hạn:** ứng dụng phải chạy một lần theo tên thật trước |
+| Mục 3.4 | Sự kiện chưa kịp ghi sẽ mất nếu tiến trình bị tắt đột ngột | **Đã giảm thiểu sẵn:** `AsyncEventWriter` ghi mỗi 0,25 giây và ghi nốt khi dừng; chỉ mất tối đa khoảng 0,25 giây khi bị kill cứng |
+| Bảng 4.1 (cột "Phần còn hở") | Trẻ có quyền Administrator tắt được agent; bản cập nhật ứng dụng làm đổi mã băm; chưa chặn được máy chủ DoH, VPN chưa biết; người đọc được khóa HMAC có thể giả chính sách; chạy HTTP hoặc chưa đặt mã ghim thì dễ bị nghe lén; cần rà soát quyền khi thêm API | Bắt buộc ghim chứng chỉ khi triển khai. **Hiện trạng:** `install_service.ps1` đã từ chối HTTP tới máy chủ ở máy khác (trừ `-AllowInsecureHttp`), nhưng ghim chứng chỉ chưa bắt buộc |
+| Mục 4.2 | Tài khoản khác trên cùng máy giải mã được khóa DPAPI phạm vi máy nếu đọc được tệp khóa | Giữ ACL chặt. **Hiện trạng:** chế độ dịch vụ dùng `--strict-acl`, nhóm Users không còn quyền gì trên thư mục dữ liệu (trừ `public`); chạy tay khi phát triển thì chưa |
+| Mục 4.4 | Lệnh **khẩn** (khóa, cộng giờ) đang chờ nằm trong RAM, mất khi máy chủ khởi động lại (lệnh xóa dữ liệu đã sửa, xem G0) | Lưu hàng chờ lệnh vào CSDL. **Chưa sửa** (D3; G1 ghi nhóm chủ động không sửa) |
+| Mục 4.4 | Gửi email qua SMTP (ví dụ Gmail) có thể bị coi là gửi dữ liệu cho bên thứ ba | Hỏi giảng viên; mặc định đang tắt (không đặt `OGK_SMTP_HOST` thì thư chỉ ghi vào `backend/outbox/`) |
 | Mục 6.1 | Ngân sách nhóm phụ thuộc việc gán nhóm đúng | |
 | Mục 6.1, NC-7 | Việc hoàn thành nhiệm vụ do phụ huynh tự xác nhận | |
 | Mục 6.1, NC-6 | Giờ tập trung chặn web theo danh sách đã phân loại | |
 | Mục 6.1, NC-1 | Máy phải nhận chính sách trước khi mất mạng | |
-| Mục 6.2, NC-10 | Không phủ được máy chủ DoH chưa biết; chưa bật trong lệnh khởi chạy mặc định của dịch vụ | Thêm tùy chọn khi cài dịch vụ |
+| Mục 6.2, NC-10 | Không phủ được máy chủ DoH chưa biết; chưa bật trong lệnh khởi chạy mặc định của dịch vụ | **D2 – ĐÃ SỬA 30/11 (`612faf9`):** `install_service.ps1 -BlockDoh` (đặt `OGK_BLOCK_DOH=1`, dịch vụ chạy agent kèm `--block-doh`). Dịch vụ tắt agent bằng `TerminateProcess` nên agent không kịp gỡ luật; nay **dịch vụ tự gỡ** luật `OGK-DoH-*` mỗi khi agent dừng. Gỡ cài đặt xóa biến. Máy chủ DoH chưa biết vẫn không phủ được |
 | Mục 6.2, NC-9 | Chỉ nhận ra dấu hiệu đã biết; có thể không thấy VPN trong tiện ích trình duyệt | |
 | Mục 6.3, lời nhắn | Cần giao diện trẻ đang chạy; trò chơi toàn màn hình độc quyền có thể che cửa sổ | |
-| Mục 7.1 | Trẻ có thể tự xác nhận lời nhắn qua IPC vì đọc được token | Tách kênh IPC hoặc ghi thêm dấu vết |
-| Mục 7.1 | Vai trò `admin` chưa có giao diện web | |
+| Mục 7.1 | Trẻ có thể tự xác nhận lời nhắn qua IPC vì đọc được token | Tách kênh IPC hoặc ghi thêm dấu vết. **Chưa sửa** (D4; giao diện trẻ chính là trẻ nên không chặn hẳn được, lợi ích thấp) |
+| Mục 7.1 | Vai trò `admin` chưa có giao diện web | **Chưa sửa** (D5). Backend đã có `/admin/overview` và `/admin/users/{id}/unlock`; hiện dùng `backend/scripts/set_role.py` và `/docs` |
 
 ## E. Số liệu cần đối chiếu (báo cáo đang ghi "Đạt")
 
@@ -95,6 +99,13 @@ Hai dòng này đã **bỏ khỏi Bảng 5.2**. Bảng đối chiếu ghi là "C
 - [x] **F3:** máy con tắt lúc phụ huynh "Xóa toàn bộ dữ liệu", máy chủ khởi động lại thì lệnh xóa mất và **dữ liệu cũ hiện lại trên máy chủ** (đã tái hiện): **đã sửa** (mốc xóa lấy từ CSDL, gửi ở nhịp tim).
 - [x] **F5:** agent tự dừng vì không hiện được biểu tượng nhưng dịch vụ chạy lại mãi (đã tái hiện: 10/10 lần): **đã sửa** (thử 3 lần, dừng, trả DNS, thử lại sau 30 phút hoặc khi đăng nhập). Agent thật chạy chế độ thử thoát đúng mã 42; **phần dịch vụ mới kiểm bằng API giả**.
 
+Đã kiểm thêm bằng **thành phần thật trên máy phát triển** ngày 30/11 (không cần máy ảo):
+- [x] F5: chạy thật `service.py --run` không mở giao diện trẻ (dữ liệu tạm, watchdog 10 giây): agent tự dừng sau 11 giây, **mã thoát 42**, đã trả cổng DNS. Phần dịch vụ (3 lần / 30 phút / đăng nhập) vẫn phải kiểm trên máy ảo.
+- [x] F3: backend thật + agent thật. Máy con có dữ liệu đã gửi và dữ liệu ngoại tuyến chưa gửi; phụ huynh xóa; **tắt hẳn rồi bật lại tiến trình backend**; máy con có mạng lại: nhịp tim mang mốc xóa từ CSDL, bộ đệm máy con không còn bản ghi cũ (kể cả bản đã gửi), báo cáo không hiện lại dữ liệu cũ, dữ liệu mới vẫn lên (9/9). Đối chứng: tắt cơ chế xóa ở agent thì phép thử báo lỗi (bộ đệm còn 4 sự kiện cũ), nhưng báo cáo vẫn sạch vì **máy chủ cũng tự loại sự kiện cũ hơn mốc xóa** – F3 có hai lớp bảo vệ, nên nói khi vấn đáp.
+- [x] Chỉnh giờ: e2e có bước "đồng hồ tin cậy bị đẩy tới 26 giờ được nhịp tim kéo về giờ máy chủ" và "giờ đúng thì không báo nhầm" (đều đạt). Chỉnh đồng hồ Windows thật rồi khởi động lại vẫn cần máy ảo.
+- [x] Dashboard khổ điện thoại (375 px, trình duyệt giả lập): đăng nhập được; 7 trang Tổng quan, Yêu cầu, Lời nhắn, Báo cáo, Luật dùng máy, Nhật ký, Thiết bị **không tràn ngang**, console không lỗi. Lưới lịch tuần 7x48 cuộn ngang trong khung riêng (trang không vỡ, nhưng tô bằng ngón tay hơi khó).
+- [x] `OGK_WEB_HOST=0.0.0.0`: web nghe `0.0.0.0:5173`, mở được qua IP Wi-Fi của máy. **Lưu ý:** mở trên MỌI card mạng (kể cả Tailscale/ZeroTier nếu có); dùng `npm run dev:https` và tắt ngay khi xong. Chưa thử bằng điện thoại thật (tường lửa).
+
 Việc kiểm trên máy ảo sau khi sửa:
 - [ ] F5: làm giao diện trẻ không tạo được biểu tượng (ví dụ tạm gỡ `pystray` trong bản sao thử). Sau 3 lần (khoảng 9–10 phút) agent dừng hẳn, mạng vẫn dùng được (DNS đã trả lại), phụ huynh có thông báo; log `agent-service.log` ghi dòng "F5: ...".
 - [ ] F5: để máy ở **màn hình đăng nhập** hơn 15 phút rồi đăng nhập: bộ lọc phải chạy ngay.
@@ -109,16 +120,22 @@ Việc kiểm trên máy ảo sau khi sửa:
 
 | # | Cần kiểm | Cách kiểm trên máy ảo | Nếu đúng là lỗi thì hướng sửa |
 |---|---|---|---|
-| 2 | Tài khoản trẻ có **treo (suspend)** được giao diện không, để làm agent dừng tới 30 phút | Dùng tài khoản thường thử treo tiến trình giao diện nhiều lần; xem agent có bị để dừng không | Rút thời gian chờ, hoặc dịch vụ tự kill và mở lại giao diện bị treo |
-| 3 | `--block-doh` khi chạy dạng dịch vụ (chưa bật mặc định) | Bật thử trên máy ảo có snapshot; thử Chrome/Edge/Firefox bật DoH, rồi lướt web bình thường; dừng agent và xem luật `OGK-DoH-*` đã gỡ chưa | Thêm tham số `-BlockDoh` cho script cài đặt |
-| 4 | Ứng dụng tự dùng DNS ngoài qua cổng 53 có vượt được bộ lọc không | `nslookup facebook.com 8.8.8.8` bằng tài khoản trẻ | Luật tường lửa cổng 53, chừa IP thượng nguồn (luật chặn thắng luật cho phép) |
-| 5 | Tài khoản thường có tự thêm được **VPN có sẵn của Windows**, tiện ích VPN, proxy trong trình duyệt không; NC-9 có phát hiện không | Thử trên máy ảo, xem thông báo bên phụ huynh | Bổ sung dấu hiệu phát hiện |
-| 6 | Tài khoản thường đổi được **múi giờ** không, và đổi múi giờ ảnh hưởng lịch, hạn mức ra sao (Windows thường cho phép đổi múi giờ) | Đổi múi giờ khi agent đang chạy, xem lịch tuần và số phút đã dùng | Tính ngày và lịch theo múi giờ lấy từ chính sách |
-| 7 | Hộp thoại chặn do tiến trình SYSTEM mở | Không phải lỗi chức năng. Chỉ làm khi các mục khác đã ổn | Chuyển sang giao diện trẻ; giữ hộp thoại cũ làm dự phòng; ưu tiên đưa cửa sổ lên |
+| 2 | Tài khoản trẻ có **treo (suspend)** được giao diện không, để làm agent dừng tới 30 phút | Dùng tài khoản thường thử treo tiến trình giao diện nhiều lần; xem agent có bị để dừng không | Rút thời gian chờ, hoặc dịch vụ tự kill và mở lại giao diện bị treo. **Đọc mã 30/11:** treo 1 lần chỉ làm agent thoát (mã 42) sau 3 phút; dịch vụ **tắt giao diện bị treo và mở bản mới** (`on_tray_failure`). Muốn agent dừng 30 phút phải treo 3 bản liên tiếp (khoảng 9–10 phút), trong lúc đó bộ lọc vẫn chạy và phụ huynh nhận thông báo "agent dừng" (NC-5). Ảnh hưởng thấp; chưa sửa, chỉ cần xác nhận trên máy ảo tài khoản thường treo được |
+| 3 | `--block-doh` khi chạy dạng dịch vụ (chưa bật mặc định) | Bật thử trên máy ảo có snapshot; thử Chrome/Edge/Firefox bật DoH, rồi lướt web bình thường; dừng agent và xem luật `OGK-DoH-*` đã gỡ chưa | **ĐÃ SỬA (D2, `612faf9`)**: có `-BlockDoh`, dịch vụ tự gỡ luật khi agent dừng. Còn kiểm trên máy ảo |
+| 4 | Ứng dụng tự dùng DNS ngoài qua cổng 53 có vượt được bộ lọc không | `nslookup facebook.com 8.8.8.8` bằng tài khoản trẻ | **XÁC NHẬN LÀ LỖ HỔNG (theo mã) VÀ ĐÃ SỬA 30/11 (`cca8941`)**: khi bật `-BlockDoh` và DNS của máy đã trỏ về agent, thêm luật `OGK-DoH-DNS53-UDP/TCP` chặn ra cổng 53 tới mọi địa chỉ trừ DNS thượng nguồn (`1.1.1.1`) và vòng lặp, viết thành dải bù. Bịt luôn DNS IPv6 của router (agent chỉ đổi DNS IPv4). Chạy tay không đổi DNS thì không tạo luật này (kẻo mất DNS). Định dạng dải đã được Windows Firewall chấp nhận (kiểm bằng đối tượng luật COM, không tạo luật thật). Còn kiểm trên máy ảo |
+| 5 | Tài khoản thường có tự thêm được **VPN có sẵn của Windows**, tiện ích VPN, proxy trong trình duyệt không; NC-9 có phát hiện không | Thử trên máy ảo, xem thông báo bên phụ huynh | Bổ sung dấu hiệu phát hiện. **Kiểm 30/11 trên máy phát triển:** NC-9 bắt đúng ZeroTier và Tailscale (card mạng + tiến trình `tailscaled.exe`). Chưa biết: VPN có sẵn của Windows khi kết nối, proxy riêng của Firefox; VPN dạng tiện ích trình duyệt gần như chắc chắn không thấy (đã là giới hạn đã nêu) |
+| 6 | Tài khoản thường đổi được **múi giờ** không, và đổi múi giờ ảnh hưởng lịch, hạn mức ra sao (Windows thường cho phép đổi múi giờ) | Đổi múi giờ khi agent đang chạy, xem lịch tuần và số phút đã dùng | **XÁC NHẬN LÀ LỖI (mô phỏng) VÀ ĐÃ SỬA 30/11 (`d44f101`)**. Trước khi sửa: 23:30 giới nghiêm ở UTC+7, đổi sang UTC−10 thì agent thấy 06:30 (hết giới nghiêm); đổi sang UTC+14 thì thành "ngày mai" và **hạn mức được reset**; kiểm chỉnh đồng hồ không phát hiện. Nay agent **ghim độ lệch UTC lúc ghép đôi** (bản cài cũ: lần chạy đầu) và tính mọi giờ địa phương theo đó; múi giờ Windows khác thì báo trẻ và phụ huynh (`timezone_change_detected`), mỗi múi giờ lạ một lần. Ghép đôi lại để ghim múi giờ mới. **Giới hạn:** không theo giờ mùa hè (Việt Nam không dùng). Còn kiểm trên máy ảo |
+| 7 | Hộp thoại chặn do tiến trình SYSTEM mở | Không phải lỗi chức năng. Chỉ làm khi các mục khác đã ổn | Chuyển sang giao diện trẻ; giữ hộp thoại cũ làm dự phòng; ưu tiên đưa cửa sổ lên. **Chưa làm** |
+
+Việc kiểm trên máy ảo cho các bản sửa ngày 30/11:
+- [ ] D1: chặn một ứng dụng chỉ theo tên, chạy nó một lần theo tên thật, rồi chép và đổi tên tệp: bản đổi tên vẫn bị chặn; khởi động lại máy vẫn bị chặn; phụ huynh gỡ luật thì chạy được.
+- [ ] D2 / #3: cài với `-BlockDoh`; Chrome/Edge/Firefox bật DoH vẫn bị lọc; lướt web bình thường; dừng dịch vụ thì `Get-NetFirewallRule -DisplayName "OGK-DoH-*"` không còn luật nào.
+- [ ] #4: cài với `-BlockDoh`, bằng tài khoản trẻ chạy `nslookup facebook.com 8.8.8.8`: phải **hết thời gian chờ**; `nslookup facebook.com` (DNS mặc định) vẫn trả lời; lướt web bình thường.
+- [ ] #6: bằng tài khoản trẻ đổi múi giờ Windows (ví dụ sang UTC+14) rồi đăng xuất, đăng nhập lại: giới nghiêm, lịch tuần, số phút đã dùng không đổi; trẻ thấy thông báo "đổi múi giờ"; phụ huynh có thông báo. Xác nhận thêm: agent đang chạy có nhận múi giờ mới ngay hay chỉ sau khi khởi động lại.
 
 **Chủ động không sửa:** tách quyền SYSTEM (sửa lớn, dễ hỏng chức năng cốt lõi); chống người có quyền quản trị (đề cấm chống gỡ kiểu mã độc, hãy dùng tài khoản thường); chặn IP trực tiếp và VPN ở tầng gói tin; lưu phiên và hàng chờ lệnh vào CSDL.
 
-**Điểm yếu nhỏ mới:** nhóm gán theo tên (không có mã băm) có thể bị vượt bằng cách đổi tên một tệp thành tên được xếp "Học tập". Nhập mã băm để tránh.
+**Điểm yếu nhỏ mới:** nhóm gán theo tên (không có mã băm) có thể bị vượt bằng cách đổi tên một tệp thành tên được xếp "Học tập". Nhập mã băm để tránh. (D1 chỉ áp dụng cho ứng dụng bị **chặn**: game bị chặn đã chạy một lần thì đổi tên vẫn bị chặn; còn ngân sách theo nhóm thì vẫn tính theo tên.)
 
 ## G. Chuẩn bị vấn đáp
 
