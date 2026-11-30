@@ -9,7 +9,7 @@ Tiêu chí nghiệm thu F2:
 
 import hashlib
 import os
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 try:
     from .models import AppCategory
 except ImportError:
@@ -41,6 +41,12 @@ class AppClassifier:
 
         # Bộ nhớ đệm (Cache) SHA-256 theo (exe_path, mtime, size) để không đọc đĩa lặp lại mỗi giây
         self._sha256_cache: Dict[Tuple[str, float, int], str] = {}
+
+        # Mã băm agent TỰ GHI NHỚ khi luật chỉ có tên khớp (sha256 -> tên bị chặn). Chỉ có hiệu lực khi tên đó
+        # vẫn còn trong danh sách chặn, nên phụ huynh gỡ luật thì mã băm cũng hết tác dụng. Chống đổi tên tệp.
+        self.learned_block_hashes: Dict[str, str] = {}
+        self.on_hash_learned: Optional[Callable[[Dict[str, str]], None]] = None  # orchestrator lưu xuống CSDL
+        self._system_root = os.path.normcase(os.path.abspath(os.environ.get("SystemRoot", r"C:\Windows")))
 
         # Danh mục mặc định các ứng dụng Học tập / Lập trình / Văn phòng
         self.default_study_apps: List[str] = [
@@ -196,6 +202,39 @@ class AppClassifier:
                 self.blocked_apps.add(pname)
                 self._policy_blocked_apps.add(pname)
 
+    # Giới hạn số mã băm tự ghi nhớ (mỗi bản cập nhật của ứng dụng bị chặn sinh một mã mới)
+    MAX_LEARNED_HASHES = 500
+
+    def _is_windows_binary(self, exe_path: Optional[str]) -> bool:
+        if not exe_path:
+            return False
+        try:
+            path = os.path.normcase(os.path.abspath(exe_path))
+        except (TypeError, ValueError):
+            return False
+        return path == self._system_root or path.startswith(self._system_root + os.sep)
+
+    def load_learned_hashes(self, mapping: Any) -> None:
+        """Nạp lại các mã băm đã tự ghi nhớ (từ CSDL cục bộ) khi agent khởi động."""
+        if not isinstance(mapping, dict):
+            return
+        for digest, pname in mapping.items():
+            d, n = str(digest).lower().strip(), str(pname).lower().strip()
+            if len(d) == 64 and n:
+                self.learned_block_hashes[d] = n
+
+    def _learn_blocked_hash(self, digest: str, pname: str) -> None:
+        if self.learned_block_hashes.get(digest) == pname:
+            return
+        if len(self.learned_block_hashes) >= self.MAX_LEARNED_HASHES:
+            self.learned_block_hashes.pop(next(iter(self.learned_block_hashes)))  # bỏ mục cũ nhất
+        self.learned_block_hashes[digest] = pname
+        if self.on_hash_learned:
+            try:
+                self.on_hash_learned(dict(self.learned_block_hashes))
+            except Exception:  # noqa: BLE001 - lưu thất bại không được làm hỏng việc chặn
+                pass
+
     def remove_blocked_app(self, process_name: str, sha256_hash: Optional[str] = None) -> None:
         """Gỡ ứng dụng khỏi danh sách chặn."""
         self.blocked_apps.discard(process_name.lower().strip())
@@ -245,8 +284,22 @@ class AppClassifier:
             # không chặn nhầm theo tên giả!
             return (False, canonical_name, "")
 
+        windows_binary = self._is_windows_binary(exe_path)
+
+        # 2b. Mã băm agent đã tự ghi nhớ từ một luật chỉ có tên: tệp bị đổi tên vẫn bị chặn
+        learned_name = self.learned_block_hashes.get(digest) if digest else None
+        if learned_name and learned_name in self.blocked_apps and not windows_binary:
+            return (
+                True,
+                learned_name,
+                f"Tệp thực thi khớp mã băm của ứng dụng bị hạn chế '{learned_name}' (đã đổi tên tệp; do Phụ huynh thiết lập)."
+            )
+
         # 3. Đối chiếu theo tên tiến trình
         if pname in self.blocked_apps:
+            # Luật chỉ có tên: ghi nhớ mã băm của tệp này để đổi tên sau đó vẫn bị chặn
+            if digest and not windows_binary:
+                self._learn_blocked_hash(digest, pname)
             return (
                 True,
                 pname,

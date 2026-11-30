@@ -1455,6 +1455,83 @@ def test_f3_event_schema_exactly_7_fields_and_9_types_everywhere():
             pass
 
 
+def _write_fake_exe(path: str, content: bytes) -> str:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as fh:
+        fh.write(content)
+    return path
+
+
+def test_d1_name_only_block_learns_hash_so_renamed_copy_stays_blocked():
+    with tempfile.TemporaryDirectory() as tmp:
+        clf = AppClassifier()
+        clf._system_root = os.path.normcase(os.path.join(tmp, "Windows"))
+        clf.replace_policy_rules([{"process_name": "game.exe", "sha256": "", "action": "BLOCK", "category": "GAMES"}])
+        game = _write_fake_exe(os.path.join(tmp, "Games", "game.exe"), b"MZ-fake-game-binary-v1")
+        renamed = _write_fake_exe(os.path.join(tmp, "Desktop", "baitap.exe"), b"MZ-fake-game-binary-v1")
+        other = _write_fake_exe(os.path.join(tmp, "Desktop", "other.exe"), b"MZ-another-program")
+
+        # Trước khi game.exe chạy lần nào theo tên thật, bản đổi tên chưa bị nhận ra (giới hạn đã biết)
+        assert clf.is_app_blocked("baitap.exe", exe_path=renamed)[0] is False
+        # Chạy theo tên thật -> chặn theo tên và ghi nhớ mã băm
+        assert clf.is_app_blocked("game.exe", exe_path=game)[0] is True
+        assert len(clf.learned_block_hashes) == 1
+        blocked, canonical, reason = clf.is_app_blocked("baitap.exe", exe_path=renamed)
+        assert blocked is True and canonical == "game.exe" and "đổi tên" in reason
+        assert clf.is_app_blocked("other.exe", exe_path=other)[0] is False, "Tệp khác không bị chặn nhầm"
+
+        # Phụ huynh gỡ luật -> mã băm đã ghi nhớ hết tác dụng; chặn lại -> có tác dụng trở lại
+        clf.replace_policy_rules([])
+        assert clf.is_app_blocked("baitap.exe", exe_path=renamed)[0] is False
+        clf.replace_policy_rules([{"process_name": "game.exe", "sha256": "", "action": "BLOCK", "category": "GAMES"}])
+        assert clf.is_app_blocked("baitap.exe", exe_path=renamed)[0] is True
+
+        # Luật mã băm của phụ huynh (cho phép) thắng mã băm tự ghi nhớ
+        digest = clf.compute_file_sha256(renamed)
+        clf.register_app_hash(digest, "baitap.exe", AppCategory.STUDY, is_blocked=False)
+        assert clf.is_app_blocked("baitap.exe", exe_path=renamed)[0] is False
+
+
+def test_d1_windows_binaries_are_never_learned_or_blocked_by_learned_hash():
+    with tempfile.TemporaryDirectory() as tmp:
+        clf = AppClassifier()
+        clf._system_root = os.path.normcase(os.path.join(tmp, "Windows"))
+        clf.replace_policy_rules([{"process_name": "game.exe", "sha256": "", "action": "BLOCK", "category": "GAMES"}])
+        # Trẻ chép notepad của Windows, đổi tên thành game.exe và chạy: bị chặn theo tên nhưng KHÔNG ghi nhớ
+        sys_notepad = _write_fake_exe(os.path.join(tmp, "Windows", "System32", "notepad.exe"), b"MZ-notepad")
+        copy_as_game = _write_fake_exe(os.path.join(tmp, "Desktop", "game.exe"), b"MZ-notepad")
+        assert clf.is_app_blocked("game.exe", exe_path=copy_as_game)[0] is True
+        assert clf.learned_block_hashes, "Bản sao nằm ngoài thư mục Windows vẫn được ghi nhớ"
+        # ...nhưng notepad thật trong thư mục Windows không bao giờ bị chặn vì mã băm tự ghi nhớ
+        assert clf.is_app_blocked("notepad.exe", exe_path=sys_notepad)[0] is False
+        # Tệp nằm trong thư mục Windows mang tên bị chặn: chặn theo tên, không ghi nhớ
+        clf2 = AppClassifier()
+        clf2._system_root = clf._system_root
+        clf2.replace_policy_rules([{"process_name": "game.exe", "sha256": "", "action": "BLOCK", "category": "GAMES"}])
+        in_windows = _write_fake_exe(os.path.join(tmp, "Windows", "game.exe"), b"MZ-x")
+        assert clf2.is_app_blocked("game.exe", exe_path=in_windows)[0] is True
+        assert clf2.learned_block_hashes == {}
+
+
+def test_d1_learned_hashes_survive_agent_restart():
+    with tempfile.TemporaryDirectory() as tmp:
+        db = os.path.join(tmp, "agent.db")
+        rule = [{"process_name": "game.exe", "sha256": "", "action": "BLOCK", "category": "GAMES"}]
+        game = _write_fake_exe(os.path.join(tmp, "Games", "game.exe"), b"MZ-game-for-restart")
+        renamed = _write_fake_exe(os.path.join(tmp, "Desktop", "toan.exe"), b"MZ-game-for-restart")
+
+        agent = OGKAgentOrchestrator(db_path=db)
+        agent.classifier.replace_policy_rules(rule)
+        assert agent.classifier.is_app_blocked("game.exe", exe_path=game)[0] is True
+        agent.event_writer.stop(flush=True)
+
+        agent2 = OGKAgentOrchestrator(db_path=db)
+        agent2.classifier.replace_policy_rules(rule)
+        blocked, canonical, _ = agent2.classifier.is_app_blocked("toan.exe", exe_path=renamed)
+        assert blocked is True and canonical == "game.exe"
+        agent2.event_writer.stop(flush=True)
+
+
 def run_all():
     tests =[(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     print("=" * 72)

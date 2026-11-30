@@ -30,6 +30,8 @@ from agent_core.status import AgentStatusMixin
 
 logger = logging.getLogger("ogk.agent")
 
+LEARNED_HASHES_KV_KEY = "learned_block_hashes"
+
 
 class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
     """
@@ -116,6 +118,12 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
 
         # 2. Bộ phân loại SHA-256, theo dõi cửa sổ (Idle 5 phút) và quản lý thời gian (F1, F2)
         self.classifier = AppClassifier()
+        # D1: mã băm tự ghi nhớ khi luật chỉ có tên khớp; lưu lại để khởi động lại vẫn chặn được tệp đã đổi tên
+        try:
+            self.classifier.load_learned_hashes(self.cache.kv_get(LEARNED_HASHES_KV_KEY))
+        except Exception:  # noqa: BLE001
+            logger.exception("Không nạp được mã băm ứng dụng đã ghi nhớ")
+        self.classifier.on_hash_learned = lambda mapping: self.cache.kv_set(LEARNED_HASHES_KV_KEY, mapping)
         self.tracker = tracker or WindowTracker(classifier=self.classifier, idle_threshold_seconds=300.0)
         self.policy_model = ScreenTimePolicy()
 
