@@ -15,9 +15,28 @@ from agent_core.dns_adapters import set_dns_to_localhost_all, restore_dns_all
 from agent_core.session_launcher import (
     SessionProcessLauncher,
     Win32UserSessionApi,
+    block_doh_enabled,
     build_child_ui_command,
     build_session_agent_command,
 )
+
+
+def remove_doh_rules_if_enabled(firewall_factory=None) -> bool:
+    """Dịch vụ tắt agent bằng TerminateProcess nên agent không kịp gỡ luật NC-10; dịch vụ (SYSTEM) gỡ hộ.
+
+    Chỉ gỡ các luật mang tiền tố OGK-DoH- của agent. Trả True nếu đã gỡ (hoặc không cần gỡ).
+    """
+    if not block_doh_enabled():
+        return True
+    try:
+        if firewall_factory is None:
+            from dns_proxy.doh_firewall import DohFirewall as firewall_factory
+        return bool(firewall_factory().remove())
+    except Exception:  # noqa: BLE001 - gỡ luật thất bại không được chặn việc dừng dịch vụ
+        import logging
+
+        logging.getLogger("ogk.service").exception("Không gỡ được luật tường lửa NC-10")
+        return False
 
 
 def configure_scm_recovery_options(service_name: str = "OGKAgentService") -> bool:
@@ -73,6 +92,7 @@ try:
             if self._adapters:
                 restore_dns_all(self._adapters)
                 self._adapters = []
+            remove_doh_rules_if_enabled()  # NC-10: agent bị dừng thì mạng phải trở lại bình thường
 
         def _restart_child_ui(self) -> None:
             if self.ui_launcher:

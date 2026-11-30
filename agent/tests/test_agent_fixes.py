@@ -1234,6 +1234,43 @@ def test_service_command_line_and_cli_helpers():
     assert svc.OGKWindowsService is not None or sys.platform != "win32"
 
 
+def test_d2_block_doh_reaches_service_command_and_service_removes_rules_on_down():
+    from agent_core import session_launcher as sl
+    from agent_core import windows_service as ws
+
+    old = os.environ.pop("OGK_BLOCK_DOH", None)
+    removed: List[int] = []
+
+    class FakeFw:
+        def remove(self):
+            removed.append(1)
+            return True
+
+    class BrokenFw:
+        def remove(self):
+            raise RuntimeError("Access denied")
+
+    try:
+        # Mặc định tắt: không có --block-doh, dịch vụ không đụng tường lửa
+        assert "--block-doh" not in sl.build_session_agent_command()
+        assert ws.remove_doh_rules_if_enabled(FakeFw) is True and removed == []
+
+        # install_service.ps1 -BlockDoh đặt OGK_BLOCK_DOH=1
+        os.environ["OGK_BLOCK_DOH"] = "1"
+        cmd = sl.build_session_agent_command(["--verbose"])
+        assert "--block-doh" in cmd and cmd.rstrip().endswith("--verbose")
+        assert ws.remove_doh_rules_if_enabled(FakeFw) is True and removed == [1]
+        # Gỡ luật lỗi không được làm hỏng việc dừng dịch vụ
+        assert ws.remove_doh_rules_if_enabled(BrokenFw) is False
+
+        os.environ["OGK_BLOCK_DOH"] = "0"
+        assert "--block-doh" not in sl.build_session_agent_command()
+    finally:
+        os.environ.pop("OGK_BLOCK_DOH", None)
+        if old is not None:
+            os.environ["OGK_BLOCK_DOH"] = old
+
+
 # ------------------------------------------------------------------------------
 # AG-10: block server + đặt/khôi phục DNS card mạng (dùng đối tượng giả, không đổi DNS thật)
 # ------------------------------------------------------------------------------

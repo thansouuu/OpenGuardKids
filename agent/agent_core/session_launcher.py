@@ -333,6 +333,11 @@ def build_child_ui_command() -> str:
     return subprocess.list2cmdline([find_pythonw(), "-m", "tray_ui.Desktop_ui.desktop_ui"])
 
 
+def block_doh_enabled() -> bool:
+    """NC-10 khi chạy dạng dịch vụ: bật bằng `install_service.ps1 -BlockDoh` (đặt OGK_BLOCK_DOH=1)."""
+    return os.getenv("OGK_BLOCK_DOH", "0").strip() == "1"
+
+
 def build_session_agent_command(extra_args: Optional[List[str]] = None) -> str:
     args = [
         find_pythonw(),
@@ -340,5 +345,7 @@ def build_session_agent_command(extra_args: Optional[List[str]] = None) -> str:
         "--run", "--enforce", "--user-session", "--strict-acl",
         "--dns-port", "53", "--block-port", "80", "--ipc-port", str(DEFAULT_IPC_PORT),
         "--server", DEFAULT_SERVER_URL,
-    ] + list(extra_args or [])
-    return subprocess.list2cmdline(args)
+    ]
+    if block_doh_enabled():
+        args.append("--block-doh")
+    return subprocess.list2cmdline(args + list(extra_args or []))

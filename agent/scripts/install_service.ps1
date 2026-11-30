@@ -30,6 +30,14 @@
   Cho phép cài khi người dùng thường ghi được vào thư mục mã agent (CHỈ dùng trên máy phát triển). Dịch vụ chạy mã
   trong thư mục này bằng quyền SYSTEM, nên ai sửa được tệp .py là chiếm được quyền SYSTEM.
 
+.PARAMETER BlockDoh
+  (Tùy chọn, NC-10) Chặn DNS-over-HTTPS/TLS của các máy chủ DoH đã biết bằng Windows Firewall, để trình duyệt không
+  vượt bộ lọc DNS. Chỉ tạo luật mang tiền tố OGK-DoH-; dịch vụ tự gỡ các luật này khi agent dừng hoặc khi gỡ cài đặt.
+  Cài lại không kèm -BlockDoh thì tắt tính năng.
+
+.EXAMPLE
+  .\install_service.ps1 -ServerUrl https://192.168.1.10:8443 -PinnedCertSha256 ab12...ef -BlockDoh
+
 .EXAMPLE
   .\install_service.ps1 -ServerUrl https://192.168.1.10:8443 -PinnedCertSha256 ab12...ef
 #>
@@ -41,7 +49,8 @@ param(
     [string]$PinnedCertSha256 = "",
     [string]$CaFile = "",
     [switch]$AllowInsecureHttp,
-    [switch]$AllowWritableInstallDir
+    [switch]$AllowWritableInstallDir,
+    [switch]$BlockDoh
 )
 
 $ErrorActionPreference = "Stop"
@@ -92,6 +101,9 @@ New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 [Environment]::SetEnvironmentVariable("OGK_SERVER_URL", $ServerUrl, "Machine")
 if ($PinnedCertSha256) { [Environment]::SetEnvironmentVariable("OGK_PINNED_CERT_SHA256", $PinnedCertSha256, "Machine") }
 if ($CaFile) { [Environment]::SetEnvironmentVariable("OGK_CA_FILE", $CaFile, "Machine") }
+# NC-10: chặn DoH/DoT bằng Windows Firewall (chỉ luật OGK-DoH-*, dịch vụ gỡ luật khi agent dừng)
+if ($BlockDoh) { [Environment]::SetEnvironmentVariable("OGK_BLOCK_DOH", "1", "Machine") }
+else { [Environment]::SetEnvironmentVariable("OGK_BLOCK_DOH", $null, "Machine") }
 
 Write-Host "==> Đăng ký dịch vụ OGKAgentService" -ForegroundColor Cyan
 $Service = Join-Path $AgentDir "service.py"
@@ -103,6 +115,7 @@ sc.exe failure OGKAgentService reset= 86400 actions= restart/5000/restart/5000/r
 $ServiceEnv = @("OGK_AGENT_DATA_DIR=$DataDir", "OGK_SERVER_URL=$ServerUrl")
 if ($PinnedCertSha256) { $ServiceEnv += "OGK_PINNED_CERT_SHA256=$PinnedCertSha256" }
 if ($CaFile) { $ServiceEnv += "OGK_CA_FILE=$CaFile" }
+if ($BlockDoh) { $ServiceEnv += "OGK_BLOCK_DOH=1" }
 New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\OGKAgentService" -Name "Environment" `
     -PropertyType MultiString -Value $ServiceEnv -Force | Out-Null
 
