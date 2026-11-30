@@ -110,7 +110,28 @@ class LocalIPCServer:
             timeout = LocalIPCServer.REQUEST_TIMEOUT_SECONDS
 
             # ---------------- tiện ích ----------------
+            def _discard_unread_body(self) -> None:
+                """Đọc bỏ body chưa đọc trước khi trả lỗi sớm (401/403/404...).
+
+                Nếu đóng kết nối khi body còn nằm trong bộ đệm, Windows gửi RST và client có thể nhận
+                WinError 10053 thay vì mã lỗi HTTP. Chỉ đọc tối đa MAX_BODY_BYTES để không bị làm chậm.
+                """
+                if getattr(self, "_body_consumed", True):
+                    return
+                self._body_consumed = True
+                try:
+                    length = int(self.headers.get("Content-Length", "0") or "0")
+                except (TypeError, ValueError):
+                    return
+                if 0 < length <= LocalIPCServer.MAX_BODY_BYTES:
+                    try:
+                        self.rfile.read(length)
+                    except OSError:
+                        pass
+
             def _send_json(self, status_code: int, data: Any) -> None:
+                if status_code >= 400:
+                    self._discard_unread_body()
                 raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
                 self.send_response(status_code)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -151,6 +172,7 @@ class LocalIPCServer:
                 if length > LocalIPCServer.MAX_BODY_BYTES:
                     self._send_json(413, {"error": "Nội dung yêu cầu quá lớn"})
                     return None
+                self._body_consumed = True
                 try:
                     body = self.rfile.read(length).decode("utf-8") if length else "{}"
                     payload = json.loads(body or "{}")
@@ -192,6 +214,8 @@ class LocalIPCServer:
                 self.wfile.write(raw)
 
             def _run(self, fn: Callable[[], None]) -> None:
+                # Body của yêu cầu này chưa được đọc (chỉ POST có body)
+                self._body_consumed = self.command != "POST"
                 try:
                     fn()
                 except (BrokenPipeError, ConnectionError, TimeoutError):

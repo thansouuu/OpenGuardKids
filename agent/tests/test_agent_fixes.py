@@ -341,6 +341,32 @@ def _ipc_get(server: LocalIPCServer, path: str, headers: Optional[Dict[str, str]
     return resp.status, body
 
 
+def test_ipc_early_error_on_post_always_returns_http_code_not_connection_reset():
+    """Trả 401/403/404 cho POST mà chưa đọc body từng làm Windows gửi RST (WinError 10053) khoảng 3% số lần."""
+    srv = LocalIPCServer(port=0, get_status_cb=lambda: {"ok": True})
+    port = srv.start()
+    try:
+        bad = LocalIPCClient(port=port, ipc_token="sai")
+        codes = [bad._call("POST", "/ipc/focus", {"minutes": 5, "pad": "x" * 2000})[0] for _ in range(300)]
+        assert set(codes) == {401}, f"Token sai phải luôn nhận 401, nhận: {sorted(set(codes))}"
+
+        def post_raw(path: str, host: str) -> int:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            try:
+                conn.request("POST", path, body=b'{"a": "' + b"x" * 2000 + b'"}',
+                             headers={"Host": host, "Content-Type": "application/json"})
+                return conn.getresponse().status
+            except OSError:
+                return 0
+            finally:
+                conn.close()
+
+        assert {post_raw("/ipc/focus", "evil.example.com") for _ in range(100)} == {403}
+        assert {post_raw("/khong-co", f"127.0.0.1:{port}") for _ in range(100)} == {404}
+    finally:
+        srv.stop()
+
+
 def test_ipc_server_robustness_and_endpoints():
     with tempfile.TemporaryDirectory() as tmp:
         web = os.path.join(tmp, "web")
