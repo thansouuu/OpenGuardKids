@@ -12,6 +12,8 @@ import threading
 import time
 from typing import Any, Callable, Dict, Optional
 
+from process_monitor import localclock
+
 PARENT = "PARENT"
 CHILD = "CHILD"
 MAX_PARENT_MINUTES = 240
@@ -121,7 +123,7 @@ class FocusSession:
         """Câu giải thích khi chặn (NT4): nêu giờ kết thúc và AI đặt luật."""
         with self._lock:
             who = "Bố/Mẹ" if self.started_by == PARENT else "con"
-            end = time.strftime("%H:%M", time.localtime(self.ends_ts)) if self.ends_ts else "--:--"
+            end = localclock.strftime_local("%H:%M", self.ends_ts) if self.ends_ts else "--:--"
             extra = f" ({self.reason})" if self.reason else ""
             return f"Đang giờ tập trung đến {end}, do {who} đặt{extra}"
 

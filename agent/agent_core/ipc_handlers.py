@@ -9,6 +9,8 @@ import threading
 import time
 from typing import Any, Dict, List
 
+from process_monitor import localclock
+
 logger = logging.getLogger("ogk.agent")
 
 
@@ -126,7 +128,7 @@ class AgentIpcMixin:
         self._record_focus_event("focus_start", int(minutes) * 60)
         self.tray_ui.notify(
             title="🎯 Con bắt đầu giờ tập trung",
-            message=f"Đến {time.strftime('%H:%M', time.localtime(snap['ends_ts']))}. Chúc con học thật tốt!",
+            message=f"Đến {localclock.strftime_local('%H:%M', snap['ends_ts'])}. Chúc con học thật tốt!",
             category="FOCUS_NT",
         )
         return snap

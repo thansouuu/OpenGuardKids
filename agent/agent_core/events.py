@@ -9,6 +9,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from dns_proxy.rules import extract_registered_domain
+from process_monitor import localclock
 from features.bypass_detector import CODE_LABELS as BYPASS_LABELS, dns_changed_away
 
 logger = logging.getLogger("ogk.agent")
@@ -126,6 +127,12 @@ class AgentEventsMixin:
                 message=f"Lý do: {reason}. Con có thể bấm 'Xin thêm giờ' sau khi mở khóa.",
                 category="LOCKED_NT4",
             )
+        elif action == "CLOCK_TAMPERED" and process_name == "system_timezone":
+            self.tray_ui.notify(
+                title="🕒 Đã phát hiện đổi múi giờ",
+                message="Giờ nghỉ ngơi, lịch dùng máy và hạn mức vẫn tính theo múi giờ lúc Bố/Mẹ cài đặt. Bố/Mẹ sẽ được báo.",
+                category="CLOCK_TAMPER_NT4",
+            )
         elif action == "CLOCK_TAMPERED":
             self.tray_ui.notify(
                 title="🕒 Đã phát hiện thay đổi đồng hồ hệ thống",
@@ -185,7 +192,7 @@ class AgentEventsMixin:
                 self._record_focus_event("focus_start", snap["remaining_seconds"])
                 self.tray_ui.notify(
                     title="🎯 Bố/Mẹ bắt đầu giờ tập trung",
-                    message=f"Đến {time.strftime('%H:%M', time.localtime(snap['ends_ts']))}. Game và mạng xã hội tạm nghỉ, việc học vẫn dùng bình thường.",
+                    message=f"Đến {localclock.strftime_local('%H:%M', snap['ends_ts'])}. Game và mạng xã hội tạm nghỉ, việc học vẫn dùng bình thường.",
                     category="FOCUS_NT",
                 )
         elif cmd_type == "FOCUS_STOP":

@@ -20,6 +20,7 @@ OFFLINE_AFTER = datetime.timedelta(minutes=10)
 # subject của sự kiện quota_warning do agent gửi -> loại thông báo
 EVENT_SUBJECT_KINDS = {
     "clock_tamper_detected": ("CLOCK_TAMPER", "Máy của {child} vừa bị chỉnh lùi đồng hồ hệ thống."),
+    "timezone_change_detected": ("CLOCK_TAMPER", "Múi giờ trên máy của {child} vừa bị đổi. OpenGuard Kids vẫn tính giờ theo múi giờ lúc ghép đôi."),
     "agent_stopping": ("AGENT_STOPPED", "Phần mềm trên máy của {child} vừa bị dừng."),
     # NC-9: agent phát hiện trẻ lách luật chặn (mã nằm trong subject: bypass_<vpn|proxy|dns>)
     "bypass_vpn": ("BYPASS_VPN", "Máy của {child} đang bật VPN hoặc công cụ vượt chặn. Bộ lọc của OpenGuard Kids có thể bị vô hiệu."),

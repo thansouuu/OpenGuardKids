@@ -15,6 +15,7 @@ from typing import Any, Deque, Dict, List, Optional
 from dns_proxy.dns_server import DNSProxyServer
 from dns_proxy.doh_firewall import DohFirewall, is_admin as _is_admin
 from features import BypassDetector, FocusSession, ReminderManager, dns_changed_away
+from process_monitor import localclock
 from process_monitor.classifier import AppClassifier
 from process_monitor.manager import ScreenTimeManager
 from process_monitor.models import ScreenTimePolicy
@@ -31,6 +32,8 @@ from agent_core.status import AgentStatusMixin
 logger = logging.getLogger("ogk.agent")
 
 LEARNED_HASHES_KV_KEY = "learned_block_hashes"
+PINNED_TZ_KV_KEY = "pinned_utc_offset_minutes"
+TZ_CHECK_INTERVAL_SECONDS = 30.0
 
 
 class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
@@ -112,6 +115,8 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
         # Thư mục "public" (trẻ đọc được) chỉ chứa ipc.json; CSDL và khóa mã hóa nằm ngoài tầm với của trẻ
         self.public_dir = os.path.join(self.data_dir, "public")
         enforce_directory_acl_windows(self.data_dir, strict=strict_acl, public_subdir=self.public_dir)
+        # G1 #6: giờ địa phương tính theo múi giờ ĐÃ GHIM, trẻ đổi múi giờ Windows không thoát được giới nghiêm / hạn mức
+        self._load_or_pin_timezone()
 
         # Bộ ghi sự kiện nền: đường DNS nóng chỉ thêm vào hàng đợi RAM, việc ghi SQLite làm theo lô ở luồng riêng (AG-09)
         self.event_writer = AsyncEventWriter(self.cache, identity_provider=self._identity)
@@ -193,7 +198,7 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
             pinned_cert_sha256=pinned_cert_sha256,
             custom_transport=custom_transport,
             on_urgent_command=self._on_urgent_remote_command,
-            on_paired=self._on_paired,
+            on_paired=self._on_new_pairing,
             enable_websocket=enable_websocket,
             pre_flush_hook=self.event_writer.flush,
             on_heartbeat_ok=self._on_heartbeat_ok,
@@ -231,6 +236,38 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
             logger.exception("Không khôi phục được bộ đếm giờ đã lưu")
 
     # --------------------------------------------------------------------------
+    # MÚI GIỜ ĐÃ GHIM (G1 #6)
+    # --------------------------------------------------------------------------
+    def _load_or_pin_timezone(self) -> None:
+        """Dùng múi giờ đã ghim; máy chưa ghim (bản cài cũ / lần chạy đầu) thì ghim múi giờ hiện tại của Windows."""
+        try:
+            saved = localclock.valid_offset(self.cache.kv_get(PINNED_TZ_KV_KEY))
+        except Exception:  # noqa: BLE001
+            logger.exception("Không đọc được múi giờ đã ghim")
+            saved = None
+        if saved is None:
+            self._pin_current_timezone()
+        else:
+            localclock.set_pinned_offset_minutes(saved)
+
+    def _pin_current_timezone(self) -> None:
+        offset = localclock.system_offset_minutes()
+        localclock.set_pinned_offset_minutes(offset)
+        try:
+            self.cache.kv_set(PINNED_TZ_KV_KEY, offset)
+        except Exception:  # noqa: BLE001
+            logger.exception("Không lưu được múi giờ đã ghim")
+        logger.info("Ghim múi giờ %s", localclock.format_offset(offset))
+
+    def _on_new_pairing(self, device_id: str, child_id: int) -> None:
+        """Ghép đôi (có phụ huynh) là lúc ghim lại múi giờ: gia đình chuyển múi giờ thì ghép đôi lại."""
+        self._pin_current_timezone()
+        manager = getattr(self, "screen_time_manager", None)
+        if manager is not None:
+            manager._reported_tz_offset = None
+        self._on_paired(device_id, child_id)
+
+    # --------------------------------------------------------------------------
     # VÒNG TICK NỀN: ĐẾM GIỜ, CẢNH BÁO, CHẶN APP, KHÓA MÁY (AG-02, AG-03)
     # --------------------------------------------------------------------------
     def _save_usage_state(self) -> None:
@@ -243,6 +280,7 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
         last = time.monotonic()
         last_save = last
         last_offline_check = last
+        last_tz_check: Optional[float] = None
         while not self._tick_stop.wait(self.tick_interval):
             now = time.monotonic()
             # Chặn "nhảy vọt" khi máy ngủ/treo: không cộng quá 5 chu kỳ cho một lần tick
@@ -259,6 +297,9 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
                 self.reminders.check()
                 self._poll_focus_end()
                 self._check_bypass()
+                if last_tz_check is None or now - last_tz_check >= TZ_CHECK_INTERVAL_SECONDS:
+                    last_tz_check = now
+                    self.screen_time_manager.check_timezone_change()
                 if now - last_save >= self.usage_save_interval:
                     last_save = now
                     self._save_usage_state()

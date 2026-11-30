@@ -52,7 +52,9 @@ try:
         TelemetryEvent,
     )
     from .tracker import WindowTracker
+    from . import localclock
 except ImportError:
+    import localclock
     from models import (
         AppCategory,
         WindowInfo,
@@ -155,6 +157,8 @@ class ScreenTimeManager:
         self._unverified_days: Dict[str, Dict[str, Any]] = {}
         # Độ lệch đã báo gần nhất; None = đang không lệch (để một lần chỉnh giờ chỉ báo MỘT lần)
         self._reported_clock_drift: Optional[float] = None
+        # Múi giờ Windows lạ đã báo gần nhất (phút lệch UTC); None = đang trùng múi giờ đã ghim
+        self._reported_tz_offset: Optional[int] = None
 
         # Hàng đợi sự kiện chuẩn F3 (7 trường: ts, device_id, child_id, type, subject, duration_sec, policy_id)
         self.telemetry_events: List[TelemetryEvent] = []
@@ -337,8 +341,37 @@ class ScreenTimeManager:
         return self._anchor_wall_time + mono_elapsed
 
     def get_trusted_now(self, current_mono: Optional[float] = None) -> datetime.datetime:
-        """Lấy đối tượng datetime đáng tin cậy không bị ảnh hưởng khi trẻ chỉnh giờ hệ thống."""
-        return datetime.datetime.fromtimestamp(self.get_trusted_timestamp(current_mono))
+        """Giờ địa phương đáng tin cậy: không đổi khi trẻ chỉnh giờ hệ thống hoặc đổi múi giờ Windows (localclock)."""
+        return localclock.local_datetime(self.get_trusted_timestamp(current_mono))
+
+    def check_timezone_change(self) -> bool:
+        """
+        Múi giờ Windows khác múi giờ đã ghim lúc ghép đôi -> báo MỘT lần cho mỗi múi giờ lạ (như chỉnh đồng hồ).
+        Giờ giới nghiêm, lịch tuần và ngày của hạn mức vẫn tính theo múi giờ đã ghim nên đổi múi giờ không có tác dụng.
+        """
+        pinned = localclock.get_pinned_offset_minutes()
+        if pinned is None:
+            return False
+        current = localclock.system_offset_minutes()
+        if current == pinned:
+            self._reported_tz_offset = None
+            return False
+        if self._reported_tz_offset == current:
+            return False
+        self._reported_tz_offset = current
+        reason = (
+            f"Múi giờ Windows bị đổi sang {localclock.format_offset(current)}; OpenGuard Kids vẫn tính giờ theo "
+            f"múi giờ lúc ghép đôi ({localclock.format_offset(pinned)})"
+        )
+        self.clock_tampering_detected = True
+        self.clock_tampering_events.append(
+            {"ts": int(self.get_trusted_timestamp()), "system_offset_minutes": current,
+             "pinned_offset_minutes": pinned, "reason": reason}
+        )
+        self._record_f3_event(EventType.QUOTA_WARNING, "timezone_change_detected", 0)
+        if self.on_action:
+            self.on_action("CLOCK_TAMPERED", "system_timezone", reason)
+        return True
 
     def check_clock_tampering(
         self,

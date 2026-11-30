@@ -552,6 +552,127 @@ def test_f3_heartbeat_deletes_local_data_older_than_wipe_before_uploading():
             agent.stop()
 
 
+# ------------------------------------------------------------------------------
+# G1 #6: đổi múi giờ Windows không thoát được giới nghiêm / lịch tuần / hạn mức
+# ------------------------------------------------------------------------------
+# 23:30 thứ Ba 01/12/2026 ở Việt Nam (UTC+7) = 16:30 UTC
+_TZ_FIXED_TS = datetime.datetime(2026, 12, 1, 16, 30, tzinfo=datetime.timezone.utc).timestamp()
+
+
+def _curfew_manager(actions=None):
+    import time as _time
+    from process_monitor.manager import ScreenTimeManager
+    from process_monitor.models import ScreenTimePolicy
+
+    m = ScreenTimeManager(
+        policy=ScreenTimePolicy(curfew_enabled=True, curfew_start_hour=22, curfew_start_minute=0,
+                                weekday_limit_minutes=60, weekend_limit_minutes=60),
+        on_action=(lambda a, p, r: actions.append((a, p))) if actions is not None else None,
+    )
+    m._anchor_wall_time, m._anchor_mono_time = _TZ_FIXED_TS, _time.monotonic()
+    return m
+
+
+def test_g1_6_changed_windows_time_zone_does_not_move_curfew_day_or_quota():
+    from unittest import mock
+    from process_monitor import localclock
+
+    try:
+        localclock.set_pinned_offset_minutes(7 * 60)
+        for system_offset in (7 * 60, -10 * 60, 14 * 60):  # gốc, Hawaii, Kiribati (đã sang ngày mai)
+            with mock.patch.object(localclock, "system_offset_minutes", return_value=system_offset):
+                m = _curfew_manager()
+                m._current_date = "2026-12-01"
+                m.entertainment_seconds_used = 3600.0  # đã dùng hết 60 phút hôm nay
+                m._check_and_reset_if_new_day()
+                assert m.get_trusted_now() == datetime.datetime(2026, 12, 1, 23, 30), (system_offset, m.get_trusted_now())
+                assert m.is_curfew_active() is True, system_offset
+                assert m._get_today_str() == "2026-12-01", system_offset
+                assert m.get_remaining_entertainment_seconds() == 0, "Không được reset hạn mức khi đổi múi giờ"
+    finally:
+        localclock.set_pinned_offset_minutes(None)
+
+
+def test_g1_6_time_zone_change_is_reported_once_per_new_zone():
+    from unittest import mock
+    from process_monitor import localclock
+
+    actions = []
+    try:
+        localclock.set_pinned_offset_minutes(7 * 60)
+        m = _curfew_manager(actions)
+        with mock.patch.object(localclock, "system_offset_minutes", return_value=7 * 60):
+            assert m.check_timezone_change() is False
+        with mock.patch.object(localclock, "system_offset_minutes", return_value=14 * 60):
+            assert m.check_timezone_change() is True
+            assert m.check_timezone_change() is False, "Cùng một múi giờ lạ chỉ báo một lần"
+        with mock.patch.object(localclock, "system_offset_minutes", return_value=-10 * 60):
+            assert m.check_timezone_change() is True, "Đổi sang múi giờ lạ khác thì báo tiếp"
+        with mock.patch.object(localclock, "system_offset_minutes", return_value=7 * 60):
+            assert m.check_timezone_change() is False  # trả lại múi giờ cũ
+        with mock.patch.object(localclock, "system_offset_minutes", return_value=14 * 60):
+            assert m.check_timezone_change() is True, "Đổi lại lần nữa thì báo lại"
+        subjects = [e.subject for e in m.telemetry_events]
+        assert subjects.count("timezone_change_detected") == 3
+        assert actions == [("CLOCK_TAMPERED", "system_timezone")] * 3
+        assert "UTC+14" in m.clock_tampering_events[0]["reason"] and "UTC+7" in m.clock_tampering_events[0]["reason"]
+        # Chưa ghim (không có agent) thì không báo gì
+        localclock.set_pinned_offset_minutes(None)
+        with mock.patch.object(localclock, "system_offset_minutes", return_value=99):
+            assert m.check_timezone_change() is False
+    finally:
+        localclock.set_pinned_offset_minutes(None)
+
+
+def test_g1_6_agent_pins_zone_on_first_run_keeps_it_and_repins_on_pairing():
+    from unittest import mock
+    from process_monitor import localclock
+    from agent_core.orchestrator import PINNED_TZ_KV_KEY
+
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = os.path.join(tmp, "a.db")
+            with mock.patch.object(localclock, "system_offset_minutes", return_value=7 * 60):
+                first = svc.OGKAgentOrchestrator(db_path=db)
+                assert first.cache.kv_get(PINNED_TZ_KV_KEY) == 420 and localclock.get_pinned_offset_minutes() == 420
+                first.event_writer.stop(flush=True)
+            # Trẻ đổi múi giờ rồi khởi động lại: agent vẫn dùng múi giờ đã ghim
+            with mock.patch.object(localclock, "system_offset_minutes", return_value=14 * 60):
+                second = svc.OGKAgentOrchestrator(db_path=db)
+                assert localclock.get_pinned_offset_minutes() == 420
+                assert second.cache.kv_get(PINNED_TZ_KV_KEY) == 420
+                assert second.screen_time_manager.check_timezone_change() is True
+                # Phụ huynh ghép đôi lại (ví dụ gia đình chuyển múi giờ): ghim múi giờ mới, hết cảnh báo
+                second._on_new_pairing("dev_x", 1)
+                assert localclock.get_pinned_offset_minutes() == 840 and second.cache.kv_get(PINNED_TZ_KV_KEY) == 840
+                assert second.screen_time_manager.check_timezone_change() is False
+                second.event_writer.stop(flush=True)
+    finally:
+        localclock.set_pinned_offset_minutes(None)
+
+
+def test_g1_6_real_windows_time_zone_via_tz_env_is_ignored():
+    """Đổi múi giờ THẬT của tiến trình (biến TZ, Windows CRT đọc được) thay vì giả lập hàm."""
+    import json
+    import subprocess
+
+    code = (
+        "import sys, json, time, datetime; sys.path.insert(0, sys.argv[1]); sys.path.insert(0, sys.argv[1] + '/tests');"
+        "import test_requirement_gaps as t; from process_monitor import localclock;"
+        "sys_off = localclock.system_offset_minutes(t._TZ_FIXED_TS);"
+        "localclock.set_pinned_offset_minutes(420); m = t._curfew_manager();"
+        "print(json.dumps({'sys': sys_off, 'now': m.get_trusted_now().isoformat(), 'curfew': m.is_curfew_active()}))"
+    )
+    for tz, expected_sys in (("ICT-7", 420), ("HST10", -600), ("KIR-14", 840)):
+        env = dict(os.environ, TZ=tz, PYTHONUTF8="1")
+        out = subprocess.run([sys.executable, "-c", code, AGENT_DIR], capture_output=True, text=True, env=env,
+                             timeout=60)
+        assert out.returncode == 0, out.stderr[-800:]
+        res = json.loads(out.stdout.strip().splitlines()[-1])
+        assert res["sys"] == expected_sys, (tz, res)  # múi giờ của tiến trình đã thật sự đổi
+        assert res["now"] == "2026-12-01T23:30:00" and res["curfew"] is True, (tz, res)
+
+
 def run_all():
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     failed = 0

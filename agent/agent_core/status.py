@@ -6,6 +6,8 @@ Mục đích: Trạng thái trực tiếp của agent và báo cáo minh bạch 
 import time
 from typing import Any, Dict
 
+from process_monitor import localclock
+
 
 class AgentStatusMixin:
     """Nhóm phương thức của OGKAgentOrchestrator (xem agent_core/orchestrator.py)."""
@@ -46,7 +48,7 @@ class AgentStatusMixin:
             wk, we = self.cache.offline_limits_from_policy(self.cache.load_cached_policy())
         except Exception:
             wk, we = self.cache.DEFAULT_OFFLINE_WEEKDAY_MINUTES, self.cache.DEFAULT_OFFLINE_WEEKEND_MINUTES
-        return we if time.localtime().tm_wday >= 5 else wk
+        return we if localclock.local_datetime().weekday() >= 5 else wk
 
     def get_child_transparency_report(self) -> Dict[str, Any]:
         """

@@ -124,7 +124,13 @@ class ScreenTimePolicy:
 
     def get_limit_for_date(self, dt: Optional[datetime.date] = None) -> int:
         """Lấy hạn mức thời gian (phút) theo ngày thường (T2-T6) hoặc cuối tuần (T7-CN) (F1)."""
-        target_date = dt or datetime.date.today()
+        if dt is None:
+            try:
+                from . import localclock
+            except ImportError:
+                import localclock
+            dt = localclock.local_today()
+        target_date = dt
         # weekday(): 0..4 là Thứ 2..Thứ 6; 5..6 là Thứ 7, Chủ Nhật
         if target_date.weekday() >= 5:
             if self.weekend_limit_minutes is not None:

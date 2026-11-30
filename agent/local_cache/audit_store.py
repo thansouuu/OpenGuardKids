@@ -9,6 +9,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from local_cache.constants import RETENTION_SECONDS
+from process_monitor import localclock
 
 
 class AuditStoreMixin:
@@ -200,9 +201,9 @@ class AuditStoreMixin:
         gần nhất kể cả hôm nay. Phạm vi: chỉ dữ liệu của MÁY NÀY.
         """
         now_ts = int(time.time()) if now_ts is None else int(now_ts)
-        today = datetime.datetime.fromtimestamp(now_ts).replace(hour=0, minute=0, second=0, microsecond=0)
+        today = localclock.local_datetime(now_ts).replace(hour=0, minute=0, second=0, microsecond=0)
         days = [today - datetime.timedelta(days=offset) for offset in range(6, -1, -1)]
-        today_ts, week_ts = int(today.timestamp()), int(days[0].timestamp())
+        today_ts, week_ts = int(localclock.local_to_timestamp(today)), int(localclock.local_to_timestamp(days[0]))
         with self._connect() as conn:
             day_report = self._local_period_report(conn, today_ts)
             week_report = self._local_period_report(conn, week_ts)
@@ -216,7 +217,7 @@ class AuditStoreMixin:
 
         daily = {d.date(): 0 for d in days}
         for row in series_rows:
-            date = datetime.datetime.fromtimestamp(row["ts"]).date()
+            date = localclock.local_datetime(row["ts"]).date()
             if date in daily:
                 daily[date] += int(row["duration_sec"] or 0)
 
