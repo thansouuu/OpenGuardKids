@@ -54,6 +54,13 @@ else:
     OGKWindowsService = None
 
 
+def dns_points_to_agent(args) -> bool:
+    """DNS các card mạng có trỏ về agent không: agent tự đổi (--manage-dns) hoặc dịch vụ đổi hộ (--user-session)."""
+    if args.manage_dns and not args.user_session:
+        return True
+    return bool(args.user_session) and os.getenv("OGK_MANAGE_DNS", "1") != "0"
+
+
 def _run_forever(args) -> None:
     """Chạy agent trong phiên đăng nhập hiện tại cho tới khi nhấn Ctrl+C (hoặc bị dịch vụ dừng)."""
     agent = OGKAgentOrchestrator(
@@ -72,6 +79,9 @@ def _run_forever(args) -> None:
         publish_ipc_endpoint=True,
         strict_acl=args.strict_acl,
         block_doh=args.block_doh,
+        # G1 #4: chỉ chặn DNS ngoài cổng 53 khi DNS của máy đã trỏ về agent (--manage-dns, hoặc dịch vụ lo DNS),
+        # nếu không cả máy mất DNS
+        block_plain_dns=args.block_doh and dns_points_to_agent(args),
         detect_bypass=not args.no_detect_bypass,  # NC-9: chỉ ĐỌC trạng thái hệ thống và báo, không đổi gì
         # Nhóm CHỐT chế độ khi mất kết nối quá hạn: SAFE_EDUCATIONAL (giữ lọc an toàn + học tập, giải trí tối đa 30/45 phút)
         offline_expiry_days=args.offline_days,
@@ -128,7 +138,8 @@ if __name__ == "__main__":
     parser.add_argument("--user-session", action="store_true", help="Do dịch vụ khởi chạy trong phiên người dùng (ghi log ra tệp, dịch vụ lo DNS card mạng)")
     parser.add_argument("--strict-acl", action="store_true", help="Gỡ kế thừa quyền thư mục dữ liệu; chỉ SYSTEM/Administrators được ghi")
     parser.add_argument("--block-doh", action="store_true",
-                        help="NC-10: chặn DoH/DoT ở tầng mạng bằng Windows Firewall (cần Administrator; chỉ dùng trên máy ảo/máy thật có chủ đích)")
+                        help="NC-10: chặn DoH/DoT ở tầng mạng bằng Windows Firewall (cần Administrator; chỉ dùng trên máy ảo/máy thật có chủ đích). "
+                             "Khi DNS của máy trỏ về agent (--manage-dns hoặc chạy dạng dịch vụ) thì chặn thêm DNS ngoài qua cổng 53")
     parser.add_argument("--no-detect-bypass", action="store_true",
                         help="NC-9: tắt phát hiện VPN / proxy / đổi DNS (mặc định bật, chỉ báo cho phụ huynh)")
     parser.add_argument("--offline-days", type=float, default=7.0,

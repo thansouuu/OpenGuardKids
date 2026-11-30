@@ -32,8 +32,9 @@
 
 .PARAMETER BlockDoh
   (Tùy chọn, NC-10) Chặn DNS-over-HTTPS/TLS của các máy chủ DoH đã biết bằng Windows Firewall, để trình duyệt không
-  vượt bộ lọc DNS. Chỉ tạo luật mang tiền tố OGK-DoH-; dịch vụ tự gỡ các luật này khi agent dừng hoặc khi gỡ cài đặt.
-  Cài lại không kèm -BlockDoh thì tắt tính năng.
+  vượt bộ lọc DNS. Đồng thời chặn DNS thường (cổng 53) tới mọi máy chủ trừ DNS thượng nguồn của agent, để ứng dụng tự
+  đặt DNS riêng (ví dụ 8.8.8.8, hay DNS IPv6 của router) cũng phải đi qua bộ lọc. Chỉ tạo luật mang tiền tố OGK-DoH-;
+  dịch vụ tự gỡ các luật này khi agent dừng hoặc khi gỡ cài đặt. Cài lại không kèm -BlockDoh thì tắt tính năng.
 
 .EXAMPLE
   .\install_service.ps1 -ServerUrl https://192.168.1.10:8443 -PinnedCertSha256 ab12...ef -BlockDoh

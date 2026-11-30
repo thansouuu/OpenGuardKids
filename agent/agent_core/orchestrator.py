@@ -83,6 +83,7 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
         usage_save_interval: float = 30.0,
         offline_check_interval: float = 60.0,
         block_doh: bool = False,
+        block_plain_dns: bool = False,
         doh_firewall: Optional[DohFirewall] = None,
         detect_bypass: bool = False,
         bypass_detector: Optional[BypassDetector] = None,
@@ -90,6 +91,8 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
         self.enforce = enforce
         self.tick_interval = tick_interval
         self.block_doh = block_doh
+        # G1 #4: kèm chặn DNS ngoài qua cổng 53 (chỉ khi DNS của máy đã trỏ về agent, xem service.py)
+        self.block_plain_dns = block_plain_dns
         self._doh_injected = doh_firewall is not None
         self.doh_firewall = doh_firewall or DohFirewall()
         self._doh_active = False
@@ -423,6 +426,8 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
         if not self._doh_injected and not _is_admin():
             logger.warning("Bỏ qua --block-doh: cần quyền Administrator để tạo luật tường lửa.")
             return
+        self.doh_firewall.block_plain_dns = self.block_plain_dns
+        self.doh_firewall.upstream_ips = [self.dns_server.upstream_dns]
         try:
             self.doh_firewall.apply()
             self._doh_active = True

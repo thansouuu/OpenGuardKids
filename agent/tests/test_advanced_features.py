@@ -625,6 +625,101 @@ def test_nc10_agent_applies_only_when_enabled_and_always_removes_on_stop():
         assert b._doh_active is False
 
 
+def _in_ranges(ip: str, ranges: List[str]) -> bool:
+    import ipaddress
+
+    addr = ipaddress.ip_address(ip)
+    for r in ranges:
+        lo, _, hi = r.partition("-")
+        lo_a, hi_a = ipaddress.ip_address(lo), ipaddress.ip_address(hi or lo)
+        if lo_a.version == addr.version and lo_a <= addr <= hi_a:
+            return True
+    return False
+
+
+def test_g1_4_complement_ranges_cover_everything_except_upstream_and_loopback():
+    from dns_proxy.doh_firewall import complement_ranges
+
+    v4 = complement_ranges(["1.1.1.1", "127.0.0.0/8"], 4)
+    assert v4 == ["0.0.0.0-1.1.1.0", "1.1.1.2-126.255.255.255", "128.0.0.0-255.255.255.255"], v4
+    for ip in ("8.8.8.8", "192.168.1.1", "1.1.1.0", "1.1.1.2", "255.255.255.255", "0.0.0.0"):
+        assert _in_ranges(ip, v4), ip
+    for ip in ("1.1.1.1", "127.0.0.1", "127.255.255.255"):
+        assert not _in_ranges(ip, v4), ip
+    v6 = complement_ranges(["::1", "1.1.1.1", "rác"], 6)
+    assert _in_ranges("2001:4860:4860::8888", v6) and _in_ranges("fe80::1", v6) and _in_ranges("::", v6)
+    assert not _in_ranges("::1", v6)
+    assert complement_ranges([], 4) == ["0.0.0.0-255.255.255.255"]
+
+
+def test_g1_4_plain_dns_rules_block_port_53_except_upstream_only_when_enabled():
+    cmds: List[List[str]] = []
+
+    def runner(cmd):
+        cmds.append(cmd)
+        return 0, ""
+
+    off = DohFirewall(runner=runner, resolver=lambda h: [], hostnames=[])
+    assert not any("DNS53" in name for name in off.apply()), "Mặc định không chặn cổng 53"
+
+    cmds.clear()
+    fw = DohFirewall(runner=runner, resolver=lambda h: [], hostnames=[], block_plain_dns=True, upstream_ips=["1.1.1.1"])
+    created = fw.apply()
+    assert created[-2:] == [f"{RULE_PREFIX}DNS53-UDP", f"{RULE_PREFIX}DNS53-TCP"] and len(created) == 6
+    dns_scripts = [c[-1] for c in cmds if "DNS53" in c[-1]]
+    assert len(dns_scripts) == 2
+    for script in dns_scripts:
+        assert "-Direction Outbound" in script and "-Action Block" in script and "-RemotePort 53 " in script
+        ranges = script.split("-RemoteAddress ")[1].split(" ")[0].split(",")
+        assert _in_ranges("8.8.8.8", ranges) and _in_ranges("2001:4860:4860::8888", ranges), "DNS ngoài bị chặn"
+        assert not _in_ranges("1.1.1.1", ranges), "DNS thượng nguồn của agent phải còn dùng được"
+        assert not _in_ranges("127.0.0.1", ranges) and not _in_ranges("::1", ranges)
+    # gỡ luật vẫn gỡ cả luật cổng 53 (cùng tiền tố)
+    cmds.clear()
+    assert fw.remove() is True and f"'{RULE_PREFIX}*'" in cmds[0][-1]
+
+    # Thượng nguồn không phải IP -> không tạo luật cổng 53 (kẻo chính agent mất DNS), các luật DoH vẫn tạo
+    bad = DohFirewall(runner=runner, resolver=lambda h: [], hostnames=[], block_plain_dns=True, upstream_ips=["dns.example"])
+    created = bad.apply()
+    assert len(created) == 4 and not any("DNS53" in n for n in created)
+
+
+def test_g1_4_agent_passes_upstream_and_flag_and_service_requires_managed_dns():
+    import argparse
+    from unittest import mock
+
+    import service as svc
+
+    class FakeFw:
+        block_plain_dns = None
+        upstream_ips = None
+
+        def apply(self):
+            return ["r"]
+
+        def remove(self):
+            return True
+
+    with _tmpdir() as tmp:
+        fw = FakeFw()
+        agent = _agent(tmp, "dns53.db", block_doh=True, block_plain_dns=True, doh_firewall=fw)
+        agent._configure_doh_firewall()
+        assert fw.block_plain_dns is True and fw.upstream_ips == [agent.dns_server.upstream_dns]
+        agent.stop()
+
+    def args(**kw):
+        base = dict(manage_dns=False, user_session=False)
+        base.update(kw)
+        return argparse.Namespace(**base)
+
+    with mock.patch.dict(os.environ, {"OGK_MANAGE_DNS": "1"}):
+        assert svc.dns_points_to_agent(args()) is False, "Chạy tay không đổi DNS: chặn cổng 53 sẽ làm mất DNS"
+        assert svc.dns_points_to_agent(args(manage_dns=True)) is True
+        assert svc.dns_points_to_agent(args(user_session=True)) is True
+    with mock.patch.dict(os.environ, {"OGK_MANAGE_DNS": "0"}):
+        assert svc.dns_points_to_agent(args(user_session=True)) is False
+
+
 # ------------------------------------------------------------------------------
 # NC-9
 # ------------------------------------------------------------------------------
