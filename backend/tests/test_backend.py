@@ -1815,6 +1815,24 @@ def test_qa1_same_kind_twice_in_one_batch_makes_one_notification():
         assert len(sent) == 1
 
 
+def test_qa1_nt6_blocks_rejected_and_default_blacklist_is_empty():
+    """
+    QA vòng 1: (Q10) server dùng đúng danh sách NT6 của agent, nên từ chối ngay luật chặn mà agent sẽ bỏ qua;
+    (Q11) danh sách chặn riêng mặc định rỗng, để tắt nhóm "không phù hợp lứa tuổi" có tác dụng thật.
+    """
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "nt6-sync@example.com")
+        policy = client.get(f"/api/v1/policy/{a['child_id']}", headers=a["headers_parent"]).json()
+        assert policy["custom_blacklist"] == []
+        for domain in ("vietjack.com", "m.loigiaihay.com", "time.windows.com"):
+            res = client.put(f"/api/v1/policy/{a['child_id']}", json={"custom_blacklist": [domain]}, headers=a["headers_parent"])
+            assert res.status_code == 422, domain
+        ok = client.put(f"/api/v1/policy/{a['child_id']}", json={"custom_blacklist": ["xbox.microsoft.com"]},
+                        headers=a["headers_parent"])
+        assert ok.status_code == 200 and ok.json()["custom_blacklist"] == ["xbox.microsoft.com"]
+
+
 def test_device_requests_and_proxy_headers():
     """Mục 1.1: thiết bị lấy được kết quả duyệt khi lỡ WebSocket; mục 1.3: không tin X-Forwarded-For."""
     import app.main as main_module
@@ -2779,6 +2797,8 @@ if __name__ == "__main__":
     print("[PASS] test_nc5_notifications")
     test_qa1_same_kind_twice_in_one_batch_makes_one_notification()
     print("[PASS] NC-5: hai sự kiện cùng loại trong một lô chỉ sinh một thông báo, một thư")
+    test_qa1_nt6_blocks_rejected_and_default_blacklist_is_empty()
+    print("[PASS] NT6: server từ chối luật chặn trùng danh sách miễn chặn của agent; danh sách chặn mặc định rỗng")
     # Hai test dưới đã có từ trước nhưng chưa được gọi khi chạy `python tests/test_backend.py`
     test_d3_urgent_commands_survive_server_restart()
     print("[PASS] D3: lệnh khẩn đang chờ còn nguyên sau khi máy chủ khởi động lại")

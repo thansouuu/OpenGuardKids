@@ -812,13 +812,17 @@ class ScreenTimeManager:
         self._grace_group = None
 
     def _grace_violation_resolved(self, rem_sec: float) -> bool:
-        """Vi phạm đã khiến ân hạn bắt đầu còn hay đã hết (gọi khi ứng dụng hiện tại không vi phạm gì)."""
-        if self._grace_reason == "TIME_LIMIT_EXCEEDED":
-            return rem_sec > 0
+        """
+        Vi phạm đã khiến ân hạn bắt đầu còn hay đã hết (gọi khi ứng dụng hiện tại không vi phạm gì).
+        Hạn mức ngày đã hết thì KHÔNG bao giờ coi là hết vi phạm, kể cả khi lý do ghi nhận cuối là giờ giới nghiêm: trước
+        đây hết giờ giới nghiêm lúc trẻ đang ở ứng dụng học tập thì ân hạn về lại 60 giây dù hạn mức đã hết.
+        """
+        if rem_sec <= 0:
+            return False
         if self._grace_reason == "APP_BUDGET_EXCEEDED" and self._grace_group:
             remaining = self.get_group_remaining_seconds(self._grace_group)
             return remaining is None or remaining > 0
-        return True  # CURFEW: nhánh này chỉ chạy khi đã hết giờ giới nghiêm
+        return True
 
     # --------------------------------------------------------------------------
     # NC-4: NHẮC NGHỈ GIẢI LAO (thân thiện, không khóa)

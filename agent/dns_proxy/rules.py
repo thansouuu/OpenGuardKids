@@ -41,11 +41,15 @@ PERMANENT_WHITELIST = [
     "hocmai.vn",
     "vndoc.com",
     "loigiaihay.com",
-    # Hạ tầng thiết yếu của hệ điều hành
+    # Hạ tầng thiết yếu của hệ điều hành: chỉ đồng bộ giờ và Windows Update. Trước đây là cả `*.microsoft.com`, nên phụ
+    # huynh không chặn được xbox.microsoft.com hay các trang giải trí khác dưới tên miền Microsoft.
     "time.windows.com",
-    "*.microsoft.com",
     "*.windowsupdate.com",
+    "*.update.microsoft.com",
+    "*.delivery.mp.microsoft.com",
 ]
+# Danh sách này PHẢI trùng với PERMANENT_WHITELIST_NT6 trong backend/app/schemas.py (kiểm bằng test), để server từ chối
+# ngay luật chặn mà agent sẽ bỏ qua, thay vì nhận rồi phụ huynh tưởng đã chặn.
 
 # 2. BẢN ĐỒ SAFESEARCH & YOUTUBE RESTRICTED MODE (F2)
 # Ép buộc các công cụ tìm kiếm trả về nội dung đã lọc an toàn

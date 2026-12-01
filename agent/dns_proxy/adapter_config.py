@@ -9,8 +9,42 @@ import re
 from typing import List, Optional
 
 
-def get_active_adapters() -> List[str]:
-    """Lấy danh sách các card mạng (Interface) đang hoạt động có kết nối Internet."""
+_POWERSHELL_UP_ADAPTERS = (
+    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+    "Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { $_.Name }"
+)
+
+
+def _adapters_from_powershell(runner=None) -> Optional[List[str]]:
+    """
+    Card mạng đang hoạt động theo `Get-NetAdapter`. Trường `Status` luôn là giá trị tiếng Anh ('Up') dù Windows dùng
+    ngôn ngữ nào, nên cách này không phụ thuộc ngôn ngữ giao diện. Trả None nếu không chạy được PowerShell.
+    """
+    cmd = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _POWERSHELL_UP_ADAPTERS]
+    try:
+        if runner is not None:
+            code, output = runner(cmd)
+        else:
+            proc = subprocess.run(cmd, capture_output=True, timeout=20)
+            code, output = proc.returncode, proc.stdout.decode("utf-8", errors="replace")
+    except Exception:
+        return None
+    if code != 0:
+        return None
+    return [line.strip() for line in output.splitlines() if line.strip()]
+
+
+def get_active_adapters(runner=None) -> List[str]:
+    """
+    Lấy danh sách các card mạng (Interface) đang hoạt động có kết nối Internet.
+
+    Trước đây chỉ đọc bảng của `netsh` và tìm chữ "Connected" / "Đã kết nối": trên Windows ngôn ngữ khác (Pháp, Nhật...)
+    hàm trả danh sách rỗng và DNS của máy không bao giờ được trỏ về bộ lọc. Nay dùng `Get-NetAdapter` trước; chỉ khi không
+    chạy được PowerShell mới quay về cách đọc `netsh` cũ.
+    """
+    adapters = _adapters_from_powershell(runner)
+    if adapters is not None:
+        return adapters
     try:
         output = subprocess.check_output(
             ["netsh", "interface", "show", "interface"], 

@@ -1739,6 +1739,65 @@ def test_qa1_turning_off_inappropriate_also_turns_off_agent_only_legacy_keys():
     assert eng2.evaluate_domain("betting-sim-01.example.com")[0] == "ALLOW"
 
 
+def test_qa1_grace_not_reset_when_curfew_ends_while_quota_is_still_used_up():
+    """QA vòng 1 (Q12): hết giờ giới nghiêm lúc trẻ ở ứng dụng học tập không được trả lại 60 giây ân hạn khi hạn mức đã hết."""
+    import datetime as _dt
+
+    policy = ScreenTimePolicy(daily_entertainment_limit_minutes=1, grace_period_seconds=60, curfew_enabled=False)
+    mgr, tracker, locks = make_manager(policy, make_window("chrome.exe", AppCategory.UNCLASSIFIED))
+    mgr.tick(60)                       # hết hạn mức -> ân hạn vì TIME_LIMIT_EXCEEDED
+    mgr.tick(50)                       # còn 10 giây ân hạn
+    curfew = {"on": True}
+    mgr.is_curfew_active = lambda now=None: curfew["on"]  # giả lập: vừa vào giờ giới nghiêm
+    mgr.tick(1)
+    assert mgr._grace_reason == "CURFEW" and len(locks) == 1
+    tracker.window = make_window("notepad.exe", AppCategory.STUDY)
+    curfew["on"] = False               # hết giờ giới nghiêm khi đang ở ứng dụng học tập
+    mgr.tick(2)
+    assert mgr._grace_period_active is True, "Hạn mức vẫn hết: không được đặt lại ân hạn"
+    tracker.window = make_window("chrome.exe", AppCategory.UNCLASSIFIED)
+    mgr.tick(2)
+    assert len(locks) == 2, "Quay lại trình duyệt khi hạn mức đã hết thì khóa ngay, không có thêm 60 giây"
+
+
+def test_qa1_active_adapters_do_not_depend_on_windows_display_language():
+    """QA vòng 1 (Q09): trước đây chỉ nhận ra card có chữ 'Connected' / 'Đã kết nối' trong bảng của netsh."""
+    from dns_proxy import adapter_config
+
+    calls: List[List[str]] = []
+
+    def runner(cmd):
+        calls.append(cmd)
+        return 0, "Wi-Fi\r\nEthernet 2\r\n\r\n"
+
+    assert adapter_config.get_active_adapters(runner=runner) == ["Wi-Fi", "Ethernet 2"]
+    assert "Get-NetAdapter" in calls[0][-1] and "'Up'" in calls[0][-1], "Lọc theo Status = Up (giá trị không dịch)"
+    assert adapter_config.get_active_adapters(runner=lambda cmd: (0, "")) == [], "Không có card nào đang hoạt động"
+
+
+def test_qa1_permanent_whitelist_is_identical_on_agent_and_server():
+    """QA vòng 1 (Q10): agent có 8 mục server không biết, nên server nhận luật chặn mà agent lặng lẽ bỏ qua."""
+    import ast
+
+    from dns_proxy.rules import PERMANENT_WHITELIST
+
+    schemas = os.path.join(os.path.dirname(AGENT_DIR), "backend", "app", "schemas.py")
+    with open(schemas, encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    server_list = next(
+        ast.literal_eval(node.value)
+        for node in tree.body
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "PERMANENT_WHITELIST_NT6" for t in node.targets)
+    )
+    assert server_list == PERMANENT_WHITELIST
+
+    eng = PolicyRuleEngine()
+    assert eng.evaluate_domain("time.windows.com")[0] == "WHITELIST"
+    assert eng.evaluate_domain("fe2.update.microsoft.com")[0] == "WHITELIST"
+    eng.custom_blacklist = ["xbox.microsoft.com"]
+    assert eng.evaluate_domain("xbox.microsoft.com")[0] == "BLOCKED", "Không còn miễn chặn cả *.microsoft.com"
+
+
 def run_all():
     tests =[(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     print("=" * 72)

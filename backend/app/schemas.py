@@ -29,8 +29,11 @@ VALID_F3_EVENT_TYPES = {
     "override_granted",
 }
 
-# Danh sách miễn chặn vĩnh viễn theo nguyên tắc NT6 (dùng cho chính sách gửi xuống Agent và kiểm tra BE-12)
+# Danh sách miễn chặn vĩnh viễn theo nguyên tắc NT6 (dùng cho chính sách gửi xuống Agent và kiểm tra BE-12).
+# PHẢI trùng với PERMANENT_WHITELIST trong agent/dns_proxy/rules.py (kiểm bằng test): trước đây agent có thêm 8 mục mà
+# server không biết, nên phụ huynh chặn vietjack.com thì server nhận nhưng agent lặng lẽ bỏ qua.
 PERMANENT_WHITELIST_NT6 = [
+    # Cứu hộ, bảo vệ trẻ em & dịch vụ công khẩn cấp
     "111.vn",
     "tongdai111.vn",
     "treem.gov.vn",
@@ -38,6 +41,7 @@ PERMANENT_WHITELIST_NT6 = [
     "bocongan.gov.vn",
     "moh.gov.vn",
     "dichvucong.gov.vn",
+    # Cổng giáo dục học đường
     "*.edu.vn",
     "*.moet.gov.vn",
     "*.hcmus.edu.vn",
@@ -46,6 +50,16 @@ PERMANENT_WHITELIST_NT6 = [
     "k12online.vn",
     "shub.edu.vn",
     "olm.vn",
+    "vietjack.com",
+    "violet.vn",
+    "hocmai.vn",
+    "vndoc.com",
+    "loigiaihay.com",
+    # Hạ tầng thiết yếu của hệ điều hành (đồng bộ giờ, Windows Update)
+    "time.windows.com",
+    "*.windowsupdate.com",
+    "*.update.microsoft.com",
+    "*.delivery.mp.microsoft.com",
 ]
 
 # BE-12: giới hạn danh sách tên miền tùy chỉnh của Phụ huynh

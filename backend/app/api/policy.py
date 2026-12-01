@@ -189,7 +189,9 @@ def ensure_default_policy_for_child(db: Session, child: Child) -> Policy:
         app_rules_json=json.dumps(default_app_rules),
         web_categories_json=json.dumps(default_categories),
         safesearch_enabled=True,
-        custom_blacklist_json=json.dumps(["adult-sim-01.example.com", "unsafe-content-01.test"]),
+        # Q11: để trống. Các tên miền mô phỏng vốn đã thuộc nhóm "không phù hợp lứa tuổi"; đặt sẵn chúng ở đây khiến phụ
+        # huynh tắt nhóm đó mà chúng vẫn bị chặn (danh sách chặn riêng được xét trước nhóm phân loại).
+        custom_blacklist_json=json.dumps([]),
         custom_whitelist_json=json.dumps(["hcmus.edu.vn", "scratch.mit.edu"]),
         hmac_signature="",
     )
