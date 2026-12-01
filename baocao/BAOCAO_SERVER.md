@@ -198,7 +198,7 @@ sequenceDiagram
     alt thiết bị đang nối WS
         S-->>A: {type, payload, issued_at}
     else ngoại tuyến
-        S->>S: xếp vào pending_commands (≤ 50/thiết bị, RAM)
+        S->>S: xếp vào pending_commands (≤ 50/thiết bị, bảng CSDL)
         Note over S,A: trả ở heartbeat kế tiếp hoặc khi WS nối lại
     end
     S-->>P: 200 {child_id, command_type, audit_logged, deliveries[]}
@@ -321,7 +321,7 @@ Mức "đặt trước" là `offline_weekday_limit_minutes` / `offline_weekend_l
 
 ## 5. Hạn chế đã biết (chương 9.1)
 
-- **Phiên đăng nhập, hàng đợi lệnh khẩn và bộ đếm giới hạn tần suất nằm trong RAM** (BE-16): khởi động lại máy chủ thì phụ huynh phải đăng nhập lại và lệnh chưa giao bị mất. Mất lệnh duyệt yêu cầu được bù bằng `GET /device/requests` (mục 2.6); lệnh khóa/mở, giờ tập trung thì không được bù.
+- **Phiên đăng nhập và bộ đếm giới hạn tần suất nằm trong RAM** (BE-16): khởi động lại máy chủ thì phụ huynh phải đăng nhập lại. Hàng đợi lệnh khẩn đã chuyển vào bảng `pending_commands` (D3): lệnh chưa giao còn sau khi khởi động lại, mỗi lệnh giao đúng một lần, lệnh quá 7 ngày bị bỏ.
 - **Chạy HTTP khi phát triển** thì cookie không có cờ `Secure`; triển khai thật phải chạy HTTPS.
 - **Một trẻ thuộc đúng một tài khoản phụ huynh** (đúng đề 1 : n : m). Hai phụ huynh cùng quản lý (NC-11b) đã tạm hoãn, đưa vào hướng phát triển.
 - **Chạy sau reverse proxy** thì phải bật lại `proxy_headers` kèm `--forwarded-allow-ips=<IP proxy>`, nếu không mọi bản ghi kiểm toán mang IP của proxy.
