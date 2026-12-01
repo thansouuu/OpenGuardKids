@@ -29,7 +29,8 @@ class AgentStatusMixin:
             "total_active_seconds": int(self.screen_time_manager.total_active_seconds),
             "policy_id": self.dns_server.rule_engine.policy_id,
             "policy_version": self.dns_server.rule_engine.policy_version,
-            "grace_period_seconds": int(self.screen_time_manager.grace_period_remaining_seconds),
+            # Chỉ khác 0 khi ân hạn THẬT SỰ đang chạy; khi chưa hết giờ, giao diện không được báo "sắp khóa"
+            "grace_period_seconds": int(self.screen_time_manager.active_grace_remaining_seconds),
             "is_paired": bool(self.cache.load_device_credentials()),
             "websocket_connected": self.sync_client.websocket_connected,
             "enforcing": self.enforce,

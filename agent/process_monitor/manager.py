@@ -650,6 +650,15 @@ class ScreenTimeManager:
         self._last_policy_block_mono[subject] = now
         self.explain_and_block_app(window, reason, terminate=True)
 
+    @property
+    def active_grace_remaining_seconds(self) -> float:
+        """Số giây ân hạn còn lại, CHỈ khi ân hạn đang chạy; ngoài ân hạn trả 0.
+
+        `grace_period_remaining_seconds` luôn được nạp sẵn bằng độ dài ân hạn (60 giây) để dùng khi hết giờ,
+        nên đọc thẳng nó sẽ báo nhầm "sắp khóa" ngay cả khi trẻ còn nguyên hạn mức.
+        """
+        return self.grace_period_remaining_seconds if self._grace_period_active else 0.0
+
     def tick(self, elapsed_seconds: float) -> Optional[WindowInfo]:
         """
         Được gọi tuần tự theo chu kỳ (mỗi 1 đến 5 giây) bởi vòng lặp nền của service:

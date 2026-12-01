@@ -119,6 +119,22 @@ def test_quota_exhausted_grace_then_lock_once_per_cooldown():
     assert len(locks2) == 1, "Trong thời gian giãn cách chỉ khóa 1 lần"
 
 
+def test_grace_countdown_reported_only_while_grace_is_running():
+    """Banner "Hết giờ giải trí! Máy sẽ khóa sau 60 giây" từng hiện khi trẻ còn nguyên hạn mức."""
+    policy = ScreenTimePolicy(daily_entertainment_limit_minutes=1, grace_period_seconds=60, curfew_enabled=False)
+    mgr, _, _ = make_manager(policy, make_window("chrome.exe", AppCategory.UNCLASSIFIED))
+    assert mgr.active_grace_remaining_seconds == 0, "Chưa hết giờ thì không có đếm ngược khóa"
+    mgr.tick(30)
+    assert mgr.active_grace_remaining_seconds == 0, "Còn 30 giây hạn mức: vẫn chưa ân hạn"
+    mgr.tick(30)  # dùng đủ 1 phút -> bắt đầu ân hạn
+    assert mgr.active_grace_remaining_seconds == 60
+    mgr.tick(10)
+    assert mgr.active_grace_remaining_seconds == 50
+    mgr.grant_extension(15)  # phụ huynh cộng giờ -> hết ân hạn
+    mgr.tick(1)
+    assert mgr.active_grace_remaining_seconds == 0
+
+
 def test_extension_cancels_pending_lock():
     policy = ScreenTimePolicy(daily_entertainment_limit_minutes=1, grace_period_seconds=2, curfew_enabled=False)
     mgr, _, locks = make_manager(policy, make_window("chrome.exe", AppCategory.UNCLASSIFIED))
