@@ -1348,6 +1348,7 @@ def test_be16_in_memory_state_is_bounded():
     from app.core import security
     from app.services.ws_manager import MAX_PENDING_COMMANDS_PER_DEVICE, DeviceWebSocketManager
 
+    reset_test_db()  # hàng chờ lệnh nằm trong CSDL (D3)
     manager = DeviceWebSocketManager()
 
     async def queue_many() -> None:
@@ -1363,6 +1364,45 @@ def test_be16_in_memory_state_is_bounded():
     security.ACTIVE_SESSIONS["jti-het-han"] = {"user_id": 1, "role": "parent", "csrf": "x", "exp": int(time.time()) - 1}
     security.create_session_token(1)
     assert "jti-het-han" not in security.ACTIVE_SESSIONS
+
+
+def test_d3_urgent_commands_survive_server_restart():
+    """
+    D3: lệnh khẩn gửi lúc máy con mất WebSocket từng chỉ nằm trong RAM, máy chủ khởi động lại là mất (khóa máy,
+    cộng giờ). Nay nằm trong CSDL: máy chủ mới (manager mới) vẫn giao đúng thứ tự, mỗi lệnh đúng một lần.
+    """
+    import asyncio
+
+    from app.models import PendingCommand
+    from app.services.ws_manager import PENDING_COMMAND_TTL_SECONDS, DeviceWebSocketManager
+
+    reset_test_db()
+    before_restart = DeviceWebSocketManager()
+
+    async def queue() -> None:
+        await before_restart.send_urgent_to_device("dev_d3", "LOCK_NOW", {"reason": "Đi ngủ"})
+        await before_restart.send_urgent_to_device("dev_d3", "ADD_TIME", {"minutes": 15})
+        await before_restart.send_urgent_to_device("dev_khac", "UNLOCK", {})
+
+    asyncio.run(queue())
+    after_restart = DeviceWebSocketManager()  # tiến trình máy chủ mới, RAM trống
+    got = after_restart.pop_pending_commands("dev_d3")
+    assert [(c["type"], c["payload"]) for c in got] == [("LOCK_NOW", {"reason": "Đi ngủ"}), ("ADD_TIME", {"minutes": 15})]
+    assert all(c["command_id"].startswith("cmd_") and c["issued_at"] > 0 for c in got)
+    assert after_restart.pop_pending_commands("dev_d3") == [], "Mỗi lệnh chỉ giao một lần"
+
+    # Lệnh quá hạn (lâu hơn 7 ngày) bị bỏ, không khóa máy vì một lệnh cũ
+    with SessionLocal() as db:
+        db.add(PendingCommand(device_id="dev_d3", command_id="cmd_old", command_type="LOCK_NOW", payload_json="{}",
+                              issued_at=int(time.time()) - PENDING_COMMAND_TTL_SECONDS - 60))
+        db.commit()
+    assert after_restart.pop_pending_commands("dev_d3") == []
+
+    # Thu hồi thiết bị thì bỏ lệnh đang chờ của thiết bị đó, không đụng thiết bị khác
+    asyncio.run(after_restart.close_device("dev_khac"))
+    assert after_restart.pop_pending_commands("dev_khac") == []
+    with SessionLocal() as db:
+        assert db.query(PendingCommand).count() == 0
 
 
 def test_be17_paths_run_defaults_and_retention_logging():
@@ -2626,10 +2666,13 @@ def test_wipe_survives_server_restart_and_offline_device_cannot_restore_data():
 
         old_ts = int(time.time()) - 3600
         assert client.delete(f"/api/v1/children/{a['child_id']}/data", headers=a["headers_parent"]).status_code == 200
-        ws_manager.pending_commands.clear()  # máy chủ khởi động lại
+        ws_manager.active_connections.clear()  # máy chủ khởi động lại: mất kết nối, hàng chờ lệnh vẫn ở CSDL (D3)
 
         wiped = client.post("/api/v1/heartbeat", json=heartbeat, headers=a["headers_device"]).json()
-        assert wiped["pending_commands"] == [] and abs(wiped["data_wiped_ts"] - time.time()) < 30
+        assert [c["type"] for c in wiped["pending_commands"]] == ["WIPE_LOCAL_CACHE"]
+        assert abs(wiped["data_wiped_ts"] - time.time()) < 30
+        # Kể cả khi lệnh xóa đã bị lấy đi (hoặc mất), dấu thời gian xóa vẫn chặn dữ liệu cũ quay lại
+        assert client.post("/api/v1/heartbeat", json=heartbeat, headers=a["headers_device"]).json()["pending_commands"] == []
 
         events = [dict(base, idempotency_key="wipe-old", ts=old_ts, subject="old.exe"),
                   dict(base, idempotency_key="wipe-new", ts=int(time.time()) + 1, subject="new.exe")]

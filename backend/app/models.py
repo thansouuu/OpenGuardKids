@@ -271,6 +271,23 @@ class Notification(Base):
     read_at = Column(DateTime, nullable=True)
 
 
+class PendingCommand(Base):
+    """
+    D3: lệnh khẩn (LOCK_NOW, UNLOCK, ADD_TIME, WIPE_LOCAL_CACHE, SYNC_POLICY...) chưa tới được máy con vì WebSocket đang ngắt.
+    Lưu trong CSDL (trước đây nằm trong RAM) để máy chủ khởi động lại không làm mất lệnh; trả về ở heartbeat kế tiếp
+    hoặc đẩy ngay khi máy con kết nối lại. `device_id` không đặt khóa ngoại: xóa/thu hồi thiết bị thì
+    `ws_manager.close_device` tự dọn, và hàng chờ không được làm hỏng luồng gửi lệnh vì một ràng buộc.
+    """
+    __tablename__ = "pending_commands"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)  # thứ tự gửi = thứ tự xếp hàng
+    device_id = Column(String(64), nullable=False, index=True)
+    command_id = Column(String(32), nullable=False)
+    command_type = Column(String(32), nullable=False)
+    payload_json = Column(Text, nullable=False, default="{}")
+    issued_at = Column(Integer, nullable=False)  # epoch giây, như trong phong bì lệnh gửi agent
+
+
 class PasswordReset(Base):
     """
     Token đặt lại mật khẩu (NC-11a "Quên mật khẩu"). CHỈ lưu băm SHA-256 của token (không lưu token gốc);
