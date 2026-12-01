@@ -63,7 +63,7 @@ Hai dòng này đã **bỏ khỏi Bảng 5.2**. Bảng đối chiếu ghi là "C
 | Mục 3.4 | Sự kiện chưa kịp ghi sẽ mất nếu tiến trình bị tắt đột ngột | **Đã giảm thiểu sẵn:** `AsyncEventWriter` ghi mỗi 0,25 giây và ghi nốt khi dừng; chỉ mất tối đa khoảng 0,25 giây khi bị kill cứng |
 | Bảng 4.1 (cột "Phần còn hở") | Trẻ có quyền Administrator tắt được agent; bản cập nhật ứng dụng làm đổi mã băm; chưa chặn được máy chủ DoH, VPN chưa biết; người đọc được khóa HMAC có thể giả chính sách; chạy HTTP hoặc chưa đặt mã ghim thì dễ bị nghe lén; cần rà soát quyền khi thêm API | Bắt buộc ghim chứng chỉ khi triển khai. **Hiện trạng:** `install_service.ps1` đã từ chối HTTP tới máy chủ ở máy khác (trừ `-AllowInsecureHttp`), nhưng ghim chứng chỉ chưa bắt buộc |
 | Mục 4.2 | Tài khoản khác trên cùng máy giải mã được khóa DPAPI phạm vi máy nếu đọc được tệp khóa | Giữ ACL chặt. **Hiện trạng:** chế độ dịch vụ dùng `--strict-acl`, nhóm Users không còn quyền gì trên thư mục dữ liệu (trừ `public`); chạy tay khi phát triển thì chưa |
-| Mục 4.4 | Lệnh **khẩn** (khóa, cộng giờ) đang chờ nằm trong RAM, mất khi máy chủ khởi động lại (lệnh xóa dữ liệu đã sửa, xem G0) | Lưu hàng chờ lệnh vào CSDL. **Chưa sửa** (D3; G1 ghi nhóm chủ động không sửa) |
+| Mục 4.4 | Lệnh **khẩn** (khóa, cộng giờ) đang chờ nằm trong RAM, mất khi máy chủ khởi động lại (lệnh xóa dữ liệu đã sửa, xem G0) | Lưu hàng chờ lệnh vào CSDL. **D3 – ĐÃ SỬA 01/12:** bảng `pending_commands`; vẫn giới hạn 50 lệnh/máy, bỏ lệnh quá 7 ngày, mỗi lệnh chỉ giao một lần, thu hồi máy thì xóa hàng chờ. Test `test_d3_urgent_commands_survive_server_restart`; backend 51/51, E2E 49/49. Cần sửa câu "mất khi máy chủ khởi động lại" ở mục 4.4 báo cáo |
 | Mục 4.4 | Gửi email qua SMTP (ví dụ Gmail) có thể bị coi là gửi dữ liệu cho bên thứ ba | Hỏi giảng viên; mặc định đang tắt (không đặt `OGK_SMTP_HOST` thì thư chỉ ghi vào `backend/outbox/`) |
 | Mục 6.1 | Ngân sách nhóm phụ thuộc việc gán nhóm đúng | |
 | Mục 6.1, NC-7 | Việc hoàn thành nhiệm vụ do phụ huynh tự xác nhận | |
@@ -73,7 +73,7 @@ Hai dòng này đã **bỏ khỏi Bảng 5.2**. Bảng đối chiếu ghi là "C
 | Mục 6.2, NC-9 | Chỉ nhận ra dấu hiệu đã biết; có thể không thấy VPN trong tiện ích trình duyệt | |
 | Mục 6.3, lời nhắn | Cần giao diện trẻ đang chạy; trò chơi toàn màn hình độc quyền có thể che cửa sổ | |
 | Mục 7.1 | Trẻ có thể tự xác nhận lời nhắn qua IPC vì đọc được token | Tách kênh IPC hoặc ghi thêm dấu vết. **Chưa sửa** (D4; giao diện trẻ chính là trẻ nên không chặn hẳn được, lợi ích thấp) |
-| Mục 7.1 | Vai trò `admin` chưa có giao diện web | **Chưa sửa** (D5). Backend đã có `/admin/overview` và `/admin/users/{id}/unlock`; hiện dùng `backend/scripts/set_role.py` và `/docs` |
+| Mục 7.1 | Vai trò `admin` chưa có giao diện web | **D5 – ĐÃ SỬA 01/12:** trang web "Quản trị hệ thống" (`/admin`, chỉ hiện với vai trò admin): 4 số liệu tổng hợp và danh sách tài khoản bị khóa tạm kèm nút "Mở khóa"; không có dữ liệu của trẻ. Đã thử trên trình duyệt với CSDL tạm (máy tính + khổ điện thoại). Cấp quyền admin vẫn bằng `backend/scripts/set_role.py` |
 
 ## E. Số liệu cần đối chiếu (báo cáo đang ghi "Đạt")
 
