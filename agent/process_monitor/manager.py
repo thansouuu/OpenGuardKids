@@ -135,6 +135,10 @@ class ScreenTimeManager:
         # Trạng thái khoảng ân hạn 60 giây để trẻ lưu bài (F1 BẮT BUỘC)
         self._grace_period_active: bool = False
         self.grace_period_remaining_seconds: float = float(self.policy.grace_period_seconds)
+        # Lý do (và nhóm ngân sách) khiến ân hạn bắt đầu: chỉ khi CHÍNH vi phạm đó hết thì ân hạn mới được đặt lại.
+        # Trước đây chuyển sang ứng dụng học tập vài giây là ân hạn về lại 60 giây, lặp mãi thì máy không bao giờ bị khóa.
+        self._grace_reason: Optional[str] = None
+        self._grace_group: Optional[str] = None
 
         # Thêm giờ gia hạn đã cấp (phút)
         self.extra_minutes_granted: int = 0
@@ -435,9 +439,7 @@ class ScreenTimeManager:
             self._last_group_block_mono.clear()
             self.extra_minutes_granted = 0
             self.total_active_seconds = 0.0
-            self._grace_period_active = False
-            self._grace_notified = False
-            self.grace_period_remaining_seconds = float(self.policy.grace_period_seconds)
+            self._reset_grace()
             self._triggered_budget_warnings.clear()
             self._triggered_curfew_warnings.clear()
 
@@ -538,9 +540,7 @@ class ScreenTimeManager:
         """Phụ huynh phê duyệt gia hạn thêm thời gian chơi cho trẻ (NT3 & F3)."""
         if minutes > 0:
             self.extra_minutes_granted += minutes
-            self._grace_period_active = False
-            self._grace_notified = False
-            self.grace_period_remaining_seconds = float(self.policy.grace_period_seconds)
+            self._reset_grace()
             # Reset một số cảnh báo để nếu còn thời gian thì cảnh báo lại khi sắp hết
             self._triggered_budget_warnings = {
                 w for w in self._triggered_budget_warnings
@@ -785,22 +785,40 @@ class ScreenTimeManager:
                 # Ngoài khung giờ cho phép: khóa trong vài giây (đã có cảnh báo 10/5/1 phút trước đó) - không ân hạn.
                 self._grace_period_active = True
                 self.grace_period_remaining_seconds = 0.0
+                self._grace_reason, self._grace_group = reason, None
             elif not self._grace_period_active and self.policy.grace_period_seconds > 0:
                 # Hết hạn mức: ân hạn 60 giây để trẻ lưu bài (F1)
                 self._grace_period_active = True
                 self.grace_period_remaining_seconds = float(self.policy.grace_period_seconds)
+                self._grace_reason = reason
+                self._grace_group = group if reason == "APP_BUDGET_EXCEEDED" else None
             elif self._grace_period_active:
                 self.grace_period_remaining_seconds = max(
                     0.0, self.grace_period_remaining_seconds - elapsed_seconds
                 )
             self._enforce_limit(window, reason)
-        elif self._grace_period_active:
-            # Không còn vi phạm (được gia hạn / hết giờ giới nghiêm) -> đặt lại trạng thái ân hạn
-            self._grace_period_active = False
-            self._grace_notified = False
-            self.grace_period_remaining_seconds = float(self.policy.grace_period_seconds)
+        elif self._grace_period_active and self._grace_violation_resolved(rem_sec):
+            # Vi phạm đã hết thật (được gia hạn / hết giờ giới nghiêm / sang ngày mới) -> đặt lại trạng thái ân hạn.
+            # Chỉ đổi sang ứng dụng không bị trừ giờ thì ân hạn TẠM DỪNG (giữ số giây còn lại), không đặt lại.
+            self._reset_grace()
 
         return window
+
+    def _reset_grace(self) -> None:
+        self._grace_period_active = False
+        self._grace_notified = False
+        self.grace_period_remaining_seconds = float(self.policy.grace_period_seconds)
+        self._grace_reason = None
+        self._grace_group = None
+
+    def _grace_violation_resolved(self, rem_sec: float) -> bool:
+        """Vi phạm đã khiến ân hạn bắt đầu còn hay đã hết (gọi khi ứng dụng hiện tại không vi phạm gì)."""
+        if self._grace_reason == "TIME_LIMIT_EXCEEDED":
+            return rem_sec > 0
+        if self._grace_reason == "APP_BUDGET_EXCEEDED" and self._grace_group:
+            remaining = self.get_group_remaining_seconds(self._grace_group)
+            return remaining is None or remaining > 0
+        return True  # CURFEW: nhánh này chỉ chạy khi đã hết giờ giới nghiêm
 
     # --------------------------------------------------------------------------
     # NC-4: NHẮC NGHỈ GIẢI LAO (thân thiện, không khóa)

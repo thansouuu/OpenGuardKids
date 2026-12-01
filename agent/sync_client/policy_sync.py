@@ -76,8 +76,8 @@ class PolicyMixin:
         self.rule_engine.policy_id = policy_id
         if "safesearch_enabled" in signable_policy:
             self.rule_engine.safesearch_enabled = bool(signable_policy["safesearch_enabled"])
-        if "active_categories" in signable_policy and isinstance(signable_policy["active_categories"], dict):
-            self.rule_engine.active_categories.update(signable_policy["active_categories"])
+        if "active_categories" in signable_policy:
+            self.rule_engine.apply_active_categories(signable_policy["active_categories"])
         if "custom_blacklist" in signable_policy:
             self.rule_engine.custom_blacklist = list(signable_policy["custom_blacklist"])
         if "custom_whitelist" in signable_policy:

@@ -49,6 +49,9 @@ def create_notification(
 
     note = Notification(parent_id=child.parent_id, child_id=child.id, device_id=device_id, kind=kind, message=message[:300])
     db.add(note)
+    # Phiên CSDL tắt autoflush: nếu không flush, câu kiểm tra trùng ở trên không thấy thông báo vừa thêm, nên một lô có
+    # hai sự kiện cùng loại sinh hai thông báo và hai thư.
+    db.flush()
     parent = db.query(User).filter(User.id == child.parent_id).first()
     if parent:
         send_mail(parent.email, "OpenGuard Kids: thông báo mới", message)

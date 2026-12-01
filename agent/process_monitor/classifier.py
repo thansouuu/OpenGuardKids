@@ -15,6 +15,9 @@ try:
 except ImportError:
     from models import AppCategory
 
+# Nhóm KHÔNG bị trừ vào hạn mức: xếp vào đây theo tên thì phải kiểm tên có đáng tin không (chống đổi tên tệp)
+_PRIVILEGED_CATEGORIES = frozenset({AppCategory.STUDY, AppCategory.EDUCATION, AppCategory.SYSTEM})
+
 
 class AppClassifier:
     """Bộ phân loại và nhận diện ứng dụng kết hợp Tên tiến trình & Mã băm SHA-256 (F2)."""
@@ -47,6 +50,19 @@ class AppClassifier:
         self.learned_block_hashes: Dict[str, str] = {}
         self.on_hash_learned: Optional[Callable[[Dict[str, str]], None]] = None  # orchestrator lưu xuống CSDL
         self._system_root = os.path.normcase(os.path.abspath(os.environ.get("SystemRoot", r"C:\Windows")))
+        # Thư mục tài khoản thường KHÔNG ghi được: tệp ở đây không thể là trò chơi trẻ tự chép vào rồi đổi tên.
+        self._protected_dirs = tuple(
+            os.path.normcase(os.path.abspath(d))
+            for d in {
+                self._system_root,
+                os.environ.get("ProgramFiles", r"C:\Program Files"),
+                os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+                os.environ.get("ProgramW6432", r"C:\Program Files"),
+            }
+            if d
+        )
+        # (đường dẫn, mtime, kích thước) -> tên gốc ghi trong tệp (OriginalFilename / InternalName), None nếu không có
+        self._version_name_cache: Dict[Tuple[str, float, int], Optional[Set[str]]] = {}
 
         # Danh mục mặc định các ứng dụng Học tập / Lập trình / Văn phòng
         self.default_study_apps: List[str] = [
@@ -214,6 +230,73 @@ class AppClassifier:
             return False
         return path == self._system_root or path.startswith(self._system_root + os.sep)
 
+    def _in_protected_dir(self, exe_path: Optional[str]) -> bool:
+        if not exe_path:
+            return False
+        try:
+            path = os.path.normcase(os.path.abspath(exe_path))
+        except (TypeError, ValueError):
+            return False
+        return any(path.startswith(d + os.sep) for d in self._protected_dirs)
+
+    @staticmethod
+    def _stem(name: str) -> str:
+        name = name.strip().lower()
+        if name.endswith(".mui"):
+            name = name[:-4]
+        for ext in (".exe", ".bin"):
+            if name.endswith(ext):
+                return name[: -len(ext)]
+        return name
+
+    def _version_names(self, exe_path: str) -> Optional[Set[str]]:
+        """Tên gốc ghi trong tài nguyên phiên bản của tệp .exe (không đổi khi trẻ đổi tên tệp). None nếu không đọc được."""
+        try:
+            norm_path = os.path.normcase(os.path.abspath(exe_path))
+            stat = os.stat(norm_path)
+        except (OSError, TypeError, ValueError):
+            return None
+        key = (norm_path, stat.st_mtime, stat.st_size)
+        if key in self._version_name_cache:
+            return self._version_name_cache[key]
+        names: Optional[Set[str]] = None
+        try:
+            import win32api
+
+            lang, codepage = win32api.GetFileVersionInfo(norm_path, "\\VarFileInfo\\Translation")[0]
+            found = set()
+            for field in ("OriginalFilename", "InternalName"):
+                try:
+                    value = win32api.GetFileVersionInfo(norm_path, f"\\StringFileInfo\\{lang:04x}{codepage:04x}\\{field}")
+                except Exception:
+                    value = None
+                if value:
+                    found.add(self._stem(str(value)))
+            names = found or None
+        except Exception:
+            names = None
+        self._version_name_cache[key] = names
+        return names
+
+    def _is_real_system_app(self, exe_path: Optional[str]) -> bool:
+        """Tiến trình hệ thống thật luôn nằm trong thư mục được bảo vệ; không biết đường dẫn thì giữ cách cũ (tin tên)."""
+        return not exe_path or self._in_protected_dir(exe_path)
+
+    def is_trusted_by_name(self, process_name: str, exe_path: Optional[str]) -> bool:
+        """
+        Tên tiến trình có đáng tin để xếp vào nhóm ĐƯỢC ƯU ĐÃI (hệ thống / học tập) không.
+        Trẻ có thể chép một trò chơi vào thư mục của mình rồi đổi tên thành `code.exe` hay `svchost.exe`. Tin tên khi:
+        - không biết đường dẫn (không kiểm được), hoặc
+        - tệp nằm trong thư mục tài khoản thường không ghi được (Windows, Program Files), hoặc
+        - tên gốc ghi trong chính tệp (OriginalFilename / InternalName) trùng với tên tiến trình.
+        """
+        if not exe_path:
+            return True
+        if self._in_protected_dir(exe_path):
+            return True
+        names = self._version_names(exe_path)
+        return bool(names) and self._stem(process_name) in names
+
     def load_learned_hashes(self, mapping: Any) -> None:
         """Nạp lại các mã băm đã tự ghi nhớ (từ CSDL cục bộ) khi agent khởi động."""
         if not isinstance(mapping, dict):
@@ -254,15 +337,12 @@ class AppClassifier:
             (is_blocked, canonical_name, reason)
         """
         pname = process_name.lower().strip()
-        # Không bao giờ chặn tiến trình hệ thống (NT6)
-        if pname in self.default_system_apps:
-            return (False, pname, "")
-
         digest = (sha256_hash or "").lower().strip()
         if not digest and exe_path:
             digest = self.compute_file_sha256(exe_path)
 
-        # 1. Đối chiếu SHA-256 trong danh sách bị chặn
+        # 1. Đối chiếu SHA-256 trong danh sách bị chặn. Làm TRƯỚC khi miễn trừ tiến trình hệ thống: trước đây trò chơi
+        # bị chặn theo mã băm chỉ cần đổi tên thành svchost.exe / explorer.exe là thoát.
         if digest and digest in self.blocked_hashes:
             orig_name = self.blocked_hashes[digest]
             return (
@@ -270,6 +350,10 @@ class AppClassifier:
                 orig_name,
                 f"Tệp thực thi khớp mã băm SHA-256 của ứng dụng bị hạn chế '{orig_name}' (do Phụ huynh thiết lập)."
             )
+
+        # Không bao giờ chặn tiến trình hệ thống THẬT (NT6); tên hệ thống ở thư mục trẻ ghi được thì không được miễn
+        if pname in self.default_system_apps and self._is_real_system_app(exe_path):
+            return (False, pname, "")
 
         # 2. Nếu SHA-256 đã được định danh trong hash_rules, lấy tên chuẩn để kiểm tra
         if digest and digest in self.hash_rules:
@@ -362,21 +446,26 @@ class AppClassifier:
 
         pname = process_name.lower().strip()
 
-        # 1. Kiểm tra quy tắc phụ huynh cấu hình
+        # 1. Kiểm tra quy tắc phụ huynh cấu hình. Quy tắc theo TÊN xếp vào nhóm không bị trừ giờ (học tập / hệ thống)
+        # chỉ áp dụng khi tên đáng tin: nếu không, trò chơi đổi tên thành `code.exe` sẽ ăn theo quy tắc mặc định
+        # "code.exe = học tập" và không bị trừ giờ.
         if pname in self.custom_rules:
-            return self.custom_rules[pname]
+            rule_category = self.custom_rules[pname]
+            if rule_category not in _PRIVILEGED_CATEGORIES or self.is_trusted_by_name(pname, exe_path):
+                return rule_category
+            return AppCategory.UNCLASSIFIED
 
-        # 2. Tiến trình hệ thống
+        # 2. Tiến trình hệ thống (chỉ khi thật sự là tệp của Windows / Program Files)
         if pname in self.default_system_apps:
-            return AppCategory.SYSTEM
+            return AppCategory.SYSTEM if self._is_real_system_app(exe_path) else AppCategory.UNCLASSIFIED
 
         # 3. Tiến trình Game / Giải trí trực tiếp
         if pname in self.default_entertainment_apps:
             return AppCategory.ENTERTAINMENT
 
-        # 4. Tiến trình Học tập / Công cụ trực tiếp
+        # 4. Tiến trình Học tập / Công cụ trực tiếp (tên phải đáng tin, xem is_trusted_by_name)
         if pname in self.default_study_apps:
-            return AppCategory.STUDY
+            return AppCategory.STUDY if self.is_trusted_by_name(pname, exe_path) else AppCategory.UNCLASSIFIED
 
         # Trình duyệt và ứng dụng chưa gán nhãn -> UNCLASSIFIED. Không phân loại theo tiêu đề cửa sổ (NT2);
         # thời gian dùng vẫn được tính vào hạn mức ngày (xem QUOTA_CATEGORIES trong manager.py).

@@ -1585,6 +1585,160 @@ def test_d1_learned_hashes_survive_agent_restart():
         agent2.event_writer.stop(flush=True)
 
 
+# ==============================================================================
+# QA vòng 1 (01/12): các lỗi tìm được khi đối chiếu báo cáo với code
+# ==============================================================================
+def test_qa1_grace_is_paused_not_reset_when_child_switches_to_study_app():
+    """Trước đây: hết giờ -> ân hạn; chuyển sang notepad vài giây rồi quay lại thì ân hạn về lại 60 giây, lặp mãi không khóa."""
+    policy = ScreenTimePolicy(daily_entertainment_limit_minutes=1, grace_period_seconds=60, curfew_enabled=False)
+    mgr, tracker, locks = make_manager(policy, make_window("chrome.exe", AppCategory.UNCLASSIFIED))
+    mgr.tick(60)  # hết hạn mức -> bắt đầu ân hạn
+    assert mgr.active_grace_remaining_seconds == 60
+    for _ in range(3):
+        mgr.tick(15)  # dùng tiếp trình duyệt trong ân hạn
+        tracker.window = make_window("notepad.exe", AppCategory.STUDY)
+        mgr.tick(4)   # sang ứng dụng học tập: ân hạn TẠM DỪNG, không đặt lại
+        assert mgr._grace_period_active is True, "Học tập không xóa được việc đã hết hạn mức"
+        tracker.window = make_window("chrome.exe", AppCategory.UNCLASSIFIED)
+    assert locks == [] and mgr.active_grace_remaining_seconds == 15, "Đã dùng 45 trong 60 giây ân hạn"
+    mgr.tick(16)
+    assert locks == [1], "Tổng cộng dùng quá 60 giây ân hạn trên trình duyệt: phải khóa máy"
+
+
+def test_qa1_grace_still_resets_when_parent_grants_time_or_group_budget_is_raised():
+    policy = ScreenTimePolicy(daily_entertainment_limit_minutes=1, grace_period_seconds=60, curfew_enabled=False)
+    mgr, tracker, locks = make_manager(policy, make_window("chrome.exe", AppCategory.UNCLASSIFIED))
+    mgr.tick(60)
+    tracker.window = make_window("notepad.exe", AppCategory.STUDY)
+    mgr.grant_extension(10)
+    mgr.tick(1)
+    assert mgr._grace_period_active is False and locks == []
+
+    # Ngân sách theo nhóm: chuyển sang học tập không đặt lại ân hạn của nhóm GAMES đã hết
+    policy2 = ScreenTimePolicy(daily_entertainment_limit_minutes=120, grace_period_seconds=60, curfew_enabled=False,
+                               app_budgets={"STUDY": None, "GAMES": 1})
+    mgr2, tracker2, _ = make_manager(policy2, make_window("game.exe", AppCategory.GAMES))
+    mgr2.tick(60)
+    assert mgr2._grace_period_active is True
+    tracker2.window = make_window("code.exe", AppCategory.STUDY)
+    mgr2.tick(5)
+    assert mgr2._grace_period_active is True, "GAMES vẫn hết ngân sách: ân hạn giữ nguyên"
+    policy2.app_budgets["GAMES"] = 30  # phụ huynh nâng ngân sách
+    mgr2.tick(1)
+    assert mgr2._grace_period_active is False
+
+
+def _classifier_with_fake_windows(tmp: str) -> AppClassifier:
+    clf = AppClassifier()
+    clf._system_root = os.path.normcase(os.path.join(tmp, "Windows"))
+    clf._protected_dirs = (clf._system_root, os.path.normcase(os.path.join(tmp, "Program Files")))
+    return clf
+
+
+def test_qa1_blocked_game_renamed_to_system_name_is_still_blocked():
+    with tempfile.TemporaryDirectory() as tmp:
+        clf = _classifier_with_fake_windows(tmp)
+        game = _write_fake_exe(os.path.join(tmp, "Games", "roblox.exe"), b"MZ-roblox")
+        digest = clf.compute_file_sha256(game)
+        clf.replace_policy_rules([{"process_name": "roblox.exe", "sha256": digest, "action": "BLOCK", "category": "GAMES"}])
+        for fake_name in ("svchost.exe", "explorer.exe"):
+            fake = _write_fake_exe(os.path.join(tmp, "Users", "con", fake_name), b"MZ-roblox")
+            blocked, canonical, _ = clf.is_app_blocked(fake_name, exe_path=fake)
+            assert blocked is True and canonical == "roblox.exe", fake_name
+        # Tiến trình hệ thống thật (trong thư mục Windows) vẫn không bao giờ bị chặn (NT6)
+        real = _write_fake_exe(os.path.join(tmp, "Windows", "explorer.exe"), b"MZ-real-explorer")
+        assert clf.is_app_blocked("explorer.exe", exe_path=real)[0] is False
+        assert clf.classify("explorer.exe", exe_path=real) == AppCategory.SYSTEM
+
+
+def test_qa1_game_renamed_to_study_or_system_name_still_counts_toward_quota():
+    with tempfile.TemporaryDirectory() as tmp:
+        clf = _classifier_with_fake_windows(tmp)
+        # Luật mặc định của server: code.exe = học tập (theo tên, không có mã băm)
+        clf.replace_policy_rules([{"process_name": "code.exe", "sha256": "", "action": "ALLOW", "category": "STUDY"}])
+        for fake_name in ("code.exe", "notepad.exe", "winword.exe", "explorer.exe"):
+            fake = _write_fake_exe(os.path.join(tmp, "Users", "con", "Desktop", fake_name), b"MZ-some-game")
+            assert clf.classify(fake_name, exe_path=fake) == AppCategory.UNCLASSIFIED, (
+                f"Trò chơi đổi tên thành {fake_name} ở thư mục của trẻ phải bị trừ giờ"
+            )
+        # Ứng dụng học tập cài trong Program Files vẫn là học tập
+        real = _write_fake_exe(os.path.join(tmp, "Program Files", "Microsoft Office", "winword.exe"), b"MZ-word")
+        assert clf.classify("winword.exe", exe_path=real) == AppCategory.STUDY
+        # Không biết đường dẫn: giữ cách cũ (theo tên)
+        assert clf.classify("code.exe") == AppCategory.STUDY
+
+
+def test_qa1_real_windows_notepad_is_trusted_by_its_own_version_info():
+    path = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "notepad.exe")
+    if sys.platform != "win32" or not os.path.isfile(path):
+        return
+    clf = AppClassifier()
+    clf._protected_dirs = ()  # buộc phải dựa vào tên gốc ghi trong tệp
+    assert clf.is_trusted_by_name("notepad.exe", path) is True
+    assert clf.is_trusted_by_name("code.exe", path) is False, "notepad đổi tên thành code.exe không được tin"
+
+
+def _post_unblock(port: int, headers: Dict[str, str], body: bytes = b'{"domain":"x","note":"con can hoc"}'):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+    try:
+        conn.request("POST", "/api/request-unblock", body=body, headers=headers)
+        resp = conn.getresponse()
+        resp.read()
+        return resp.status
+    finally:
+        conn.close()
+
+
+def test_qa1_block_page_accepts_unblock_requests_only_from_itself():
+    from dns_proxy.block_server import create_block_server
+
+    received: List[tuple] = []
+    httpd = create_block_server(port=0, rule_engine=PolicyRuleEngine(), on_unblock_callback=lambda d, n: received.append((d, n)))
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    blocked_host = "betting-sim-01.example.com"
+    try:
+        ok_headers = {"Host": blocked_host, "Origin": f"http://{blocked_host}", "Content-Type": "application/json"}
+        # Trang lạ gọi thẳng 127.0.0.1, hoặc gọi tên miền bị chặn từ một trang khác
+        assert _post_unblock(port, {**ok_headers, "Host": "127.0.0.1", "Origin": "http://evil.test"}) == 403
+        assert _post_unblock(port, {**ok_headers, "Origin": "https://evil.test"}) == 403
+        assert _post_unblock(port, {k: v for k, v in ok_headers.items() if k != "Origin"}) == 403
+        # Gửi kiểu text/plain (không bị trình duyệt hỏi trước) bị từ chối
+        assert _post_unblock(port, {**ok_headers, "Content-Type": "text/plain"}) == 403
+        # Host không bị chặn (vd. tên miền kẻ xấu trỏ về 127.0.0.1) bị từ chối
+        assert _post_unblock(port, {**ok_headers, "Host": "wikipedia.org", "Origin": "http://wikipedia.org"}) == 403
+        # Thân quá lớn
+        assert _post_unblock(port, ok_headers, body=b"{" + b" " * 5000 + b"}") == 413
+        assert received == []
+
+        # Chính trang giải thích gửi: tên miền lấy từ Host, không lấy từ thân yêu cầu
+        assert _post_unblock(port, ok_headers, body=b'{"domain":"wikipedia.org","note":"con can hoc"}') == 200
+        assert received == [("example.com", "con can hoc")]
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_qa1_turning_off_inappropriate_also_turns_off_agent_only_legacy_keys():
+    eng = PolicyRuleEngine()
+    eng.apply_age_group_preset("6-11")
+    assert eng.evaluate_domain("adult-sim-01.example.com")[0] == "BLOCKED"
+    server_categories = {"education": False, "entertainment": False, "social": True, "games": True,
+                         "inappropriate": False, "doh": True}
+    eng.apply_active_categories(server_categories)
+    assert eng.evaluate_domain("adult-sim-01.example.com")[0] == "ALLOW"
+    assert eng.evaluate_domain("betting-sim-01.example.com")[0] == "ALLOW"
+    eng.apply_active_categories({**server_categories, "inappropriate": True})
+    assert eng.evaluate_domain("adult-sim-01.example.com")[0] == "BLOCKED"
+    assert eng.evaluate_domain("betting-sim-01.example.com")[0] == "BLOCKED"
+
+    # Đường xác minh chính sách có chữ ký (verify_and_update_policy) cũng làm y như vậy
+    eng2 = PolicyRuleEngine()
+    payload = {"version": 2, "policy_id": "p2", "active_categories": server_categories}
+    assert eng2.verify_and_update_policy(payload, eng2.compute_policy_hmac(payload, "k"), "k") is True
+    assert eng2.evaluate_domain("betting-sim-01.example.com")[0] == "ALLOW"
+
+
 def run_all():
     tests =[(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     print("=" * 72)

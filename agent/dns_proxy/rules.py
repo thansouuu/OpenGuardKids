@@ -14,7 +14,7 @@ import fnmatch
 import hashlib
 import hmac
 import json
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 # 1. DANH SÁCH MIỄN CHẶN VĨNH VIỄN (NT6: Whitelist bất khả xâm phạm)
 # Bất kể phụ huynh cấu hình thế nào, các domain này luôn được phép phân giải.
@@ -396,13 +396,27 @@ class PolicyRuleEngine:
         self.policy_id = str(policy_payload.get("policy_id", f"policy_v{new_version}"))
         if "safesearch_enabled" in policy_payload:
             self.safesearch_enabled = bool(policy_payload["safesearch_enabled"])
-        if "active_categories" in policy_payload and isinstance(policy_payload["active_categories"], dict):
-            self.active_categories.update(policy_payload["active_categories"])
+        if "active_categories" in policy_payload:
+            self.apply_active_categories(policy_payload["active_categories"])
         if "custom_blacklist" in policy_payload:
             self.custom_blacklist = list(policy_payload["custom_blacklist"])
         if "custom_whitelist" in policy_payload:
             self.custom_whitelist = list(policy_payload["custom_whitelist"])
         return True
+
+    def apply_active_categories(self, incoming: Any) -> None:
+        """
+        Nhận trạng thái bật/tắt nhóm lọc web từ chính sách. Server chỉ có nhóm "inappropriate"; "adult" (cùng danh sách)
+        và "gambling" là khóa cũ chỉ agent có, mặc định bật. Trước đây phụ huynh tắt "Không phù hợp lứa tuổi" thì hai khóa
+        này vẫn bật nên agent vẫn chặn y như cũ. Nay chúng đi theo "inappropriate" nếu chính sách không ghi riêng.
+        """
+        if not isinstance(incoming, dict):
+            return
+        self.active_categories.update(incoming)
+        if "inappropriate" in incoming:
+            for legacy_key in ("adult", "gambling"):
+                if legacy_key not in incoming:
+                    self.active_categories[legacy_key] = bool(incoming["inappropriate"])
 
     def _match_domain_pattern(self, domain: str, pattern: str) -> bool:
         """

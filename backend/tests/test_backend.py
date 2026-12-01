@@ -1792,6 +1792,27 @@ def test_nc5_notifications():
         assert client.get("/api/v1/notifications?unread=1", headers=a["headers_parent"]).json()["items"] == []
 
 
+def test_qa1_same_kind_twice_in_one_batch_makes_one_notification():
+    """QA vòng 1: phiên CSDL tắt autoflush nên trước đây hai sự kiện cùng loại trong MỘT lô sinh hai thông báo, hai thư."""
+    from contextlib import ExitStack
+
+    reset_test_db()
+    sent, patches = _sent_mails()
+    with ExitStack() as stack, TestClient(app) as client:
+        for p in patches:
+            stack.enter_context(p)
+        a = _register_and_pair_device(client, "notif-batch@example.com")
+        now_ts = int(time.time())
+        batch = [
+            {"idempotency_key": f"dup-tamper-{i}", "ts": now_ts + i, "device_id": a["device_id"], "child_id": a["child_id"],
+             "type": "quota_warning", "subject": "clock_tamper_detected", "duration_sec": 0, "policy_id": "p"}
+            for i in range(2)
+        ]
+        res = client.post("/api/v1/events/batch", json=batch, headers=a["headers_device"])
+        assert res.status_code == 201 and res.json()["inserted_count"] == 2, "Cả hai sự kiện vẫn được lưu"
+        items = client.get("/api/v1/notifications", headers=a["headers_parent"]).json()["items"]
+        assert [n["kind"] for n in items] == ["CLOCK_TAMPER"]
+        assert len(sent) == 1
 
 
 def test_device_requests_and_proxy_headers():
@@ -2756,6 +2777,13 @@ if __name__ == "__main__":
     print("[PASS] test_nc7_tasks_lifecycle")
     test_nc5_notifications()
     print("[PASS] test_nc5_notifications")
+    test_qa1_same_kind_twice_in_one_batch_makes_one_notification()
+    print("[PASS] NC-5: hai sự kiện cùng loại trong một lô chỉ sinh một thông báo, một thư")
+    # Hai test dưới đã có từ trước nhưng chưa được gọi khi chạy `python tests/test_backend.py`
+    test_d3_urgent_commands_survive_server_restart()
+    print("[PASS] D3: lệnh khẩn đang chờ còn nguyên sau khi máy chủ khởi động lại")
+    test_totp_setup_enable_disable_for_existing_account()
+    print("[PASS] TOTP: bật / tắt xác thực hai lớp cho tài khoản đã có")
     test_device_requests_and_proxy_headers()
     print("[PASS] test_device_requests_and_proxy_headers")
     test_nc11a_forgot_password_email_link_and_reset()

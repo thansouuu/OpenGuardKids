@@ -164,15 +164,69 @@ class BlockPageHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    MAX_BODY_BYTES = 4096
+    MAX_NOTE_CHARS = 500
+
+    def _request_from_block_page(self) -> Optional[str]:
+        """
+        Chỉ nhận yêu cầu do CHÍNH trang giải thích gửi (trang đang hiển thị thay cho một tên miền bị chặn). Trả về tên miền
+        bị chặn đó, hoặc None nếu không hợp lệ.
+
+        Trước đây máy chủ nhận mọi POST: một trang web bất kỳ trẻ đang mở có thể gọi http://127.0.0.1/api/request-unblock
+        bằng JavaScript và gửi tới phụ huynh yêu cầu mở chặn một tên miền tùy ý kèm lời nhắn giả. Nay yêu cầu phải:
+        - có Content-Type application/json (trang lạ gửi kiểu này sẽ bị trình duyệt hỏi trước bằng OPTIONS, máy chủ không
+          trả lời nên trình duyệt không gửi);
+        - có Origin trùng với Host (cùng một trang), và Host phải là tên miền đang bị bộ lọc chặn;
+        tên miền lấy từ Host, không lấy từ thân yêu cầu.
+        """
+        content_type = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json":
+            return None
+        host = (self.headers.get("Host") or "").strip().lower()
+        host_name = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+        origin = (self.headers.get("Origin") or "").strip().lower()
+        if not host_name or origin not in (f"http://{host}", f"https://{host}", f"http://{host_name}", f"https://{host_name}"):
+            return None
+        action, _, _ = self.rule_engine.evaluate_domain(host_name)
+        if action != "BLOCKED":
+            return None
+        return extract_registered_domain(host_name)
+
+    def _reply(self, code: int, payload: Optional[dict] = None) -> None:
+        body = json.dumps(payload or {}).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
         """Xử lý API khi trẻ bấm nút gửi yêu cầu mở khóa (NT3)."""
         if self.path == "/api/request-unblock":
-            content_length = int(self.headers.get("Content-Length", 0))
+            try:
+                content_length = int(self.headers.get("Content-Length", 0))
+            except ValueError:
+                content_length = -1
+            if not 0 < content_length <= self.MAX_BODY_BYTES:
+                # Đọc bỏ thân (có trần) trước khi trả lỗi: đóng socket khi còn dữ liệu chưa đọc thì Windows gửi RST và
+                # trình duyệt chỉ thấy "kết nối bị ngắt" thay vì mã lỗi HTTP.
+                remaining = min(max(content_length, 0), 1024 * 1024)
+                while remaining > 0:
+                    chunk = self.rfile.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+                self._reply(413 if content_length > self.MAX_BODY_BYTES else 400, {"status": "error"})
+                return
             post_data = self.rfile.read(content_length)
+            domain = self._request_from_block_page()
+            if domain is None:
+                self._reply(403, {"status": "error", "message": "Chỉ nhận yêu cầu từ trang giải thích của OpenGuard Kids"})
+                return
             try:
                 data = json.loads(post_data.decode("utf-8"))
-                domain = extract_registered_domain(data.get("domain", ""))
-                note = data.get("note", "")
+                note = str(data.get("note", ""))[: self.MAX_NOTE_CHARS]
                 if BlockPageHandler.on_unblock_request_callback:
                     BlockPageHandler.on_unblock_request_callback(domain, note)
 
