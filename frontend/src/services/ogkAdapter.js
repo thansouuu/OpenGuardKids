@@ -291,7 +291,7 @@ const toUiWhitelistRule = (rule) => (rule.startsWith('*.') ? rule.slice(1) : rul
 
 // Dữ liệu rỗng hiển thị khi chưa đăng nhập
 export const emptyData = {
-  parent: { name: 'Phụ huynh', email: '', role: 'Chưa đăng nhập', syncStatus: 'Chưa kết nối' },
+  parent: { name: 'Phụ huynh', email: '', role: 'Chưa đăng nhập', isAdmin: false, syncStatus: 'Chưa kết nối' },
   child: {
     id: null,
     name: 'Chưa có hồ sơ',
@@ -328,7 +328,15 @@ export const emptyData = {
 export function buildDashboardData({ profile, policy, daySummary, weekSummary, audit, pairing, isLocked }) {
   const child = profile?.children?.[0];
   if (!child) {
-    return { ...emptyData, parent: { ...emptyData.parent, name: profile?.full_name || '', email: profile?.email || '' } };
+    return {
+      ...emptyData,
+      parent: {
+        ...emptyData.parent,
+        name: profile?.full_name || '',
+        email: profile?.email || '',
+        isAdmin: profile?.role === 'admin',
+      },
+    };
   }
   const overlay = loadOverlay(child.id);
   const devices = (child.devices || []).filter((d) => !d.is_revoked);
@@ -403,6 +411,7 @@ export function buildDashboardData({ profile, policy, daySummary, weekSummary, a
       email: profile.email,
       totpEnabled: Boolean(profile.totp_enabled),
       role: profile.role === 'admin' ? 'Quản trị' : 'Phụ huynh',
+      isAdmin: profile.role === 'admin',
       syncStatus: policy ? `Chính sách v${policy.version}` : 'Đã đồng bộ',
     },
     child: {

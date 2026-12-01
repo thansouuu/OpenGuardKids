@@ -24,6 +24,10 @@ const ogkApi = {
   sendUrgentCommand: (childId, body) => api.post(`/commands/${childId}/urgent`, body),
   generatePairingCode: (body) => api.post('/enroll/generate-code', body),
 
+  // Vai trò admin (D5): chỉ số liệu tổng hợp và mở khóa tài khoản
+  getAdminOverview: () => api.get('/admin/overview'),
+  unlockUser: (userId) => api.post(`/admin/users/${userId}/unlock`),
+
   // Tính năng nâng cao (NC)
   exportReportCsv: (childId, period) =>
     api.get(`/reports/${childId}/export`, { params: { period, format: 'csv' }, responseType: 'blob' }),

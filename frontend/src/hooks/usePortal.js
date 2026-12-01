@@ -1,7 +1,7 @@
 // File: src/hooks/usePortal.js
 // Trạng thái và thao tác dùng chung của web phụ huynh (tách từ ParentPortal.jsx, không đổi hành vi).
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { LayoutDashboard, BarChart3, Sliders, Link2, LogIn, History, MessageSquare, ClipboardList } from 'lucide-react';
+import { LayoutDashboard, BarChart3, Sliders, Link2, LogIn, History, MessageSquare, ClipboardList, ShieldCheck } from 'lucide-react';
 
 // Làm sạch tiền tố tự động để không bị lồng chuỗi khi spam click Đổi trạng thái tên miền
 const stripAutoReasonWrapper = (reason = '') => {
@@ -500,6 +500,23 @@ export function usePortal(props) {
           : []),
       ],
     },
+    // D5: chỉ tài khoản vai trò admin mới thấy mục quản trị (backend cũng chặn bằng require_admin)
+    ...(isAuthenticated && data?.parent?.isAdmin
+      ? [
+          {
+            section: 'Hệ thống',
+            items: [
+              {
+                route: '/admin',
+                short: 'Quản trị',
+                label: 'Quản trị hệ thống',
+                sub: 'Số liệu tổng hợp & mở khóa tài khoản',
+                icon: ShieldCheck,
+              },
+            ],
+          },
+        ]
+      : []),
   ];
 
   // 4 tab chính + 1 nút Menu trên thanh điều hướng đáy (Bottom Navigation) của Điện thoại

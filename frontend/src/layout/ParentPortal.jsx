@@ -3,6 +3,7 @@
 import { usePortal } from '../hooks/usePortal';
 import PortalShell from './PortalShell';
 import ActivityPage from '../pages/ActivityPage';
+import AdminPage from '../pages/AdminPage';
 import AuthPage from '../pages/AuthPage';
 import AuthLayout from './AuthLayout';
 import DashboardPage from '../pages/DashboardPage';
@@ -21,6 +22,8 @@ const PAGES = {
   '/logs': LogsPage,
   '/devices/pair': DevicesPage,
 };
+// Trang chỉ dành cho vai trò admin; tài khoản phụ huynh gõ tới route này vẫn về Tổng quan
+const ADMIN_PAGES = { '/admin': AdminPage };
 
 export default function ParentPortal(props) {
   const portal = usePortal(props);
@@ -33,7 +36,8 @@ export default function ParentPortal(props) {
     );
   }
 
-  const Page = PAGES[portal.activeRoute] || DashboardPage;
+  const Page =
+    PAGES[portal.activeRoute] || (props.data?.parent?.isAdmin && ADMIN_PAGES[portal.activeRoute]) || DashboardPage;
   return (
     <PortalShell {...portal}>
       <Page {...portal} />
