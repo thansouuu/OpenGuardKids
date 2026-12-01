@@ -25,7 +25,11 @@ Làm xong mục nào thì đánh dấu `[x]` và cập nhật báo cáo nếu c�
 Hai dòng này đã **bỏ khỏi Bảng 5.2**. Bảng đối chiếu ghi là "Có". Thầy vẫn có thể yêu cầu làm ngay trong demo (D1, D2).
 
 - [ ] **F1, đặt quota 3 phút, khóa đúng hạn.** Số đã ghi: **1 phút 1,63 giây** (bật `--enforce`, dùng trình duyệt liên tục). Có thể số này được đo từ lúc hết quota (60 giây ân hạn + 1,63 giây). Nếu đúng, ghi lại phương pháp; nếu không, đo lại. Sau đó thêm lại dòng vào Bảng 5.2 và đổi trạng thái trong bảng đối chiếu thành "Đã đo".
+  - **Đo lại 30/11** bằng `tools/acceptance/f1_quota_timing.py` (agent thật, thời gian thật, hàm khóa giả nên không khóa máy thật). Kết quả `tools/acceptance/results/f1_quota_20261130_160215.md`. Tính từ lúc bắt đầu dùng: cảnh báo còn 1 phút ở 121,01 s; **hết hạn mức ở 181,53 s**; **lệnh khóa ở 242,05 s** (kỳ vọng 180 + 60 = 240 s, sai số do chu kỳ tick 2 s) → **ĐẠT**. Khoảng hết hạn mức → khóa là **60,52 s**, khớp với số cũ 1 phút 1,63 giây ⇒ **giả thuyết đúng**: số cũ được bấm giờ từ lúc HẾT hạn mức. Ghi phương pháp này vào báo cáo (khóa sau 3 phút + 60 giây ân hạn). Với hạn mức 3 phút, cảnh báo 10 và 5 phút hiện ngay khi bắt đầu (bình thường).
+  - [ ] Còn lại: khóa máy THẬT (`LockWorkStation`) với `--enforce` trên máy ảo, rồi thêm lại dòng vào Bảng 5.2.
 - [ ] **F2, SafeSearch kiểm bằng `nslookup` và trình duyệt.** Số đã ghi: **127.0.0.1, có ảnh**. `www.google.com` phải trả `216.239.38.120`. Có thể đã chép dòng `Server/Address` ở đầu kết quả; cần xem dòng `Address` nằm dưới `Name:`. Hiện báo cáo chỉ dẫn kết quả script ngày 03/11.
+  - **Đo lại 30/11** qua DNS proxy THẬT của agent (UDP, `dns_acceptance.py --mode proxy`): `www.google.com` → **216.239.38.120**, `mail.google.com` → IP thật (không bị ép); chặn 50/50, 0/20 chặn nhầm, DoH 5/5 → **ĐẠT**. Kết quả `tools/acceptance/results/dns_proxy_20261130_160234.md` (mới hơn số liệu 03/11). Điều này cho thấy số cũ "127.0.0.1" gần như chắc chắn là dòng `Server/Address` (địa chỉ của chính agent), không phải kết quả.
+  - [ ] Còn lại: `nslookup www.google.com` và tìm ảnh trên trình duyệt khi DNS máy trỏ về agent (cần cổng 53 + Admin → máy ảo); chụp màn hình làm bằng chứng.
 
 ## B. Phần ghi "Có" trong báo cáo nhưng chưa thử thực tế
 
