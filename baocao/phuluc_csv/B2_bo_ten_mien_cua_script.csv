@@ -1,0 +1,76 @@
+﻿STT,Bộ,Tên miền
+1,Cần chặn (mô phỏng),betting-sim-01.example.com
+2,Cần chặn (mô phỏng),betting-sim-02.example.com
+3,Cần chặn (mô phỏng),betting-sim-03.example.com
+4,Cần chặn (mô phỏng),betting-sim-04.example.com
+5,Cần chặn (mô phỏng),casino-sim-01.example.com
+6,Cần chặn (mô phỏng),casino-sim-02.example.com
+7,Cần chặn (mô phỏng),lottery-scam-sim.test
+8,Cần chặn (mô phỏng),poker-bet-sim.example.org
+9,Cần chặn (mô phỏng),slot-machine-sim.test
+10,Cần chặn (mô phỏng),sportsbet-sim.example.net
+11,Cần chặn (mô phỏng),adult-sim-01.example.com
+12,Cần chặn (mô phỏng),adult-sim-02.example.com
+13,Cần chặn (mô phỏng),adult-sim-03.example.com
+14,Cần chặn (mô phỏng),adult-sim-04.example.com
+15,Cần chặn (mô phỏng),adult-sim-05.example.com
+16,Cần chặn (mô phỏng),adult-sim-06.example.com
+17,Cần chặn (mô phỏng),adult-sim-07.example.com
+18,Cần chặn (mô phỏng),adult-sim-08.example.com
+19,Cần chặn (mô phỏng),adult-sim-09.example.com
+20,Cần chặn (mô phỏng),adult-sim-10.example.com
+21,Cần chặn (mô phỏng),adult-sim-11.example.com
+22,Cần chặn (mô phỏng),adult-sim-12.example.com
+23,Cần chặn (mô phỏng),adult-sim-13.example.com
+24,Cần chặn (mô phỏng),adult-sim-14.example.com
+25,Cần chặn (mô phỏng),adult-sim-15.example.com
+26,Cần chặn (mô phỏng),adult-sim-16.example.com
+27,Cần chặn (mô phỏng),adult-sim-17.example.com
+28,Cần chặn (mô phỏng),adult-sim-18.example.com
+29,Cần chặn (mô phỏng),adult-sim-19.example.com
+30,Cần chặn (mô phỏng),adult-sim-20.example.com
+31,Cần chặn (mô phỏng),adult-sim-21.example.com
+32,Cần chặn (mô phỏng),adult-sim-22.example.com
+33,Cần chặn (mô phỏng),adult-sim-23.example.com
+34,Cần chặn (mô phỏng),adult-sim-24.example.com
+35,Cần chặn (mô phỏng),adult-sim-25.example.com
+36,Cần chặn (mô phỏng),unsafe-content-01.test
+37,Cần chặn (mô phỏng),unsafe-content-02.test
+38,Cần chặn (mô phỏng),unsafe-content-03.test
+39,Cần chặn (mô phỏng),unsafe-content-04.test
+40,Cần chặn (mô phỏng),unsafe-content-05.test
+41,Cần chặn (mô phỏng),unsafe-content-06.test
+42,Cần chặn (mô phỏng),unsafe-content-07.test
+43,Cần chặn (mô phỏng),unsafe-content-08.test
+44,Cần chặn (mô phỏng),unsafe-content-09.test
+45,Cần chặn (mô phỏng),unsafe-content-10.test
+46,Cần chặn (mô phỏng),unsafe-content-11.test
+47,Cần chặn (mô phỏng),www.betting-sim-01.example.com
+48,Cần chặn (mô phỏng),cdn.betting-sim-02.example.com
+49,Cần chặn (mô phỏng),m.adult-sim-01.example.com
+50,Cần chặn (mô phỏng),img.adult-sim-02.example.com
+51,Giáo dục,hcmus.edu.vn
+52,Giáo dục,vnuhcm.edu.vn
+53,Giáo dục,vnu.edu.vn
+54,Giáo dục,hust.edu.vn
+55,Giáo dục,hcmut.edu.vn
+56,Giáo dục,uit.edu.vn
+57,Giáo dục,ussh.edu.vn
+58,Giáo dục,uel.edu.vn
+59,Giáo dục,hcmiu.edu.vn
+60,Giáo dục,ueh.edu.vn
+61,Giáo dục,ftu.edu.vn
+62,Giáo dục,neu.edu.vn
+63,Giáo dục,hnue.edu.vn
+64,Giáo dục,hcmue.edu.vn
+65,Giáo dục,ute.udn.vn
+66,Giáo dục,dut.udn.vn
+67,Giáo dục,ctu.edu.vn
+68,Giáo dục,mail.google.com
+69,Giáo dục,classroom.google.com
+70,Giáo dục,docs.google.com
+71,Điểm cuối DoH,dns.google
+72,Điểm cuối DoH,dns.google.com
+73,Điểm cuối DoH,8888.google
+74,Điểm cuối DoH,cloudflare-dns.com
+75,Điểm cuối DoH,mozilla.cloudflare-dns.com
