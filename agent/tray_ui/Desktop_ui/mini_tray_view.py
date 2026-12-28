@@ -5,9 +5,9 @@ import html as _html
 from typing import Any, Dict
 
 try:
-    from .child_theme import CHILD_THEME_SCRIPT, btn, icon
+    from .child_theme import CHILD_THEME_SCRIPT, TAILWIND_SCRIPT, btn, icon
 except ImportError:  # desktop_ui.py nạp file này ngoài package
-    from child_theme import CHILD_THEME_SCRIPT, btn, icon
+    from child_theme import CHILD_THEME_SCRIPT, TAILWIND_SCRIPT, btn, icon
 
 
 def build_mini_tray_pywebview_html(initial_state: Dict[str, Any]) -> str:
@@ -21,7 +21,7 @@ def build_mini_tray_pywebview_html(initial_state: Dict[str, Any]) -> str:
 <head>
   <meta charset="UTF-8" />
   <title>OpenGuard Kids Tray</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  {TAILWIND_SCRIPT}
   {CHILD_THEME_SCRIPT}
 </head>
 <body class="w-screen h-screen m-0 p-0 font-sans select-none overflow-hidden">

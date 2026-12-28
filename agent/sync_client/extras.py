@@ -50,8 +50,11 @@ class ExtrasMixin:
             status = str(item.get("status", "")).upper()
             req_id = item.get("id")
             if status in ("APPROVED", "REJECTED") and isinstance(req_id, int) and not isinstance(req_id, bool):
-                if self.cache.resolve_request(status, str(item.get("parent_note") or ""), server_id=req_id):
+                note = str(item.get("parent_note") or "")
+                if self.cache.resolve_request(status, note, server_id=req_id):
                     applied += 1
+                elif note:
+                    self.cache.update_request_note(req_id, note)  # phụ huynh sửa lời nhắn sau khi đã duyệt
         return applied
 
     def fetch_and_cache_tasks(self) -> bool:

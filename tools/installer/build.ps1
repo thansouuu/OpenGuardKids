@@ -28,7 +28,7 @@ $Packages = foreach ($p in "agent_core", "local_cache", "dns_proxy", "process_mo
     --hidden-import service --hidden-import win32timezone (Join-Path $Here "agent_entry.py")
 if ($LASTEXITCODE -ne 0) { throw "Đóng gói agent thất bại." }
 
-& $Py -m PyInstaller @Common @Dlls --name OGK-GocCuaCon --paths $Tray --paths (Join-Path $Tray "Desktop_ui") `
+& $Py -m PyInstaller @Common @Dlls --add-data "$(Join-Path $Tray 'Desktop_ui\vendor');vendor" --name OGK-GocCuaCon --paths $Tray --paths (Join-Path $Tray "Desktop_ui") `
     (Join-Path $Root "tools\child_exe\launcher.py")
 if ($LASTEXITCODE -ne 0) { throw "Đóng gói giao diện thất bại." }
 

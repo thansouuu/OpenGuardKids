@@ -9,6 +9,7 @@ import {
   saveOverlay,
   toApiAppRule,
   todayLimitField,
+  CATEGORY_META,
 } from './services/ogkAdapter';
 import { scheduleToMatrix } from './components/schedule/scheduleUtils';
 import ParentPortal from './layout/ParentPortal';
@@ -17,6 +18,15 @@ const POLL_INTERVAL_MS = 10000;
 // Chỉ là dấu hiệu "có thể còn phiên", không chứa bí mật: giúp người chưa đăng nhập không gọi /auth/me rồi nhận 401
 const SESSION_HINT_KEY = 'ogk_has_session';
 const TOAST_COOLDOWN_MS = 800;
+
+// Lý do mặc định do giao diện tự điền, không coi là lời phụ huynh viết
+const DEFAULT_DOMAIN_REASONS = [
+  'Phụ huynh chặn để đảm bảo an toàn',
+  'Phụ huynh chặn để đảm bảo an toàn và tập trung học tập',
+  'Phụ huynh cho phép phục vụ học tập',
+  'Phụ huynh cho phép truy cập phục vụ học tập',
+  'Bị bộ lọc danh mục chặn',
+];
 
 export default function App() {
   // FE-04: phiên nằm trong Cookie HttpOnly nên JavaScript không biết token; hỏi /auth/me để biết còn đăng nhập không
@@ -31,7 +41,6 @@ export default function App() {
     audit: null,
   });
   const [pairing, setPairing] = useState(null);
-  const [isLocked, setIsLocked] = useState(false);
   const [overlayTick, setOverlayTick] = useState(0);
   const [toast, setToast] = useState(null);
 
@@ -148,9 +157,9 @@ export default function App() {
   useEffect(() => () => clearTimeout(patchTimerRef.current), []);
 
   const data = useMemo(
-    () => (raw.profile ? buildDashboardData({ ...raw, pairing, isLocked }) : emptyData),
+    () => (raw.profile ? buildDashboardData({ ...raw, pairing }) : emptyData),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [raw, pairing, isLocked, overlayTick]
+    [raw, pairing, overlayTick]
   );
 
   const updateOverlay = useCallback(
@@ -304,10 +313,13 @@ export default function App() {
   const handleUpdateRequestReply = (reqId, newReply = '') => {
     const cleanReply = newReply.trim();
     if (!cleanReply) return;
-    updateOverlay((o) => {
-      o.replies[reqId] = cleanReply;
-    });
-    showToast('Đã cập nhật lý do phản hồi.', 'success');
+    ogkApi
+      .updateRequestNote(reqId, cleanReply)
+      .then(() => {
+        showToast('Đã cập nhật lời nhắn, máy của con sẽ nhận trong khoảng 1 phút.', 'success');
+        return loadAll();
+      })
+      .catch((err) => showToast(getErrorMessage(err), 'error'));
   };
 
   // 4. Giới hạn giải trí của hôm nay (ngày thường / cuối tuần)
@@ -359,9 +371,14 @@ export default function App() {
     });
     const categories = raw.policy?.active_categories || {};
     const shouldBlock = newStatus === 'BLOCK';
-    if (categories[catId] !== shouldBlock) {
-      updatePolicy({ web_categories: { ...categories, [catId]: shouldBlock } });
+    const patch = {};
+    if (categories[catId] !== shouldBlock) patch.web_categories = { ...categories, [catId]: shouldBlock };
+    const note = (newReason || '').trim();
+    const savedNote = raw.policy?.block_reasons?.categories?.[catId] || '';
+    if (note && note !== savedNote && note !== CATEGORY_META[catId]?.reason) {
+      patch.block_reasons = { categories: { [catId]: note } };
     }
+    if (Object.keys(patch).length) updatePolicy(patch);
   };
 
   // 7. Thêm hoặc cập nhật tên miền Chặn / Cho phép (custom_blacklist / custom_whitelist)
@@ -416,7 +433,14 @@ export default function App() {
     );
     if (finalAction === 'BLOCKED') blacklist.push(domain);
     else allowlist.push(domain);
-    updatePolicy({ custom_blacklist: blacklist, custom_whitelist: allowlist });
+    // Chỉ gửi lời phụ huynh tự viết; chuỗi rỗng = xóa lời cũ (vd. đổi từ chặn sang cho phép)
+    const typed = customReason.trim();
+    const note = finalAction === 'BLOCKED' && !DEFAULT_DOMAIN_REASONS.includes(typed) ? typed : '';
+    updatePolicy({
+      custom_blacklist: blacklist,
+      custom_whitelist: allowlist,
+      block_reasons: { domains: { [domain]: note } },
+    });
 
     return {
       type: 'success',
@@ -430,7 +454,8 @@ export default function App() {
     handleAddCustomDomain(domain, newAction, newReason);
 
   // 9. Lệnh khẩn: Khóa máy / Mở khóa (POST /commands/{child_id}/urgent)
-  const handleToggleDeviceLock = async () => {
+  // Hai nút riêng: web không biết chắc máy đang khóa hay không (tải lại trang, khóa từ máy khác)
+  const handleSetDeviceLock = async (locked) => {
     if (!childId) {
       showToast('Vui lòng đăng nhập để thực hiện thao tác này.', 'error');
       return;
@@ -438,8 +463,7 @@ export default function App() {
     if (isTogglingLockRef.current) return;
     isTogglingLockRef.current = true;
 
-    const nextLocked = !isLocked;
-    const command = nextLocked ? 'LOCK_NOW' : 'UNLOCK';
+    const command = locked ? 'LOCK_NOW' : 'UNLOCK';
     try {
       await ogkApi.sendUrgentCommand(childId, {
         type: command,
@@ -447,7 +471,6 @@ export default function App() {
           reason: command === 'LOCK_NOW' ? 'Bố/Mẹ đã khóa máy' : 'Bố/Mẹ đã mở khóa máy',
         },
       });
-      setIsLocked(nextLocked);
       showToast(
         command === 'LOCK_NOW' ? 'Đã gửi lệnh khóa máy.' : 'Đã gửi lệnh mở khóa.',
         'success'
@@ -574,7 +597,7 @@ export default function App() {
         onUpdateWebCategory={handleUpdateWebCategory}
         onAddCustomDomain={handleAddCustomDomain}
         onUpdateDnsRule={handleUpdateDnsRule}
-        onToggleDeviceLock={handleToggleDeviceLock}
+        onSetDeviceLock={handleSetDeviceLock}
         onAddTime={handleAddTime}
         onWipeChildData={handleWipeChildData}
         onGenerateOtp={handleGenerateOtp}

@@ -56,6 +56,7 @@ class AgentSyncClient(TransportMixin, PairingMixin, PolicyMixin, HeartbeatMixin,
         "offline_weekend_limit_minutes",
         "break_reminder_minutes",
         "break_length_minutes",
+        "block_reasons",
     ]
 
     def __init__(

@@ -4,7 +4,7 @@ import { Bell, Sliders, Laptop, Clock, BookOpen } from 'lucide-react';
 import { Doughnut } from '../components/charts/LazyCharts';
 import { FocusCard } from '../components/advanced/AdvancedFeatures';
 
-export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, replyInputs, setReplyInputs, screenTime, totalUsedMinutes, remainingEntertainment, studyPercent, policies, maxWeeklyMinutes, overviewGaugeData, triggerApproveWithReason, triggerRejectWithReason, handleSelectRoute, childId, onNotify }) {
+export default function DashboardPage({ data, onSetDeviceLock, onAddTime, replyInputs, setReplyInputs, screenTime, totalUsedMinutes, remainingEntertainment, studyPercent, policies, maxWeeklyMinutes, overviewGaugeData, triggerApproveWithReason, triggerRejectWithReason, handleSelectRoute, childId, onNotify }) {
   return (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -197,14 +197,16 @@ export default function DashboardPage({ data, onToggleDeviceLock, onAddTime, rep
                 </div>
                 <div className="flex flex-col items-end gap-1.5 shrink-0">
                   <button
-                    onClick={onToggleDeviceLock}
-                    className={`text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
-                      data?.child?.device?.isLocked
-                        ? 'bg-slate-100 border-slate-200 text-slate-900 hover:bg-slate-200'
-                        : 'bg-slate-100 border-slate-200 text-slate-900 hover:bg-slate-200'
-                    }`}
+                    onClick={() => onSetDeviceLock(true)}
+                    className="text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer bg-slate-100 border-slate-200 text-slate-900 hover:bg-slate-200"
                   >
-                    {data?.child?.device?.isLocked ? 'Mở khóa máy' : 'Khóa máy ngay'}
+                    Khóa máy ngay
+                  </button>
+                  <button
+                    onClick={() => onSetDeviceLock(false)}
+                    className="text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
+                  >
+                    Mở khóa máy
                   </button>
                   <button
                     onClick={() => onAddTime(15)}

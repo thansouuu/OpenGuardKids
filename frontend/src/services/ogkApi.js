@@ -21,6 +21,7 @@ const ogkApi = {
   wipeChildData: (childId) => api.delete(`/children/${childId}/data`),
 
   reviewRequest: (requestId, body) => api.post(`/requests/${requestId}/review`, body),
+  updateRequestNote: (requestId, note) => api.patch(`/requests/${requestId}/note`, { parent_response_note: note }),
   sendUrgentCommand: (childId, body) => api.post(`/commands/${childId}/urgent`, body),
   generatePairingCode: (body) => api.post('/enroll/generate-code', body),
 

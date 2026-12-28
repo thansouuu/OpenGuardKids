@@ -372,11 +372,25 @@ class PolicyUpdateRequest(BaseModel):
     custom_blacklist: Optional[List[str]] = None
     custom_whitelist: Optional[List[str]] = None
     apply_age_preset: Optional[str] = Field(default=None, pattern="^(6-11|12-15)$")
+    # Lời nhắn theo nhóm / tên miền; chuỗi rỗng = xóa lời nhắn đó
+    block_reasons: Optional[Dict[str, Dict[str, str]]] = None
     # NC-1: mức an toàn khi mất kết nối; NC-4: nhắc nghỉ giải lao (0 = tắt)
     offline_weekday_limit_minutes: Optional[int] = Field(default=None, ge=0, le=1440)
     offline_weekend_limit_minutes: Optional[int] = Field(default=None, ge=0, le=1440)
     break_reminder_minutes: Optional[int] = Field(default=None, ge=0, le=180)
     break_length_minutes: Optional[int] = Field(default=None, ge=1, le=30)
+
+    @field_validator("block_reasons")
+    @classmethod
+    def check_block_reasons(cls, v):
+        if v is None:
+            return v
+        if set(v) - {"categories", "domains"}:
+            raise ValueError("block_reasons chỉ gồm 'categories' và 'domains'.")
+        for notes in v.values():
+            if len(notes) > 500 or any(len(k) > 253 or len(n) > 300 for k, n in notes.items()):
+                raise ValueError("Tối đa 500 lời nhắn, mỗi lời tối đa 300 ký tự.")
+        return v
 
     @field_validator("weekly_schedule")
     @classmethod
@@ -417,6 +431,7 @@ class PolicyResponse(BaseModel):
     offline_weekend_limit_minutes: int = 45
     break_reminder_minutes: int = 0
     break_length_minutes: int = 5
+    block_reasons: Optional[Dict[str, Dict[str, str]]] = None
     hmac_signature: str
     updated_at: str
 
@@ -542,6 +557,10 @@ class UnlockRequestCreate(BaseModel):
                 sanitize_f3_subject(self.subject, "domain_query"), allow_wildcard=False
             )
         return self
+
+
+class UnlockRequestNote(BaseModel):
+    parent_response_note: str = Field(..., min_length=1, max_length=500)
 
 
 class UnlockRequestReview(BaseModel):

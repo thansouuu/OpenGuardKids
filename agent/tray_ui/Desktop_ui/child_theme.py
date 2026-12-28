@@ -9,6 +9,21 @@ Sáng / tối tự theo cài đặt Windows (prefers-color-scheme).
 """
 
 import json
+import os
+import sys
+
+
+def _tailwind_tag() -> str:
+    """Nhúng Tailwind có sẵn trong sản phẩm để giao diện không vỡ khi mất mạng; thiếu tệp mới tải từ Internet."""
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    try:
+        with open(os.path.join(base, "vendor", "tailwind-3.4.17.js"), encoding="utf-8") as handle:
+            return "<script>" + handle.read() + "</script>"
+    except OSError:
+        return '<script src="https://cdn.tailwindcss.com/3.4.17"></script>'
+
+
+TAILWIND_SCRIPT = _tailwind_tag()
 
 # Mỗi màu là bộ ba "L C H" của oklch để Tailwind ghép được độ trong suốt (bg-fill/60, ring-ink/10, ...)
 CHILD_THEME_SCRIPT = """<link rel="preconnect" href="https://fonts.googleapis.com" />

@@ -110,6 +110,15 @@ class FeatureStoreMixin:
             conn.commit()
             return True
 
+    def update_request_note(self, server_id: int, note: str) -> None:
+        """Cập nhật lời nhắn của yêu cầu đã có kết quả (không đổi trạng thái)."""
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE offline_requests SET parent_note = ? WHERE server_id = ? AND status != 'PENDING';",
+                (str(note).strip()[:500], int(server_id)),
+            )
+            conn.commit()
+
     def list_requests(self, limit: int = 50) -> List[Dict[str, Any]]:
         """Lịch sử yêu cầu của trẻ kèm trạng thái và lời nhắn của phụ huynh (mới nhất trước)."""
         with self._connect() as conn:

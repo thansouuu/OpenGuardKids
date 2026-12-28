@@ -18,7 +18,7 @@ $Dlls = foreach ($Name in "libssl-3-x64", "libcrypto-3-x64", "ffi*", "libbz2", "
         ForEach-Object { "--add-binary"; "$($_.FullName);." }
 }
 
-& $Py -m PyInstaller --noconfirm --clean --onefile --noconsole --name OGK-GocCuaCon @Dlls `
+& $Py -m PyInstaller --noconfirm --clean --onefile --noconsole --name OGK-GocCuaCon @Dlls --add-data "$(Join-Path $Tray 'Desktop_ui\vendor');vendor" `
     --paths $Tray --paths (Join-Path $Tray "Desktop_ui") `
     --distpath (Join-Path $Here "dist") --workpath (Join-Path $Here "build") --specpath (Join-Path $Here "build") `
     (Join-Path $Here "launcher.py")
