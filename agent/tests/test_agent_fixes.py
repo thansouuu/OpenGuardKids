@@ -15,6 +15,7 @@ import http.client
 import json
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -1142,12 +1143,38 @@ def test_strict_acl_builds_correct_icacls_commands():
         _acl_module.subprocess.run = saved
 
     first = strict_cmds[0]
-    assert "/inheritance:r" in first and "/T" in first, "Phải gỡ kế thừa và áp dụng đệ quy"
+    assert "/inheritance:r" in first and "/T" not in first, "Gỡ kế thừa chỉ trên thư mục, không đệ quy"
+    assert "/reset" in strict_cmds[1] and "/T" in strict_cmds[1], "Tệp bên trong phải kế thừa lại quyền của thư mục"
     assert "*S-1-5-18:(OI)(CI)F" in first and "*S-1-5-32-544:(OI)(CI)F" in first, "SYSTEM + Administrators (theo SID)"
     assert not any("S-1-5-32-545" in a and "F" == a[-1] for a in first), "Nhóm Users không được Full"
-    assert any("*S-1-5-32-545:(OI)(CI)RX" in a for a in strict_cmds[1]) and strict_cmds[1][1].endswith("public"), \
+    assert any("*S-1-5-32-545:(OI)(CI)RX" in a for a in strict_cmds[2]) and strict_cmds[2][1].endswith("public"), \
         "Chỉ thư mục public được cấp Users:ReadExecute"
     assert len(lax_cmds) == 1 and "/inheritance:r" not in lax_cmds[0], "Chế độ không strict không gỡ kế thừa"
+
+
+def test_strict_acl_keeps_existing_files_accessible():
+    """Chạy icacls THẬT: sau khi siết quyền (2 lần), tệp có sẵn vẫn phải còn quyền cho SYSTEM."""
+    if sys.platform != "win32":
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        data = os.path.join(tmp, "data")
+        pub = os.path.join(data, "public")
+        os.makedirs(pub)
+        files = [os.path.join(data, "ogk_agent_cache.db"), os.path.join(pub, "ipc.json")]
+        for path in files:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("x")
+        dump = os.path.join(tmp, "acl.txt")
+        try:
+            for _ in range(2):
+                assert enforce_directory_acl_windows(data, strict=True, public_subdir=pub) is True
+                for path in files:
+                    subprocess.run(["icacls", path, "/save", dump], check=True, capture_output=True)
+                    with open(dump, encoding="utf-16-le") as fh:
+                        sddl = fh.read()
+                    assert ";SY)" in sddl, f"SYSTEM mất quyền trên {os.path.basename(path)}: {sddl!r}"
+        finally:  # chủ sở hữu trả lại quyền kế thừa để xóa được thư mục tạm
+            subprocess.run(["icacls", data, "/reset", "/T", "/C", "/Q"], capture_output=True)
 
 
 # ------------------------------------------------------------------------------
