@@ -20,7 +20,7 @@ Kiểm tra file cài không bị hỏng khi tải về. Chạy lệnh dưới, k
 
 ```powershell
 Get-FileHash .\OGK-Setup.exe
-# 8c83922541589868a287bc62d7e1c688920f0f66eb354b728de36c1f6d6372cd
+# bd709cf79bc7be3adde9064607dc0afdd206d32386a19ffdc08d33d6f2cb99dc
 ```
 
 ## 2. Chuẩn bị laptop

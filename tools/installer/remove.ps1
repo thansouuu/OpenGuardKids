@@ -6,8 +6,9 @@ Stop-Service $Name -Force -ErrorAction SilentlyContinue
 sc.exe delete $Name | Out-Null
 Get-Process OGK-Agent, OGK-GocCuaCon -ErrorAction SilentlyContinue | Stop-Process -Force
 
-Get-NetAdapter | Where-Object Status -eq "Up" | ForEach-Object {
-    netsh interface ip set dns name="$($_.Name)" dhcp | Out-Null
+# Mọi card còn trỏ về bộ lọc, kể cả card đang mất kết nối lúc gỡ
+Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object { $_.ServerAddresses -contains "127.0.0.1" } | ForEach-Object {
+    netsh interface ip set dns name="$($_.InterfaceAlias)" dhcp | Out-Null
 }
 Get-NetFirewallRule -DisplayName "OGK-DoH-*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
 

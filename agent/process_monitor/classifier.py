@@ -95,6 +95,8 @@ class AppClassifier:
 
         # Danh mục tiến trình hệ thống (không tính thời gian giới hạn và không bao giờ chặn - NT6)
         self.default_system_apps: List[str] = [
+            # Giao diện của chính OpenGuard Kids: trẻ xem giờ / xin thêm giờ không bị trừ giờ
+            "ogk-goccuacon.exe", "ogk-agent.exe",
             "explorer.exe", "taskmgr.exe", "dwm.exe", "shellexperiencehost.exe",
             "searchhost.exe", "lockapp.exe", "logonui.exe", "applicationframehost.exe",
             "systemsettings.exe", "cmd.exe", "powershell.exe", "windowsterminal.exe",

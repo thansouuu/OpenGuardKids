@@ -181,6 +181,21 @@ class RequestStoreMixin:
             conn.execute("UPDATE cached_policy SET last_synced_ts = ? WHERE id = 1;", (now_ts,))
             conn.commit()
 
+    def skip_foreign_rows(self, device_id: str, child_id: int) -> int:
+        """
+        Sự kiện / yêu cầu ghi trước khi ghép đôi (dev_local) hoặc của lần ghép đôi cũ không bao giờ được server nhận
+        (HTTP 403 cho cả lô). Đánh dấu đã xử lý để không kẹt hàng đợi; dữ liệu vẫn còn cho báo cáo trên máy.
+        """
+        skipped = 0
+        with self._connect() as conn:
+            for table in ("offline_events", "offline_requests"):
+                skipped += conn.execute(
+                    f"UPDATE {table} SET synced = 1 WHERE synced = 0 AND (device_id != ? OR child_id != ?);",
+                    (str(device_id), int(child_id)),
+                ).rowcount
+            conn.commit()
+        return skipped
+
     def get_unsynced_events(self, limit: int = 100) -> List[Dict[str, Any]]:
         """Lấy lô sự kiện chưa đồng bộ để gửi lên `/api/v1/events/batch`."""
         with self._connect() as conn:

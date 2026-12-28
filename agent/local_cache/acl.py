@@ -45,7 +45,7 @@ def enforce_directory_acl_windows(dir_path: str, strict: bool = False, public_su
     for cmd in commands:
         try:
             # errors="replace": icacls in đường dẫn theo bảng mã ANSI (VD "giáo trình"); với PYTHONUTF8=1 sẽ lỗi giải mã
-            res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=15)
+            res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             ok = ok and res.returncode == 0
         except Exception:
             logger.exception("icacls thất bại: %s", cmd)
