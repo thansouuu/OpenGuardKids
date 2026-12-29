@@ -4,6 +4,16 @@ Demo chạy bằng dòng lệnh. Video đi theo một câu chuyện: phụ huynh
 
 Ký hiệu: **[BB]** bắt buộc theo đề · **[NC]** nên có · **[CT]** điểm cộng · **[MR]** nhóm làm thêm.
 
+## Phân công trình bày
+
+Mỗi người thuyết trình và trả lời câu hỏi cho các cảnh mang tên mình. Bảng này là phân công cho buổi demo; phần ai viết mã nào xem ở nhật ký sử dụng AI.
+
+| Người trình bày | Cảnh | Phần mạng phải nắm |
+|---|---|---|
+| **Hứa Phước Duy** | 5, 7, 8, 11 | Phân giải DNS cục bộ (cổng 53), SafeSearch, chặn DoH bằng tường lửa, phát hiện VPN, proxy, đổi DNS, gửi bù khi mất mạng |
+| **Huỳnh Hải Đăng** | 3, 9, 12, 13, 15 | HTTPS và ghim chứng chỉ, ghép đôi, REST API, lệnh điều khiển qua WebSocket, bảo vệ tài khoản |
+| **Trương Lâm Thành Danh** | 1, 2, 4, 6, 10, 14 | Sơ đồ mạng và các cổng (53, 8443, 5173, IPC 127.0.0.1:18153), đường đi của một yêu cầu từ máy con lên phụ huynh, trả lại DNS khi agent dừng |
+
 ## 0. Chuẩn bị trước khi quay
 
 **Bố trí:** laptop chạy máy chủ và web (phụ huynh). Máy ảo Windows chạy agent và cửa sổ trẻ (máy của trẻ). Ghép hai màn hình cạnh nhau, gắn nhãn "Phụ huynh" và "Máy của con" để người xem không lẫn.
@@ -61,21 +71,21 @@ python -m tray_ui.Desktop_ui.desktop_ui
 
 ## Phần I. Bài toán và cách nhóm giải quyết
 
-### Cảnh 1. Mở đầu
+### Cảnh 1. Mở đầu — Danh
 
 **Màn hình:** slide tên đề tài, ba thành viên, sáu nguyên tắc.
 
 **Lời thoại:**
 > Thưa thầy, con trẻ dùng máy tính để học, nhưng cũng rất dễ sa vào trò chơi hoặc gặp nội dung không phù hợp. Cấm hẳn thì không được, còn theo dõi lén thì làm mất lòng tin. Nhóm làm OpenGuard Kids theo hướng thứ ba: phụ huynh đặt giới hạn, còn trẻ biết rõ giới hạn đó, hiểu lý do và được lên tiếng. Suốt video, mong thầy để ý một điều: mỗi khi hệ thống chặn hay khóa, trẻ đều được cho biết vì sao.
 
-### Cảnh 2. Kiến trúc
+### Cảnh 2. Kiến trúc — Danh
 
 **Màn hình:** sơ đồ kiến trúc trong báo cáo.
 
 **Lời thoại:**
 > Hệ thống có hai phía. Trên máy của con có một agent chạy nền, lo đếm giờ, chặn ứng dụng, lọc web, và một cửa sổ để con xem. Phía phụ huynh là máy chủ FastAPI cùng trang web React. Hai phía chỉ nói chuyện qua mạng, nên phụ huynh quản lý được mà không cần ngồi vào máy con.
 
-### Cảnh 3. Kết nối an toàn và ghép đôi [BB]
+### Cảnh 3. Kết nối an toàn và ghép đôi [BB] — Đăng
 
 **Thao tác:**
 
@@ -88,7 +98,7 @@ python -m tray_ui.Desktop_ui.desktop_ui
 **Lời thoại:**
 > Trước khi quản lý được gì, phải trả lời câu hỏi: làm sao máy con biết đang nói chuyện với đúng máy chủ của bố mẹ? Mọi kết nối đều dùng HTTPS. Máy chủ đặt ở nhà nên nhóm dùng chứng chỉ tự ký, vì thế trình duyệt cảnh báo. Bù lại, agent ghim vân tay của chứng chỉ. Như thầy thấy, chỉ sai một ký tự là agent ngắt kết nối và không gửi gì đi. Vân tay đúng rồi, phụ huynh tạo mã ghép tám ký tự, dùng một lần, hết hạn sau mười phút, và phải tự tích đồng ý thu thập dữ liệu. Mật khẩu phụ huynh được băm bằng Argon2id, máy chủ không giữ mật khẩu gốc.
 
-### Cảnh 4. Con nhìn thấy gì [BB]
+### Cảnh 4. Con nhìn thấy gì [BB] — Danh
 
 **Thao tác:** chỉ biểu tượng khay → lướt cửa sổ trẻ: thời gian còn lại, hôm nay đã dùng gì, trang bị chặn, nhật ký đổi luật.
 
@@ -97,7 +107,7 @@ python -m tray_ui.Desktop_ui.desktop_ui
 
 ## Phần II. Giữ con an toàn
 
-### Cảnh 5. Lọc web [BB] [MR]
+### Cảnh 5. Lọc web [BB] [MR] — Duy
 
 **Thao tác:**
 
@@ -110,14 +120,14 @@ python -m tray_ui.Desktop_ui.desktop_ui
 **Lời thoại:**
 > Để lọc web mà không đọc nội dung con xem, agent tự làm máy phân giải tên miền ngay trên máy. Trang xấu được trỏ về một trang giải thích, công cụ tìm kiếm bị ép bật tìm kiếm an toàn. Phụ huynh tự chặn thêm và viết lý do, lời ấy hiện đúng trên máy con. Ngược lại, có những trang không ai được chặn, như cổng chính phủ hay tổng đài bảo vệ trẻ em 111, vì an toàn của trẻ đứng trên mọi luật. Bộ phân loại có 267 mục, khi thử chặn đủ 50 trên 50 tên miền và không chặn nhầm trang nào trong 20 trang học tập. Trình duyệt có thể gửi DNS mã hóa để đi vòng, nên nhóm chặn luôn đường đó bằng tường lửa Windows.
 
-### Cảnh 6. Khi con không đồng ý [BB]
+### Cảnh 6. Khi con không đồng ý [BB] — Danh
 
 **Thao tác:** máy con mở `facebook.com` (bị chặn mặc định) → cửa sổ trẻ, bấm **Con nghĩ trang này bị chặn nhầm**, ghi lý do → web duyệt kèm lời nhắn → máy con mở được → trang yêu cầu trên web, bấm **Sửa lý do**, đổi lời nhắn → máy con thấy lời mới.
 
 **Lời thoại:**
 > Bộ lọc nào cũng có lúc sai, hoặc con có lý do chính đáng. Con không phải tìm cách lách mà gửi yêu cầu ngay trên máy. Bố mẹ đồng ý hay từ chối đều kèm một lời nhắn, viết chưa rõ thì sửa lại được. Điều nhóm muốn là biến việc chặn thành một cuộc trao đổi.
 
-### Cảnh 7. Kiểm soát ứng dụng [BB] [NC]
+### Cảnh 7. Kiểm soát ứng dụng [BB] [NC] — Duy
 
 **Thao tác:**
 
@@ -129,7 +139,7 @@ python -m tray_ui.Desktop_ui.desktop_ui
 
 ## Phần III. Thời gian dùng máy
 
-### Cảnh 8. Hạn mức và xin thêm giờ [BB]
+### Cảnh 8. Hạn mức và xin thêm giờ [BB] — Duy
 
 **Thao tác:**
 
@@ -141,7 +151,7 @@ python -m tray_ui.Desktop_ui.desktop_ui
 **Lời thoại:**
 > Bây giờ đến thời gian. Agent chỉ tính lúc con thật sự dùng, khóa màn hình hay bỏ máy quá năm phút thì không tính, sai số khoảng 9,5 giây mỗi giờ. Gần hết giờ, con được báo trước ở mốc 10, 5 và 1 phút, rồi còn thêm 60 giây để lưu bài. Nhóm không muốn máy tắt ngang làm con mất bài. Cần thêm giờ thì con xin, bố mẹ duyệt từ xa.
 
-### Cảnh 9. Lịch tuần và điều khiển từ xa [BB]
+### Cảnh 9. Lịch tuần và điều khiển từ xa [BB] — Đăng
 
 **Thao tác:**
 
@@ -153,7 +163,7 @@ python -m tray_ui.Desktop_ui.desktop_ui
 **Lời thoại:**
 > Ngoài tổng số giờ, gia đình còn cần khung giờ, ví dụ khuya thì không dùng máy. Phụ huynh tô lên lịch tuần, đến giờ là máy khóa, đo được sau 2,16 giây. Nếu hôm đó con cần làm bài gấp, bố mẹ cộng 15 phút là mở được, hết 15 phút lại khóa theo lịch. Bố mẹ cũng khóa hoặc mở ngay được, lệnh tới máy sau khoảng một giây. Còn nếu con chỉnh lùi đồng hồ để kiếm thêm giờ thì không ăn thua, vì agent không tin đồng hồ Windows mà còn đối chiếu với máy chủ.
 
-### Cảnh 10. Giúp con tự quản [CT] [MR]
+### Cảnh 10. Giúp con tự quản [CT] [MR] — Danh
 
 **Thao tác:**
 
@@ -168,7 +178,7 @@ python -m tray_ui.Desktop_ui.desktop_ui
 
 ## Phần IV. Khi có sự cố, và bảo vệ dữ liệu
 
-### Cảnh 11. Mất mạng và lách luật [BB] [MR]
+### Cảnh 11. Mất mạng và lách luật [BB] [MR] — Duy
 
 **Thao tác:**
 
@@ -178,14 +188,14 @@ python -m tray_ui.Desktop_ui.desktop_ui
 **Lời thoại:**
 > Thực tế mạng sẽ rớt, và trẻ sẽ tìm kẽ hở. Mất mạng, máy con vẫn giữ luật đã lưu và xếp hàng số liệu, có mạng lại thì gửi bù, không đếm trùng. Mất quá bảy ngày, máy vào chế độ an toàn: vẫn học được, giải trí bị giới hạn. Với các cách lách như VPN, proxy, đổi DNS, agent phát hiện và báo cho cả hai bên, không lén gỡ, vì xử lý thế nào là chuyện của gia đình. Cảnh báo tài khoản quản trị thầy thấy ở đây là thật, do máy ảo đang dùng tài khoản đó để demo.
 
-### Cảnh 12. Phụ huynh xem lại [BB] [MR]
+### Cảnh 12. Phụ huynh xem lại [BB] [MR] — Đăng
 
 **Thao tác:** web xem biểu đồ ngày và tuần, ứng dụng và tên miền dùng nhiều, số lần chặn → phần gợi ý → nhật ký đổi luật → **xuất CSV**, **in PDF** → mở web trên điện thoại `https://IP_LAPTOP:5173` → `python tools\demo_api.py <email> them-con "Bé Na"` → `python tools\demo_api.py <email> thiet-bi`.
 
 **Lời thoại:**
 > Cuối tuần bố mẹ cần một bức tranh chung, không phải từng cú bấm chuột. Báo cáo cho biết con dùng gì nhiều, bị chặn bao nhiêu lần, kèm gợi ý chỉnh luật theo quy tắc cố định, không dùng AI. Mỗi lần đổi luật đều ghi lại ai đổi, lúc nào, từ đâu. Trang web xem được trên điện thoại, và một phụ huynh quản lý được nhiều con, mỗi con nhiều máy.
 
-### Cảnh 13. Bảo vệ tài khoản [BB] [CT] [MR]
+### Cảnh 13. Bảo vệ tài khoản [BB] [CT] [MR] — Đăng
 
 **Thao tác:**
 
@@ -197,7 +207,7 @@ python -m tray_ui.Desktop_ui.desktop_ui
 **Lời thoại:**
 > Ai chiếm được tài khoản bố mẹ thì điều khiển được máy con, nên nhóm khóa tài khoản sau năm lần sai. Quản trị viên mở khóa được nhưng không đọc được dữ liệu của trẻ. Phụ huynh bật thêm xác thực hai lớp. Quên mật khẩu thì máy chủ gửi thư thật, liên kết dùng một lần trong 30 phút, và vẫn phải nhập mã hai lớp, để đặt lại mật khẩu không thành cửa sau.
 
-### Cảnh 14. Dữ liệu của con [BB]
+### Cảnh 14. Dữ liệu của con [BB] — Danh
 
 **Thao tác:**
 
@@ -209,7 +219,7 @@ python -m tray_ui.Desktop_ui.desktop_ui
 **Lời thoại:**
 > Đây là dữ liệu của trẻ em nên nhóm thu càng ít càng tốt: không lưu địa chỉ trang đầy đủ, phím gõ hay ảnh màn hình. Dữ liệu trên máy được mã hóa, tự xóa sau 90 ngày, và phụ huynh xóa ngay được. Phần mềm cũng không chạy ẩn: tắt cửa sổ của con thì agent tự dừng và trả mạng về như cũ. Gỡ thiết bị thì con được báo rõ.
 
-### Cảnh 15. Kết
+### Cảnh 15. Kết — Đăng
 
 **Màn hình:** thư mục `tools\installer` → Task Manager, mức bộ nhớ của agent → chạy `python tests\test_agent_fixes.py` → bảng nghiệm thu trong báo cáo.
 
