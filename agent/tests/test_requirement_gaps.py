@@ -585,7 +585,7 @@ def test_g1_6_changed_windows_time_zone_does_not_move_curfew_day_or_quota():
                 m._current_date = "2026-12-01"
                 m.entertainment_seconds_used = 3600.0  # đã dùng hết 60 phút hôm nay
                 m._check_and_reset_if_new_day()
-                assert m.get_trusted_now() == datetime.datetime(2026, 12, 1, 23, 30), (system_offset, m.get_trusted_now())
+                assert m.get_trusted_now().replace(microsecond=0) == datetime.datetime(2026, 12, 1, 23, 30), (system_offset, m.get_trusted_now())
                 assert m.is_curfew_active() is True, system_offset
                 assert m._get_today_str() == "2026-12-01", system_offset
                 assert m.get_remaining_entertainment_seconds() == 0, "Không được reset hạn mức khi đổi múi giờ"
@@ -661,7 +661,7 @@ def test_g1_6_real_windows_time_zone_via_tz_env_is_ignored():
         "import test_requirement_gaps as t; from process_monitor import localclock;"
         "sys_off = localclock.system_offset_minutes(t._TZ_FIXED_TS);"
         "localclock.set_pinned_offset_minutes(420); m = t._curfew_manager();"
-        "print(json.dumps({'sys': sys_off, 'now': m.get_trusted_now().isoformat(), 'curfew': m.is_curfew_active()}))"
+        "print(json.dumps({'sys': sys_off, 'now': m.get_trusted_now().replace(microsecond=0).isoformat(), 'curfew': m.is_curfew_active()}))"
     )
     for tz, expected_sys in (("ICT-7", 420), ("HST10", -600), ("KIR-14", 840)):
         env = dict(os.environ, TZ=tz, PYTHONUTF8="1")

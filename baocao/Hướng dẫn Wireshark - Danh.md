@@ -1,6 +1,6 @@
 # Bài thực hành mạng cho Danh: bắt gói và kiểm chứng OpenGuard Kids
 
-Làm trên máy ảo (máy của trẻ), máy chủ chạy trên laptop. Khởi động hệ thống theo mục 0 của `KichBan_Demo_OpenGuardKids.md`. Cài Wireshark kèm Npcap và chọn hỗ trợ bắt gói loopback.
+Làm trên máy ảo (máy của trẻ), máy chủ chạy trên laptop. Khởi động hệ thống theo mục 0 của `Kịch bản demo OpenGuardKids.md`. Cài Wireshark kèm Npcap và chọn hỗ trợ bắt gói loopback.
 
 Mỗi bài lưu lại: tệp `.pcapng`, ảnh chụp màn hình, và 2–3 câu tự giải thích. Kết quả khác với "Cần thấy" thì ghi đúng cái mình thấy.
 

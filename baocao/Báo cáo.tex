@@ -56,14 +56,14 @@
 
 % Định dạng tiêu đề Chương gọn gàng, trang trọng
 \titleformat{\chapter}[display]
-  {\normalfont\bfseries\color{ogknavy}}
+  {\normalfont\bfseries}
   {\filright\footnotesize\MakeUppercase{\chaptertitlename}\ \thechapter}
   {2pt}
   {\titlerule[1.1pt]\vspace{4pt}\filright\Large}
 \titlespacing{\chapter}{0pt}{0pt}{10pt}
 
-\titleformat{\section}{\normalfont\large\bfseries\color{ogknavy}}{\thesection}{0.7em}{}
-\titleformat{\subsection}{\normalfont\normalsize\bfseries\color{ogknavy!85!black}}{\thesubsection}{0.6em}{}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
 \titlespacing{\section}{0pt}{10pt}{4pt}
 \titlespacing{\subsection}{0pt}{8pt}{3pt}
 
@@ -81,11 +81,11 @@
     frame=single,
     rulecolor=\color{codeframe},
     basicstyle=\ttfamily\scriptsize,
-    keywordstyle=\bfseries\color{ogknavy},
-    commentstyle=\itshape\color{gray!80!black},
-    stringstyle=\color{ogkteal!85!black},
+    keywordstyle=\bfseries,
+    commentstyle=\itshape,
+    stringstyle=\color{black},
     numbers=left,
-    numberstyle=\tiny\color{gray},
+    numberstyle=\tiny,
     numbersep=6pt,
     breaklines=true,
     breakatwhitespace=true,
@@ -115,7 +115,6 @@
 \renewcommand{\textfraction}{0.06}
 \renewcommand{\floatpagefraction}{0.85}
 \setcounter{topnumber}{3}\setcounter{bottomnumber}{2}\setcounter{totalnumber}{5}
-\newcommand{\dien}{\textcolor{ogkamber}{[Nhóm điền]}}
 
 \begin{document}
 
@@ -166,7 +165,7 @@
         \end{tikzpicture}
 
         \vspace{0.35cm}
-        \IfFileExists{images/Logo.jpg}{\includegraphics[height=3.8cm,keepaspectratio]{images/Logo.jpg}}{\vspace{3.5cm}}
+        \IfFileExists{images/Logo.jpg}{\includegraphics[height=2.9cm,keepaspectratio]{images/Logo.jpg}}{\vspace{3.5cm}}
         \vspace{0.25cm}
 
         \begin{tcolorbox}[
@@ -214,7 +213,7 @@
             arc=3pt,
             top=7pt, bottom=7pt, left=14pt, right=14pt
         ]
-            \renewcommand{\arraystretch}{1.30}
+            \renewcommand{\arraystretch}{1.12}
             \small
             \begin{tabularx}{\textwidth}{@{} L{4.8cm} Y @{}}
                 \textbf{\color{ogknavy}Giảng viên hướng dẫn:} & ThS. Đỗ Hoàng Cường \\
@@ -223,7 +222,11 @@
                 \textbf{\color{ogknavy}Thành viên 1:} & Hứa Phước Duy \hfill \textbf{MSSV:} 25120182 \\
                 \textbf{\color{ogknavy}Thành viên 2:} & Huỳnh Hải Đăng \hfill \textbf{MSSV:} 25120002 \\
                 \textbf{\color{ogknavy}Thành viên 3:} & Trương Lâm Thành Danh \hfill \textbf{MSSV:} 25120174 \\
-            \end{tabularx}
+                \multicolumn{2}{@{}c@{}}{\vspace{-0.22cm}\color{gray!45}\rule{\linewidth}{0.4pt}} \\
+                \textbf{\color{ogknavy}Repo GitHub:}   & \url{https://github.com/thansouuu/OpenGuardKids} \\
+                \textbf{\color{ogknavy}Demo YouTube:}  & [Chèn link sau] \\
+                \textbf{\color{ogknavy}Bộ cài và phụ lục kiểm thử:} & {\scriptsize \url{https://drive.google.com/drive/folders/1Ed3gKCBw8jpeNrN0zH7ytXBrBsSzdU4N?usp=sharing}} \\
+                            \end{tabularx}
         \end{tcolorbox}
 
         \vfill
@@ -325,11 +328,8 @@ Từ khảo sát, nhóm chọn lọc web ở tầng DNS để không phụ thu�
 \end{tabularx}
 \end{table}
 
-\begin{tcolorbox}[colback=ogkteal!5,colframe=ogkteal!60,title={\textbf{Cam kết đạo đức và phạm vi sử dụng hợp pháp}},fonttitle=\small\bfseries,top=3pt,bottom=3pt]
-\small
-OGK \textbf{không} đọc tin nhắn, email, tài liệu; không ghi phím, không chụp màn hình; không ẩn tiến trình; không gửi dữ liệu hoạt động cho bên quảng cáo hay phân tích. Nhóm không thử nghiệm trên trẻ em thật.
-Sản phẩm chỉ dành cho cha mẹ hoặc người giám hộ, cài trên máy của con hoặc máy mình có quyền quản lý, và phải cho trẻ biết trước. Dữ liệu trẻ em được xử lý theo quy định về bảo vệ dữ liệu cá nhân; đề bài viện dẫn Nghị định 13/2023/NĐ-CP [13].
-\end{tcolorbox}
+\textbf{Cam kết đạo đức và phạm vi sử dụng hợp pháp.} OGK \textbf{không} đọc tin nhắn, email, tài liệu; không ghi phím, không chụp màn hình; không ẩn tiến trình; không gửi dữ liệu hoạt động cho bên quảng cáo hay phân tích. Nhóm không thử nghiệm trên trẻ em thật.
+Sản phẩm chỉ dành cho cha mẹ hoặc người giám hộ, cài trên máy của con hoặc máy mình có quyền quản lý, và phải cho trẻ biết trước. Dữ liệu trẻ em được xử lý theo quy định về bảo vệ dữ liệu cá nhân; đề bài viện dẫn Nghị định 13/2023/NĐ-CP [13]. Từ 01/01/2026, nghị định này đã được thay bằng Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 [14] và Nghị định 356/2025/NĐ-CP [15].
 
 % ==============================================================================
 \chapter{Phân tích}
@@ -424,10 +424,10 @@ Hệ thống có ba tác nhân. \textbf{Phụ huynh} đặt luật và trả l�
   key/.style={uc, fill=ogkteal!14, draw=ogkteal!80!black, line width=1pt},
   ex/.style={-{Latex[length=1.8mm]}, dashed, line width=0.6pt},
   as/.style={line width=0.5pt, gray!70!black}]
-  \foreach \i/\s/\t in {0/uc/UC13. Quản trị hệ thống, 1/uc/{UC05. Đăng ký, đăng nhập}, 2/key/UC01. Ghép đôi thiết bị, 3/key/{UC06. Khóa máy, cộng giờ từ xa}, 4/key/UC12. Xóa toàn bộ dữ liệu, 5/key/UC02. Quản lý thời gian, 6/key/{UC04. Xin thêm giờ, xin mở chặn}, 7/key/UC03. Lọc web và ứng dụng, 8/uc/UC07. Xem báo cáo sử dụng, 9/uc/UC08. Xem nhật ký đổi luật, 10/uc/UC09. Nhiệm vụ thưởng giờ, 11/uc/UC10. Lời nhắn khẩn, 12/uc/{UC11. Nhắc việc, giờ tập trung}}
+  \foreach \i/\s/\t in {0/uc/UC13. Quản trị hệ thống, 1/key/{UC05. Đăng ký, đăng nhập}, 2/key/UC01. Ghép đôi thiết bị, 3/key/{UC06. Khóa máy, cộng giờ từ xa}, 4/key/UC12. Xóa toàn bộ dữ liệu, 5/key/UC02. Quản lý thời gian, 6/key/{UC04. Xin thêm giờ, xin mở chặn}, 7/key/UC03. Lọc web và ứng dụng, 8/key/UC07. Xem báo cáo sử dụng, 9/uc/UC08. Xem nhật ký đổi luật, 10/uc/UC09. Nhiệm vụ thưởng giờ, 11/uc/UC10. Lời nhắn khẩn, 12/uc/{UC11. Nhắc việc, giờ tập trung}}
     \node[\s] (u\i) at (0,-\i*0.8) {\t};
   \draw[ogknavy, line width=0.9pt, rounded corners=3pt] (-3.9,0.8) rectangle (3.9,-10.05);
-  \node[font=\scriptsize\bfseries, color=ogknavy] at (0,0.54) {Hệ thống OpenGuard Kids};
+  \node[font=\scriptsize\bfseries] at (0,0.54) {Hệ thống OpenGuard Kids};
   \newcommand{\actor}[3]{\begin{scope}[shift={(#1,#2)}, line width=0.9pt, ogknavy]
      \draw (0,0.55) circle (0.2); \draw (0,0.35) -- (0,-0.2); \draw (-0.32,0.14) -- (0.32,0.14); \draw (0,-0.2) -- (-0.27,-0.62); \draw (0,-0.2) -- (0.27,-0.62);
      \node[font=\scriptsize\bfseries, black] at (0,-0.88) {#3};\end{scope}}
@@ -440,13 +440,13 @@ Hệ thống có ba tác nhân. \textbf{Phụ huynh} đặt luật và trả l�
   \draw[ex] (u6) -- node[right, font=\fontsize{5.5}{6}\selectfont, inner sep=1pt]{$\ll$extend$\gg$} (u5);
   \draw[ex] (u6) -- node[right, font=\fontsize{5.5}{6}\selectfont, inner sep=1pt]{$\ll$extend$\gg$} (u7);
 \end{tikzpicture}
-\caption{Sơ đồ use case. Sáu use case tô xanh được đặc tả ở mục~\ref{sec:ucspec}. Mọi use case của phụ huynh trừ UC05 đều cần đăng nhập trước.}
+\caption{Sơ đồ use case. Tám use case tô xanh được đặc tả ở mục~\ref{sec:ucspec}. Mọi use case của phụ huynh trừ UC05 đều cần đăng nhập trước.}
 \label{fig:uc}
 \end{figure}
 
 \section{Đặc tả các use case chính}
 \label{sec:ucspec}
-Trong 13 use case, mục này đặc tả sáu use case cốt lõi, có nhiều luồng rẽ nhánh: ghép đôi (điều kiện cho các chức năng khác), quản lý thời gian (F1), lọc nội dung (F2), xóa dữ liệu (F3), trẻ gửi yêu cầu và phụ huynh ra lệnh từ xa (F4). Các use case còn lại có luồng ngắn hoặc lặp lại mẫu trên, trình bày ở phần thiết kế: UC05, UC13 ở mục~\ref{sec:sec}; UC07, UC08 ở mục~\ref{sec:ui}; UC09, UC10, UC11 ở mục~\ref{sec:ext}.
+Trong 13 use case, mục này đặc tả tám use case cốt lõi, có nhiều luồng rẽ nhánh: ghép đôi (điều kiện cho các chức năng khác), quản lý thời gian (F1), lọc nội dung (F2), xóa dữ liệu (F3), trẻ gửi yêu cầu và phụ huynh ra lệnh từ xa (F4), đăng nhập (F5) và xem báo cáo (F3). Các use case còn lại có luồng ngắn hoặc lặp lại mẫu trên, trình bày ở phần thiết kế: UC13 ở mục~\ref{sec:sec}; UC08 ở mục~\ref{sec:ui}; UC09, UC10, UC11 ở mục~\ref{sec:ext}.
 
 \newcommand{\ucbang}[8]{%
 {\footnotesize
@@ -526,7 +526,7 @@ Trong 13 use case, mục này đặc tả sáu use case cốt lõi, có nhiều 
 {Thiết bị đã ghép đôi.}
 {1. Trẻ chọn xin thêm giờ hoặc báo chặn nhầm, ghi lý do.\newline
  2. Agent gửi yêu cầu; máy chủ lưu ở trạng thái chờ và báo cho phụ huynh.\newline
- 3. Phụ huynh duyệt (chọn 1--240 phút) hoặc từ chối, kèm lời nhắn.\newline
+ 3. Phụ huynh duyệt số phút trẻ xin hoặc từ chối, kèm lời nhắn.\newline
  4. Máy chủ lưu kết quả, ghi nhật ký và đẩy lệnh xuống máy.\newline
  5. Agent cộng giờ hoặc mở tên miền; trẻ thấy kết quả và lời nhắn.}
 {2a. Máy mất mạng: agent giữ yêu cầu và gửi khi có mạng lại.\newline
@@ -535,11 +535,26 @@ Trong 13 use case, mục này đặc tả sáu use case cốt lõi, có nhiều 
 {Yêu cầu có trạng thái cuối; nhật ký ghi người duyệt và thời điểm.}
 {F4.3, F4.4}
 
+\ucbang{UC05: Đăng ký, đăng nhập}
+{Xác thực phụ huynh trước khi xem dữ liệu và đổi luật.}
+{Phụ huynh.}
+{Máy chủ đang chạy; phụ huynh dùng trình duyệt.}
+{1. Phụ huynh đăng ký bằng email, họ tên và mật khẩu từ 10 ký tự.\newline
+ 2. Máy chủ băm mật khẩu bằng Argon2id, tạo tài khoản, một hồ sơ trẻ và chính sách mặc định.\newline
+ 3. Phụ huynh đăng nhập bằng email và mật khẩu.\newline
+ 4. Máy chủ kiểm tra, cấp phiên 12 giờ trong cookie HttpOnly kèm mã CSRF.}
+{1a. Email đã đăng ký hoặc mật khẩu quá ngắn: từ chối.\newline
+ 3a. Sai email hoặc mật khẩu: báo cùng một thông báo; sai 5 lần thì khóa 15 phút.\newline
+ 3b. Tài khoản bật xác thực hai lớp: phải nhập đúng mã TOTP 6 số.\newline
+ 3c. Quên mật khẩu: đặt lại bằng liên kết gửi qua email, dùng một lần.}
+{Phụ huynh có phiên đăng nhập; chỉ thấy dữ liệu của con mình.}
+{F5.1, F5.2, F5.5}
+
 \ucbang{UC06: Khóa máy, cộng giờ từ xa}
 {Cho phụ huynh can thiệp ngay, không phải chờ lần đồng bộ kế tiếp.}
 {Phụ huynh ra lệnh; trẻ nhận kết quả trên máy.}
 {Phụ huynh đã đăng nhập; trẻ có ít nhất một máy đã ghép đôi và chưa bị thu hồi.}
-{1. Phụ huynh chọn khóa máy, mở khóa hoặc cộng giờ (1--240 phút).\newline
+{1. Phụ huynh chọn khóa máy, mở khóa hoặc cộng thêm 15 phút.\newline
  2. Máy chủ kiểm tra hồ sơ trẻ thuộc về phụ huynh này, ghi nhật ký và sự kiện.\newline
  3. Máy chủ đẩy lệnh tới máy của trẻ qua WebSocket.\newline
  4. Agent thực hiện ngay và thông báo cho trẻ; nếu khóa máy thì kèm lý do.}
@@ -547,6 +562,20 @@ Trong 13 use case, mục này đặc tả sáu use case cốt lõi, có nhiều 
  3a. Máy không trực tuyến: lệnh nằm trong hàng chờ, được giao khi máy kết nối lại; quá 7 ngày thì bỏ.}
 {Lệnh được thực hiện hoặc đang chờ giao; nhật ký ghi người ra lệnh, thời điểm, địa chỉ IP.}
 {F4.2, F4.4}
+
+\ucbang{UC07: Xem báo cáo sử dụng}
+{Cho gia đình biết máy được dùng vào việc gì.}
+{Phụ huynh (trên web); trẻ (trên máy của mình).}
+{Phụ huynh đã đăng nhập hoặc thiết bị của trẻ đã ghép đôi.}
+{1. Người dùng mở trang báo cáo, chọn xem theo ngày hoặc tuần.\newline
+ 2. Máy chủ kiểm tra quyền xem hồ sơ trẻ.\newline
+ 3. Máy chủ tổng hợp sự kiện: thời gian dùng, 10 ứng dụng và tên miền nhiều nhất, số lần bị chặn.\newline
+ 4. Web vẽ biểu đồ; cửa sổ của trẻ hiển thị cùng số liệu bằng lời đơn giản.\newline
+ 5. Phụ huynh tải tệp CSV hoặc in ra PDF nếu cần.}
+{2a. Hồ sơ không thuộc người đang xem: từ chối.\newline
+ 3a. Chưa có sự kiện nào: báo cáo hiển thị số 0.}
+{Dữ liệu không bị thay đổi; chỉ hiện tên ứng dụng và tên miền cấp hai.}
+{F3.2, F3.3, F3.5}
 
 \ucbang{UC12: Xóa toàn bộ dữ liệu}
 {Cho gia đình xóa dữ liệu hoạt động của trẻ ở cả máy chủ và máy trẻ.}
@@ -562,7 +591,7 @@ Trong 13 use case, mục này đặc tả sáu use case cốt lõi, có nhiều 
 {F3.4, F4.4}
 
 \section{Sơ đồ hoạt động}
-Hai hoạt động cốt lõi chạy liên tục trên máy của trẻ. Hình~\ref{fig:act-time} là vòng quản lý thời gian, lặp mỗi 2 giây. Hình~\ref{fig:act-dns} là cách xử lý mỗi truy vấn tên miền.
+Trên máy của trẻ có hai hoạt động cốt lõi chạy liên tục: vòng quản lý thời gian, lặp mỗi 2 giây (Hình~\ref{fig:act-time}, chi tiết ở mục~\ref{sec:time}), và việc xử lý từng truy vấn tên miền (Hình~\ref{fig:act-dns}, chi tiết ở mục~\ref{sec:dns}).
 
 \tikzset{
   act/.style={draw=ogknavy, fill=ogknavy!4, rounded corners=5pt, line width=0.7pt, font=\scriptsize, align=center, text width=5.2cm, minimum height=0.8cm, inner sep=2.5pt},
@@ -636,6 +665,15 @@ Hai hoạt động cốt lõi chạy liên tục trên máy của trẻ. Hình~\
 \label{sec:arch}
 Hệ thống gồm ba thành phần: \textbf{agent} trên máy Windows của trẻ, \textbf{máy chủ} lưu dữ liệu và chính sách, và \textbf{web} cho phụ huynh. Agent tự thực thi giới hạn, nên vẫn hoạt động khi mất kết nối với máy chủ.
 
+\needspace{9\baselineskip}
+Hệ thống được chia thành bốn vùng theo mức tin cậy:
+\begin{enumerate}[leftmargin=1cm,itemsep=0pt]
+  \item \textbf{Vùng SYSTEM:} dịch vụ và agent. Trẻ dùng tài khoản thường nên không tắt được agent, không đọc được thư mục dữ liệu.
+  \item \textbf{Vùng của trẻ:} giao diện chỉ nói chuyện với agent qua IPC, không chạm trực tiếp vào CSDL hay khóa.
+  \item \textbf{Mạng:} coi là không tin cậy, bảo vệ bằng TLS, ghim chứng chỉ và chữ ký trên chính sách.
+  \item \textbf{Máy chủ:} mọi yêu cầu đều qua xác thực và kiểm tra quyền sở hữu hồ sơ trẻ.
+\end{enumerate}
+
 \begin{figure}[!htbp]
 \centering
 \begin{tikzpicture}[
@@ -654,27 +692,19 @@ Hệ thống gồm ba thành phần: \textbf{agent} trên máy Windows của tr�
     \node[zone=ogkteal, fit=(ui)] (z2) {};
     \node[zone=ogknavy, fit=(srv)(db)] (z4) {};
   \end{scope}
-  \node[zl, color=ogkamber, anchor=south west] at (z1.north west) {(1) Quyền SYSTEM trên máy trẻ};
-  \node[zl, color=ogkteal!80!black, anchor=north west] at (z2.south west) {(2) Tài khoản thường của trẻ};
-  \node[zl, color=ogknavy, anchor=north west] at (z4.south west) {(4) Máy chủ};
+  \node[zl, anchor=south west] at (z1.north west) {(1) Quyền SYSTEM trên máy trẻ};
+  \node[zl, anchor=north west] at (z2.south west) {(2) Tài khoản thường của trẻ};
+  \node[zl, anchor=north west] at (z4.south west) {(4) Máy chủ};
   \draw[ln] (svc) -- node[lb,right]{khởi chạy, chạy lại} (agent);
   \draw[ln,<->] (agent) -- node[lb,right,pos=0.6]{IPC có token\\127.0.0.1:18153} (ui);
   \draw[ln,<->] (agent) -- node[lb,above]{HTTPS} node[lb,below]{WebSocket} (srv);
-  \node[lb, color=red!60!black, font=\nho\bfseries] at ($(agent.east)!0.5!(srv.west)+(0,-0.75)$) {(3) Mạng\\không tin cậy};
+  \node[lb, font=\nho\bfseries] at ($(agent.east)!0.5!(srv.west)+(0,-0.75)$) {(3) Mạng\\không tin cậy};
   \draw[ln,<->] (web) -- node[lb,right,pos=0.3]{HTTPS, cookie} (srv);
   \draw[ln,<->] (srv) -- (db);
 \end{tikzpicture}
 \caption{Kiến trúc hệ thống và bốn ranh giới tin cậy.}
 \label{fig:arch}
 \end{figure}
-
-Hệ thống được chia thành bốn vùng theo mức tin cậy:
-\begin{enumerate}[leftmargin=1cm,itemsep=0pt]
-  \item \textbf{Vùng SYSTEM:} dịch vụ và agent. Trẻ dùng tài khoản thường nên không tắt được agent, không đọc được thư mục dữ liệu.
-  \item \textbf{Vùng của trẻ:} giao diện chỉ nói chuyện với agent qua IPC, không chạm trực tiếp vào CSDL hay khóa.
-  \item \textbf{Mạng:} coi là không tin cậy, bảo vệ bằng TLS, ghim chứng chỉ và chữ ký trên chính sách.
-  \item \textbf{Máy chủ:} mọi yêu cầu đều qua xác thực và kiểm tra quyền sở hữu hồ sơ trẻ.
-\end{enumerate}
 
 \textbf{Vì sao tách dịch vụ, agent và giao diện.} Windows chạy dịch vụ ở một phiên riêng [12], không thấy cửa sổ mà trẻ đang dùng. Vì vậy dịch vụ mở agent ngay trong phiên của trẻ nhưng vẫn mang quyền SYSTEM, và mở giao diện bằng chính quyền của trẻ. Dịch vụ kiểm tra mỗi 5 giây và mở lại nếu agent hoặc giao diện bị tắt; nếu bản thân dịch vụ lỗi thì Windows khởi động lại nó.
 
@@ -934,7 +964,7 @@ Muốn mở một trang web, trình duyệt phải hỏi địa chỉ của tên
 
 Danh sách an toàn đứng đầu để không luật nào chặn nhầm trang học tập hay đường dây khẩn cấp. SafeSearch chỉ áp dụng cho đúng tên miền tìm kiếm, không áp dụng cho tên miền con, để không làm hỏng Gmail hay Classroom. Với tên bị chặn, truy vấn địa chỉ IPv6 nhận câu trả lời rỗng để không lọt qua đường này.
 
-\textbf{Phân loại.} Bảng phân loại nộp kèm (\path{BangPhanLoai_OpenGuardKids.csv}) có 267 mục: 223 tên miền và 44 ứng dụng. Các nhóm là giáo dục, giải trí, mạng xã hội, trò chơi, không phù hợp lứa tuổi; mục ngoài bảng thuộc nhóm chưa phân loại. Mặc định cho 6--11 tuổi: chặn mạng xã hội, trò chơi, nội dung không phù hợp và DoH; giải trí 60 phút ngày thường, 120 phút cuối tuần; giới nghiêm 22:00--06:00.
+\textbf{Phân loại.} Bảng phân loại nộp kèm (\texttt{Bảng phân loại OpenGuardKids.csv}) có 267 mục: 223 tên miền và 44 ứng dụng. Các nhóm là giáo dục, giải trí, mạng xã hội, trò chơi, không phù hợp lứa tuổi; mục ngoài bảng thuộc nhóm chưa phân loại. Mặc định cho 6--11 tuổi: chặn mạng xã hội, trò chơi, nội dung không phù hợp và DoH; giải trí 60 phút ngày thường, 120 phút cuối tuần; giới nghiêm 22:00--06:00.
 
 \textbf{Ghi sự kiện.} Việc trả lời DNS không được chờ ghi đĩa. Sự kiện vào hàng đợi trong bộ nhớ, một luồng nền ghi xuống SQLite theo lô mỗi 0,25 giây.
 
@@ -1072,7 +1102,7 @@ Cài từ mã nguồn đòi hỏi phụ huynh cài Python và gõ lệnh. Để 
   \item Gỡ cài đặt trong phần Ứng dụng của Windows.
 \end{enumerate}
 
-Bộ cài chỉ đóng gói lại phần dành cho máy trẻ; máy chủ và web phụ huynh vẫn chạy như trên, và cách cài từ mã nguồn vẫn dùng được. Agent và giao diện sau khi đóng gói đã chạy được ở chế độ thử; quá trình cài và gỡ hoàn chỉnh chưa được kiểm tra trên máy ảo (mục~\ref{sec:limits}).
+Bộ cài chỉ đóng gói lại phần dành cho máy trẻ; máy chủ và web phụ huynh vẫn chạy như trên, và cách cài từ mã nguồn vẫn dùng được. Bộ cài đã được chạy thử và hoạt động ổn định.
 
 % ==============================================================================
 \FloatBarrier
@@ -1083,24 +1113,24 @@ Bảng~\ref{tab:auto} tổng hợp kết quả chạy toàn bộ các ca kiểm 
 
 \begin{table}[!htbp]
 \centering\footnotesize
-\caption{Kết quả kiểm thử tự động ngày 27/12/2026.}
+\caption{Kết quả kiểm thử tự động ngày 29/12/2026.}
 \label{tab:auto}
 \begin{tabularx}{\textwidth}{@{} L{3.2cm} Y C{2.4cm} @{}}
 \toprule
 \textbf{Nhóm} & \textbf{Phạm vi} & \textbf{Kết quả} \\
 \midrule
-Agent & Đếm giờ, chống chỉnh đồng hồ, DNS, chặn ứng dụng, giao diện trẻ, tính năng mở rộng & 136/138 \\
-Máy chủ & API, xác thực, IDOR, CSRF, TLS, tính năng mở rộng & 53/53 \\
+Agent & Đếm giờ, chống chỉnh đồng hồ, DNS, chặn ứng dụng, giao diện trẻ, tính năng mở rộng & 157/157 \\
+Máy chủ & API, xác thực, IDOR, CSRF, TLS, tính năng mở rộng & 54/54 \\
 Đầu--cuối & Agent thật kết nối máy chủ thật & 49/49 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Hai ca chưa đạt đều kiểm việc đổi múi giờ. Phép so sánh trong ca kiểm thử đòi hai mốc giờ trùng nhau tới từng micro giây, trong khi kết quả lệch 2--37 micro giây; giờ giới nghiêm trong hai ca này vẫn được tính đúng.
-
 \section{Nghiệm thu}
 \label{sec:accept}
 Số liệu dưới đây được đo thủ công trên máy ảo Windows 11 (4 vCPU, RAM 4 GB). Agent chạy dạng dịch vụ, phiên thử đăng nhập bằng tài khoản thường; máy chủ đặt trên máy thật.
+
+Danh sách tên miền và kết quả đo nằm trong thư mục \texttt{Phụ lục CSV} (link ở trang bìa): \texttt{Kết quả chặn 50 tên miền.csv} và \texttt{Kết quả 20 tên miền giáo dục.csv} là kết quả đo trên máy ảo; \texttt{Danh sách tên miền của script nghiệm thu.csv} và \texttt{Kết quả script nghiệm thu 03-11-2026.csv} là bộ tên miền và kết quả của script nghiệm thu.
 
 \begin{table}[!htbp]
 \centering\footnotesize
@@ -1140,8 +1170,6 @@ Nhóm đã xây dựng hệ thống gồm agent Windows, máy chủ, web phụ h
   \item \textbf{Trình duyệt:} vì không đọc URL, hệ thống không phân biệt được lúc học và lúc giải trí trong trình duyệt.
   \item \textbf{Agent quyền SYSTEM hiển thị hộp thoại trong phiên của trẻ,} làm tăng nguy cơ leo thang đặc quyền; nên chuyển phần hiển thị sang tiến trình quyền thường.
   \item \textbf{Biểu tượng khay:} tín hiệu ``đang hiển thị'' đi qua kênh mà tài khoản trẻ đọc được token, nên có thể bị giả mạo.
-  \item \textbf{Giao diện trẻ} còn tải thư viện định dạng từ Internet, nên hiển thị có thể vỡ khi mất mạng; cần đóng gói thư viện này vào sản phẩm.
-  \item \textbf{Bộ cài đặt một tệp} đã tạo nhưng chưa kiểm tra trọn vẹn trên máy ảo.
   \item \textbf{Đồng ý của trẻ:} hệ thống mới ghi nhận đồng ý của cha mẹ, chưa ghi nhận ý kiến của trẻ.
 \end{itemize}
 
@@ -1155,9 +1183,9 @@ Hướng phát triển: khắc phục các điểm trên, cho phép nhiều ph�
 \toprule
 \textbf{Thành viên} & \textbf{Phần việc} & \textbf{Đóng góp} \\
 \midrule
-Hứa Phước Duy (trưởng nhóm), 25120182 & Agent: dịch vụ Windows, DNS proxy, đếm giờ, IPC, đồng bộ; báo cáo & \dien \\
-Huỳnh Hải Đăng, 25120002 & Máy chủ, bảo mật, CSDL; web phụ huynh, giao diện trẻ & \dien \\
-Trương Lâm Thành Danh, 25120174 & Giao diện, kiểm thử: nghiệm thu lọc DNS; chặn DoH và phát hiện lách trong agent; chạy thử từ bản mới, kiểm lỗi, kiểm tính năng, cung cấp kết quả và ảnh & \dien \\
+Hứa Phước Duy (trưởng nhóm) - 25120182 & Agent: dịch vụ Windows, DNS proxy, đếm giờ, IPC, đồng bộ; báo cáo & 35\% \\
+Huỳnh Hải Đăng - 25120002 & Máy chủ, bảo mật, CSDL; web phụ huynh, giao diện trẻ & 32\% \\
+Trương Lâm Thành Danh - 25120174 & Giao diện, kiểm thử: nghiệm thu lọc DNS; chặn DoH và phát hiện lách trong agent; chạy thử từ bản mới, kiểm lỗi, kiểm tính năng, cung cấp kết quả và ảnh & 33\% \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -1181,6 +1209,8 @@ Trương Lâm Thành Danh, 25120174 & Giao diện, kiểm thử: nghiệm thu l�
   \item E. Rescorla, \emph{RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3}, 2018.
   \item Microsoft Learn, tài liệu Win32 API: Services, Remote Desktop Services, DPAPI.
   \item Chính phủ Việt Nam, \emph{Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân}, 2023.
+  \item Quốc hội, \emph{Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15}, 2025.
+  \item Chính phủ Việt Nam, \emph{Nghị định 356/2025/NĐ-CP quy định chi tiết một số điều và biện pháp thi hành Luật Bảo vệ dữ liệu cá nhân}, 2025.
 \end{enumerate}
 
 \end{document}

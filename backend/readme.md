@@ -1,6 +1,6 @@
 # 🖥️ OpenGuard Kids: Backend + UI/UX (TV2)
 
-**Hạn: 20:00 Thứ Ba 10/11/2026. Đóng băng mã 12:00 Thứ Ba.** Cách chạy: [start_project.md](../start_project.md). Cấu trúc thư mục: [README.md](../README.md). Đề gốc: `docs/MoTa_Doan_QLyViecSuDungPCCuaTre.docx`. Đặc tả giao thức / ERD / bảo mật: [docs/BAOCAO_SERVER.md](../docs/BAOCAO_SERVER.md).
+**Hạn: 20:00 Thứ Ba 10/11/2026. Đóng băng mã 12:00 Thứ Ba.** Cách chạy: [start_project.md](../start_project.md). Cấu trúc thư mục: [README.md](../README.md). Đề gốc: `docs/MoTa_Doan_QLyViecSuDungPCCuaTre.docx`. Đặc tả giao thức / ERD / bảo mật: [docs/Báo cáo phần máy chủ.md](../docs/Báo cáo phần máy chủ.md).
 
 ## Việc của TV2
 
@@ -11,7 +11,7 @@ Backend đã xong. Việc còn lại là **viết lại UI/UX cho bớt "AI slop
 3. **Máy con còn thiếu 2 thứ:** dòng "Khi mất kết nối, Bố/Mẹ cho phép X phút" (`offlineLimitMinutes` có trong trạng thái nhưng chưa hiển thị) và báo "Bố/Mẹ đã gỡ máy này" (`agent.notice`).
 4. **20:00 Thứ Hai 09/11: đẩy UI mới lên `main`** (`npx eslint .`, `npx vite build`, `python agent/tests/test_child_view.py` sạch) và báo TV3 để kiểm lại.
 5. **Sáng Thứ Ba 10/11:** sửa lỗi TV3 báo; 12:00 đóng băng mã.
-6. **Viết phụ báo cáo:** phần Server (cập nhật `baocao/BAOCAO_SERVER.md` theo cấu trúc mới `app/core`, `app/api`, `app/services`) và mô tả giao diện mới; gửi TV1 trước 18:00 Thứ Ba. Phạm vi cụ thể chốt trong nhóm.
+6. **Viết phụ báo cáo:** phần Server (cập nhật `baocao/Báo cáo phần máy chủ.md` theo cấu trúc mới `app/core`, `app/api`, `app/services`) và mô tả giao diện mới; gửi TV1 trước 18:00 Thứ Ba. Phạm vi cụ thể chốt trong nhóm.
 7. **Quét bí mật trước khi nộp:** không `.env`, mật khẩu ứng dụng, `certs/`, `*.db` trong repo và lịch sử git; đổi mật khẩu ứng dụng nếu đã lộ.
 
 ## Tránh "AI slop"

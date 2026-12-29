@@ -114,7 +114,7 @@ python -m tray_ui.Desktop_ui.desktop_ui
 1. Máy con mở `http://betting-sim-01.example.com` → trang giải thích chặn. CMD: `nslookup betting-sim-01.example.com` → `127.0.0.1`; `nslookup www.google.com` → địa chỉ SafeSearch.
 2. Web: chặn `example.net`, gõ lý do "Tối nay mình tập trung làm bài nhé" → đợi tối đa 60 giây → máy con mở `http://example.net`, **lý do của bố mẹ hiện trên trang chặn**.
 3. Web: thử chặn `chinhphu.vn` → bị từ chối.
-4. Mở `baocao\BangPhanLoai_OpenGuardKids.csv`, lướt nhanh. Chạy `python tools\acceptance\dns_acceptance.py --mode engine` → 50/50, 0/20.
+4. Mở `baocao\Bảng phân loại OpenGuardKids.csv`, lướt nhanh. Chạy `python tools\acceptance\dns_acceptance.py --mode engine` → 50/50, 0/20.
 5. `Get-NetFirewallRule -DisplayName "OGK-DoH-*" | Select DisplayName, Action`.
 
 **Lời thoại:**

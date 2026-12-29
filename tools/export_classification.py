@@ -1,7 +1,7 @@
 """
 Xuất bảng phân loại nộp kèm báo cáo (F2: tối thiểu 200 mục) TỪ CHÍNH danh sách mà agent đang dùng, để bảng nộp không
 lệch với mã. Chạy từ thư mục gốc dự án:  python tools/export_classification.py
-Kết quả: baocao/BangPhanLoai_OpenGuardKids.csv (UTF-8 có BOM để Excel đọc đúng tiếng Việt).
+Kết quả: baocao/Bảng phân loại OpenGuardKids.csv (UTF-8 có BOM để Excel đọc đúng tiếng Việt).
 
 Ghi chú: "chưa phân loại" là nhóm thứ sáu và là nhóm MẶC ĐỊNH cho mọi mục không có trong bảng, nên không có dòng nào.
 """
@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(ROOT, "agent"))
 from dns_proxy import rules  # noqa: E402
 from process_monitor.classifier import AppClassifier  # noqa: E402
 
-OUTPUT = os.path.join(ROOT, "baocao", "BangPhanLoai_OpenGuardKids.csv")
+OUTPUT = os.path.join(ROOT, "baocao", "Bảng phân loại OpenGuardKids.csv")
 
 DOMAIN_GROUPS = (
     ("Giáo dục", "", rules.EDUCATION_DOMAINS),

@@ -240,7 +240,7 @@ python scripts/set_role.py <email đã đăng ký> admin     # trả lại: ... 
 
 ```powershell
 cd "E:\giáo trình\Mạng máy tính\OpenGuardKids"
-python tools\export_classification.py    # ghi baocao\BangPhanLoai_OpenGuardKids.csv
+python tools\export_classification.py    # ghi baocao\Bảng phân loại OpenGuardKids.csv
 ```
 (chạy bằng Python của `agent\.venv`)
 
