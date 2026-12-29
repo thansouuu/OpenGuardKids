@@ -2,9 +2,9 @@
 F2: chặn >= 95% trong bộ 50 tên miền,50/50 = 100.0%,Đạt,Đạt
 F2: 0 dương tính giả trên 20 tên miền giáo dục,0 dương tính giả / 20,Đạt,Đạt
 F2: 5 điểm cuối DoH bị chặn,5/5,Đạt,Đạt
-"F2: SafeSearch (www.google.com ép IP riêng, mail.google.com không bị ép)",www.google.com -> 216.239.38.120; mail.google.com -> 142.250.199.229,Đạt,Đạt
-F2: bảng phân loại >= 200 mục,234 mục,Đạt,Đạt
+"F2: SafeSearch (www.google.com ép IP riêng, mail.google.com không bị ép)",www.google.com -> 216.239.38.120; mail.google.com -> 142.251.175.17,Đạt,Đạt
+F2: bảng phân loại >= 200 mục,235 mục,Đạt,Đạt
 "F2: đủ nhóm phân loại (giáo dục, giải trí, mạng xã hội, trò chơi, không phù hợp, cờ bạc)",6/6 nhóm có mục,Đạt,Đạt
 F4: chính sách đúng chữ ký được nhận; chính sách bị sửa tay (giữ chữ ký cũ) bị từ chối,"Nhận bản đúng chữ ký, từ chối bản bị sửa",Đạt,Đạt
 F4: chống hạ cấp phiên bản (chữ ký hợp lệ nhưng version 4 < 5 đang dùng) bị từ chối,Từ chối phiên bản thấp hơn,Đạt,Đạt
-Hiệu năng: độ trễ DNS (ms),trung vị 0.9; p95 93.5; n=70,,Ghi nhận
+Hiệu năng: độ trễ DNS (ms),trung vị 2.1; p95 42.4; n=70,,Ghi nhận

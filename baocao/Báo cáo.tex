@@ -197,9 +197,8 @@
             {\fontsize{20}{24}\selectfont\bfseries\color{ogknavy} OPENGUARD KIDS (OGK)}\\[0.18cm]
             \rule{0.45\textwidth}{0.6pt}\\[0.18cm]
             {\fontsize{12}{16}\selectfont\bfseries\color{black!85}
-                CÔNG CỤ ĐỒNG HÀNH, KHÔNG PHẢI PHẦN MỀM THEO DÕI LÉN:\\
-                HỆ THỐNG HỖ TRỢ QUẢN LÝ VIỆC SỬ DỤNG MÁY TÍNH\\
-                CỦA TRẺ EM TRÊN NỀN TẢNG WINDOWS}
+                XÂY DỰNG ỨNG DỤNG HỖ TRỢ QUẢN LÝ\\
+                VIỆC SỬ DỤNG MÁY TÍNH CỦA TRẺ EM}
         \end{tcolorbox}
 
         \vfill
@@ -224,7 +223,7 @@
                 \textbf{\color{ogknavy}Thành viên 3:} & Trương Lâm Thành Danh \hfill \textbf{MSSV:} 25120174 \\
                 \multicolumn{2}{@{}c@{}}{\vspace{-0.22cm}\color{gray!45}\rule{\linewidth}{0.4pt}} \\
                 \textbf{\color{ogknavy}Repo GitHub:}   & \url{https://github.com/thansouuu/OpenGuardKids} \\
-                \textbf{\color{ogknavy}Demo YouTube:}  & [Chèn link sau] \\
+                \textbf{\color{ogknavy}Demo YouTube:}  & \url{https://youtu.be/61l1fnOp7tk} \\
                 \textbf{\color{ogknavy}Bộ cài và phụ lục kiểm thử:} & {\scriptsize \url{https://drive.google.com/drive/folders/1Ed3gKCBw8jpeNrN0zH7ytXBrBsSzdU4N?usp=sharing}} \\
                             \end{tabularx}
         \end{tcolorbox}
@@ -318,7 +317,7 @@ Từ khảo sát, nhóm chọn lọc web ở tầng DNS để không phụ thu�
 \toprule
 \textbf{Nguyên tắc} & \textbf{Cách đáp ứng} \\
 \midrule
-\textbf{NT1.} Trẻ biết mình được hỗ trợ & Biểu tượng ở khay hệ thống; cảnh báo trước 10, 5, 1 phút; 60 giây ân hạn \\
+\textbf{NT1.} Trẻ biết mình được hỗ trợ & Biểu tượng ở khay hệ thống và thông báo khi agent khởi động; cảnh báo trước 10, 5, 1 phút; 60 giây ân hạn \\
 \textbf{NT2.} Tối thiểu dữ liệu & Mỗi sự kiện chỉ có 7 trường; tên miền rút về cấp hai; máy chủ từ chối trường lạ \\
 \textbf{NT3.} Trẻ có tiếng nói & Trẻ xin thêm giờ, báo chặn nhầm và nhận được câu trả lời \\
 \textbf{NT4.} Giải thích được & Mọi lần chặn đều nêu lý do và người đặt luật \\
@@ -964,7 +963,7 @@ Muốn mở một trang web, trình duyệt phải hỏi địa chỉ của tên
 
 Danh sách an toàn đứng đầu để không luật nào chặn nhầm trang học tập hay đường dây khẩn cấp. SafeSearch chỉ áp dụng cho đúng tên miền tìm kiếm, không áp dụng cho tên miền con, để không làm hỏng Gmail hay Classroom. Với tên bị chặn, truy vấn địa chỉ IPv6 nhận câu trả lời rỗng để không lọt qua đường này.
 
-\textbf{Phân loại.} Bảng phân loại nộp kèm (\texttt{Bảng phân loại OpenGuardKids.csv}) có 267 mục: 223 tên miền và 44 ứng dụng. Các nhóm là giáo dục, giải trí, mạng xã hội, trò chơi, không phù hợp lứa tuổi; mục ngoài bảng thuộc nhóm chưa phân loại. Mặc định cho 6--11 tuổi: chặn mạng xã hội, trò chơi, nội dung không phù hợp và DoH; giải trí 60 phút ngày thường, 120 phút cuối tuần; giới nghiêm 22:00--06:00.
+\textbf{Phân loại.} Bảng phân loại nộp kèm (\texttt{Bảng phân loại OpenGuardKids.csv}) có 267 mục: 223 tên miền (gồm 15 điểm cuối DoH) và 44 ứng dụng. Các nhóm là giáo dục, giải trí, mạng xã hội, trò chơi, không phù hợp lứa tuổi; mục ngoài bảng thuộc nhóm chưa phân loại. Mặc định cho 6--11 tuổi: chặn mạng xã hội, trò chơi, nội dung không phù hợp và DoH; giải trí 60 phút ngày thường, 120 phút cuối tuần; giới nghiêm 22:00--06:00.
 
 \textbf{Ghi sự kiện.} Việc trả lời DNS không được chờ ghi đĩa. Sự kiện vào hàng đợi trong bộ nhớ, một luồng nền ghi xuống SQLite theo lô mỗi 0,25 giây.
 
@@ -1128,24 +1127,26 @@ Máy chủ & API, xác thực, IDOR, CSRF, TLS, tính năng mở rộng & 54/54 
 
 \section{Nghiệm thu}
 \label{sec:accept}
-Số liệu dưới đây được đo thủ công trên máy ảo Windows 11 (4 vCPU, RAM 4 GB). Agent chạy dạng dịch vụ, phiên thử đăng nhập bằng tài khoản thường; máy chủ đặt trên máy thật.
+Trừ dòng hạn mức 3 phút đo bằng script, số liệu dưới đây được đo thủ công trên máy ảo Windows 11 (4 vCPU, RAM 4 GB). Agent chạy dạng dịch vụ, phiên thử đăng nhập bằng tài khoản thường; máy chủ đặt trên máy thật.
 
-Danh sách tên miền và kết quả đo nằm trong thư mục \texttt{Phụ lục CSV} (link ở trang bìa): \texttt{Kết quả chặn 50 tên miền.csv} và \texttt{Kết quả 20 tên miền giáo dục.csv} là kết quả đo trên máy ảo; \texttt{Danh sách tên miền của script nghiệm thu.csv} và \texttt{Kết quả script nghiệm thu 03-11-2026.csv} là bộ tên miền và kết quả của script nghiệm thu.
+Danh sách tên miền và kết quả đo nằm trong thư mục \texttt{Phụ lục CSV} (link ở trang bìa): \texttt{Kết quả chặn 50 tên miền.csv} và \texttt{Kết quả 20 tên miền giáo dục.csv} là kết quả đo trên máy ảo; \texttt{Danh sách tên miền của script nghiệm thu.csv} và \texttt{Kết quả script nghiệm thu 29-12-2026.csv} là bộ tên miền và kết quả của script nghiệm thu. Tệp kết quả này ghi 235 tên miền, gồm 223 tên miền của bảng phân loại và 12 tên miền thuộc danh sách an toàn; độ trễ trong tệp đo trên 70 truy vấn, khác phép đo 1000 truy vấn ở Bảng~\ref{tab:accept}.
 
 \begin{table}[!htbp]
-\centering\footnotesize
+\centering\scriptsize
 \caption{Kết quả nghiệm thu.}
 \label{tab:accept}
-\begin{tabularx}{\textwidth}{@{} L{4.7cm} Y L{3.0cm} C{1.5cm} @{}}
+\begin{tabularx}{\textwidth}{@{} L{4.9cm} Y L{3.6cm} C{1.5cm} @{}}
 \toprule
 \textbf{Tiêu chí và ngưỡng} & \textbf{Cách đo} & \textbf{Kết quả đo} & \textbf{Đánh giá} \\
 \midrule
 Khóa khi ra ngoài lịch: 5 giây & Tắt ô lịch 30 phút hiện tại trên web, đo tới lúc khóa & 2,16 giây & Đạt \\
+Hạn mức 3 phút: khóa đúng hạn & Script đo theo thời gian thật; ứng dụng và lệnh khóa máy được giả lập & Lệnh khóa ở giây 242,05 (180 giây hạn mức, 60 giây ân hạn) & Đạt \\
 Sai số đếm giờ: $\pm30$ giây mỗi giờ & So với đồng hồ bấm tay trong 1 giờ, có nghỉ hơn 5 phút & $\pm9{,}5$ giây & Đạt \\
-Lùi đồng hồ 3 giờ: hạn mức không tăng & Chỉnh lùi giờ máy ảo, xem hạn mức & Không đổi & Đạt \\
+Lùi đồng hồ 3 giờ: hạn mức không tăng & Chỉnh lùi giờ máy ảo, xem hạn mức & Không đổi; có ghi sự kiện và cảnh báo & Đạt \\
 Đổi tên tệp bị chặn: vẫn nhận ra & Đổi \texttt{notepad.exe} thành \texttt{game.exe} & Vẫn bị chặn & Đạt \\
 Chặn 50 tên miền thử: $\ge95\%$ & Gửi truy vấn tới DNS proxy của agent & 50/50 (100\%) & Đạt \\
 Chặn nhầm 20 tên miền giáo dục: 0 & Gửi truy vấn tới DNS proxy của agent & 0/20 & Đạt \\
+SafeSearch: ép bằng bản ghi DNS & \texttt{nslookup} tên miền tìm kiếm và tên miền ép an toàn, so địa chỉ trả về; tìm thử trên trình duyệt & Cùng địa chỉ IP; trình duyệt bật SafeSearch & Đạt \\
 Lệnh khẩn: 5 giây & Từ lúc bấm trên web tới khi agent thực hiện & Khóa máy 1,2 giây; cộng giờ 3,47 giây & Đạt \\
 Chính sách mới có hiệu lực: 60 giây & Từ lúc đổi trên web tới khi agent kiểm xong chữ ký & 9,1 giây & Đạt \\
 Từ chối chính sách bị sửa hoặc hạ phiên bản & Script nghiệm thu & Bị từ chối & Đạt \\
@@ -1194,6 +1195,7 @@ Trương Lâm Thành Danh - 25120174 & Giao diện, kiểm thử: nghiệm thu l
 \needspace{8\baselineskip}
 \section*{Tài liệu tham khảo}
 \addcontentsline{toc}{chapter}{Tài liệu tham khảo}
+\footnotesize
 \begin{enumerate}[leftmargin=1cm,itemsep=0pt,parsep=1pt,label={[\arabic*]}]
 \footnotesize
   \item Đề bài đồ án ``Xây dựng ứng dụng hỗ trợ quản lý việc sử dụng máy tính của trẻ em''.
