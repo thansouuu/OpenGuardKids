@@ -2844,3 +2844,32 @@ if __name__ == "__main__":
     print("[PASS] F3: xóa dữ liệu vẫn có hiệu lực khi máy ngoại tuyến và máy chủ khởi động lại")
     print("=" * 72)
     print("TẤT CẢ KỊCH BẢN KIỂM THỬ BACKEND ĐỀU THÀNH CÔNG 100%!")
+
+
+def test_block_reasons_are_signed_and_request_note_is_editable():
+    """NT4: lời phụ huynh viết nằm trong chính sách có chữ ký; lời nhắn của yêu cầu đã duyệt sửa được."""
+    reset_test_db()
+    with TestClient(app) as client:
+        a = _register_and_pair_device(client, "reasons@example.com")
+        url = f"/api/v1/policy/{a['child_id']}"
+        headers = a["headers_parent"]
+        assert "block_reasons" not in client.get(url, headers=headers).json()
+
+        new = client.put(url, json={"block_reasons": {"categories": {"games": "Để cuối tuần"}}}, headers=headers).json()
+        assert new["block_reasons"] == {"categories": {"games": "Để cuối tuần"}}
+        from app.api.policy import get_child_hmac_secret
+
+        db = SessionLocal()
+        try:
+            secret = get_child_hmac_secret(db, a["child_id"])
+        finally:
+            db.close()
+        signable = {k: v for k, v in new.items() if k not in ("hmac_signature", "updated_at")}
+        assert compute_policy_hmac(signable, secret) == new["hmac_signature"]
+
+        cleared = client.put(url, json={"block_reasons": {"categories": {"games": ""}}}, headers=headers).json()
+        assert "block_reasons" not in cleared
+        assert client.put(url, json={"block_reasons": {"khac": {}}}, headers=headers).status_code == 422
+        assert client.patch(
+            "/api/v1/requests/999999/note", json={"parent_response_note": "x"}, headers=headers
+        ).status_code == 404

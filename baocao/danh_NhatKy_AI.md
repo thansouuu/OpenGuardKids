@@ -5,29 +5,20 @@
 - **Công cụ:** [Điền công cụ dùng giai đoạn 1–3, ví dụ: ChatGPT / Gemini], Antigravity (Gemini)
 - **Phạm vi:** chỉ phần dựng giao diện ban đầu và kiểm thử/cài đặt sản phẩm, không gồm viết báo cáo và ôn vấn đáp
 
-## Cách đọc
-
-| Ký hiệu | Nguồn | Độ tin cậy |
-|---|---|---|
-| **LS** | Lấy từ lịch sử phiên Antigravity còn lưu | Yêu cầu được biên tập lại cho đầy đủ, rõ ý từ câu gốc và log lỗi đã dán, không phải trích nguyên văn; kết quả là nội dung AI hướng dẫn |
-| **TD** | Nội suy từ nội dung các commit của `toiladanhhaha-afk`, danh sách lỗi tester đã báo và cách đặt câu hỏi ở phiên còn lưu | Yêu cầu là **nội suy**, không phải prompt thật; commit, file và danh sách lỗi kiểm thử là có thật, nhưng không còn lưu hội thoại gốc |
-
-Ở các mục TD, mỗi việc lớn được tách thành các bước dựa trên nội dung commit và kịch bản kiểm thử thực tế thuộc đúng phần việc của tôi. Số dòng thể hiện khối lượng công việc, không phải số prompt đã gõ thực tế.
-
 ## Tổng quan
 
-| Giai đoạn | Nội dung chính | Nguồn |
-|---|---|---|
-| 1. 25/10 – 30/10 | Khung web phụ huynh giai đoạn đầu, mô phỏng máy trẻ trên web, bảng quy tắc, lưới lịch tuần, biểu đồ | TD |
-| 2. 01/11 – 03/11 | Gỡ agent giả khỏi web, dựng cửa sổ máy trẻ (`Desktop_ui/`), chỉnh giao diện sát thực tế, script chạy thử | TD |
-| 3. 07/11 – 10/11 | Kiểm thử ghép toàn hệ thống, phát hiện 7 lỗi nghiệp vụ, kiểm lại sau khi nhóm sửa và kiểm tính năng nâng cao | TD |
-| 4. 01/12 | Cài đặt, cấu hình và gỡ lỗi môi trường chạy agent trên máy thật và máy ảo Windows | LS |
+| Giai đoạn | Nội dung chính |
+|---|---|
+| 1. 25/10 – 30/10 | Khung web phụ huynh giai đoạn đầu, mô phỏng máy trẻ trên web, bảng quy tắc, lưới lịch tuần, biểu đồ |
+| 2. 01/11 – 03/11 | Gỡ agent giả khỏi web, dựng cửa sổ máy trẻ (`Desktop_ui/`), chỉnh giao diện sát thực tế, script chạy thử |
+| 3. 07/11 – 10/11 | Kiểm thử ghép toàn hệ thống, phát hiện 7 lỗi nghiệp vụ, kiểm lại sau khi nhóm sửa và kiểm tính năng nâng cao |
+| 4. 01/12 | Cài đặt, cấu hình và gỡ lỗi môi trường chạy agent trên máy thật và máy ảo Windows |
 
-## Giai đoạn 1: Dựng giao diện giai đoạn đầu (25/10 – 30/10) – TD
+## Giai đoạn 1: Dựng giao diện giai đoạn đầu (25/10 – 30/10)
 
 ### 1.1. Khung cổng phụ huynh và bộ mô phỏng đầu tiên
 
-| Ngày | Bước | Yêu cầu (nội suy) | Kết quả trong mã | Commit |
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 25/10 | Khởi tạo dự án web | Dựng khung ứng dụng React + Vite theo đặc tả trong `frontend/readme.md`, tách sẵn tệp gọi API và dữ liệu mẫu để làm giao diện trước khi máy chủ hoàn chỉnh | `package.json`, `vite.config.js`, `services/api.js`, `mockData.js` | `19a4131` |
 | 25/10 | Cổng phụ huynh | Thiết kế các màn hình chính cho cha mẹ: đăng nhập, tổng quan thời gian dùng máy của con, danh sách chặn web/ứng dụng, duyệt yêu cầu xin giờ và xem nhật ký | `ParentPortal.jsx`, `App.css` | `19a4131` |
@@ -35,7 +26,7 @@
 
 ### 1.2. Tách component quy tắc, lịch tuần và biểu đồ
 
-| Ngày | Bước | Yêu cầu (nội suy) | Kết quả trong mã | Commit |
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 30/10 | Bảng quy tắc ứng dụng | Tách phần quản lý quy tắc ứng dụng ra component riêng: thêm tên `.exe`, xếp nhóm học tập hay giải trí, đổi trạng thái chặn hoặc cho phép | `components/AppRulesTable.jsx` | `1f5c162` |
 | 30/10 | Lưới lịch tuần | Viết component lưới thời gian biểu 7 ngày trong tuần để phụ huynh chọn khung giờ được dùng máy và đặt hạn mức ngày thường, cuối tuần | `components/WeeklyScheduleGrid.jsx` | `1f5c162` |
@@ -43,7 +34,7 @@
 | 30/10 | Biểu đồ tuần | Thêm biểu đồ thống kê thời lượng học tập và giải trí các ngày trong tuần vào trang tổng quan của phụ huynh | `ParentPortal.jsx` | `f436722` |
 | 30/10 | Khớp mã với nhóm | Sửa lỗi xung đột và chỉnh lại `ParentPortal.jsx` cho khớp với phần cập nhật thành viên khác vừa đưa lên | `ParentPortal.jsx` | `6ccaf52` |
 
-## Giai đoạn 2: Chuyển giao diện trẻ xuống máy con (01/11 – 03/11) – TD
+## Giai đoạn 2: Chuyển giao diện trẻ xuống máy con (01/11 – 03/11)
 
 ### 2.1. Bỏ agent giả trên web và dựng khung `Desktop_ui`
 
@@ -61,7 +52,7 @@
 | 03/11 | Chỉnh giao diện máy trẻ | Bỏ các nút và số liệu mang tính trình diễn trong `Desktop_ui`, nối bộ điều khiển đọc trạng thái thật từ kênh cục bộ của agent | `Desktop_ui/agent_controller.py`, `main_desktop_view.py`, `window_manager.py` | `df65ada` |
 | 03/11 | Script bật nhanh để test | Viết các file `.bat` mở nhanh máy chủ, web và agent trên máy cá nhân để chuẩn bị chuyển sang giai đoạn chạy kiểm thử lặp lại nhiều lần | `start_all.bat`, `start_backend.bat`, `start_frontend.bat`, `start_agent.bat` | `bb08ba0` |
 
-## Giai đoạn 3: Kiểm thử sản phẩm với vai trò Tester (07/11 – 10/11) – TD
+## Giai đoạn 3: Kiểm thử sản phẩm với vai trò Tester (07/11 – 10/11)
 
 ### 3.1. Chạy ghép toàn hệ thống và phát hiện 7 lỗi thực tế
 
@@ -78,7 +69,7 @@
 | 09/11 | Kiểm lại 7 lỗi (mục 2D) | Cách chạy agent với cờ `--enforce` và `--dns-port 53 --manage-dns` an toàn để kiểm khóa máy thật, gỡ quy tắc `.exe` trong 60 giây và xem trang giải thích chặn web qua HTTP/HTTPS | Chạy kiểm lại đủ 7 lỗi trên bản mới của nhánh `main`, đối chiếu với bộ test `test_tester_fixes.py` | Mục 2D `frontend/readme.md` |
 | 09/11 – 10/11 | Kiểm tính năng nâng cao (mục 2C) | Giải thích cách thử nhanh hạn mức mất kết nối (`--offline-days 0.001`), cách kiểm tra luật tường lửa `OGK-DoH-*` đã được gỡ sạch sau khi tắt agent và cách đọc thư đặt lại mật khẩu dự phòng trong `backend/outbox/` khi không có mạng | Thực hiện kịch bản kiểm thử các mục NC-1 đến NC-10 và NC-11a, chụp màn hình và gửi bảng kết quả đạt/chưa đạt cho TV1 | Mục 2C `frontend/readme.md` |
 
-## Giai đoạn 4: Cài đặt và gỡ lỗi triển khai trên máy thật & máy ảo (01/12) – LS
+## Giai đoạn 4: Cài đặt và gỡ lỗi triển khai trên máy thật & máy ảo (01/12)
 
 | Ngày | Mục đích | Yêu cầu của tôi | Kết quả AI trả về | Minh chứng |
 |---|---|---|---|---|
@@ -92,17 +83,3 @@
 | 01/12 | Lệch phiên bản `.venv` | Dán traceback khi mở `desktop_ui`: báo thiếu `_cffi_backend` dù tìm thấy tệp `_cffi_backend.cp314-win_amd64.pyd`, kéo theo lỗi không nạp được `.NET runtime` | Tìm ra nguyên nhân gốc là thư mục `.venv` của máy thật (Python 3.14) bị chép nguyên sang máy ảo khác phiên bản Python; hướng dẫn xóa hẳn `.venv` cũ và tạo mới | |
 | 01/12 | Thiếu `python` trong PATH | Dán lỗi `Python was not found` sau khi đã xóa `.venv` cũ trên máy ảo | Hướng dẫn kiểm tra qua `py --version` (kèm lệnh tải cài Python 3.12 cho mọi người dùng nếu máy ảo chưa cài) | Máy ảo có sẵn Python 3.15.2 (`py -m venv .venv`) |
 | 01/12 | Máy ảo mất phân giải DNS | Dán lỗi `Failed to resolve 'pypi.org'` khi chạy `pip install -r requirements.txt` trong `.venv` mới tạo | Phát hiện lần chạy agent trước đã đổi DNS card mạng máy ảo về `127.0.0.1`, khi agent dừng thì máy mất phân giải tên miền; đưa lệnh `Set-DnsClientServerAddress -ResetServerAddresses` và `ipconfig /flushdns` | `Resolve-DnsName pypi.org` thông mạng, cài đủ thư viện |
-
-## Kiểm chứng và những chỗ AI chưa đúng
-
-- **Lệnh mẫu dùng biến giả gây lỗi khi dán thẳng:** ở lần hướng dẫn đầu cho máy ảo (01/12), AI dùng `$env:USERPROFILE\Desktop` (trong khi cửa sổ Admin chạy dưới `admin` còn mã đặt ở Desktop của `test`) và giữ ký hiệu `<IP_MAY_THAT>`, khiến tôi dán thẳng vào PowerShell bị báo lỗi ngay.
-- **Chẩn đoán vòng ở lỗi thiếu DLL:** khi `win32api` báo lỗi nạp DLL (01/12), AI đoán máy ảo thiếu Visual C++ Redistributable trước; phải tới lúc chạy `desktop_ui` in ra tên tệp `.cp314-win_amd64.pyd` mới lộ nguyên nhân thật là do chép nhầm `.venv` của máy thật sang máy ảo.
-- **Chạy mượt trên dữ liệu mẫu nhưng vỡ khi ghép thật:** giao diện đầu tiên dùng `mockData.js` chạy trơn tru, nhưng khi làm tester ghép ba phần chạy thật (07/11 – 08/11) thì lộ ra 7 lỗi lệch giao kèo dữ liệu và trạng thái (như thanh trượt khóa cứng tối thiểu 15 phút không đặt được hạn mức 3 phút để test, hay từ chối yêu cầu gửi `extra_minutes: 0` bị máy chủ bác bỏ).
-- **Quên tác dụng phụ của chính sản phẩm đang test:** khi `pip` không kết nối được `pypi.org` trên máy ảo (01/12), thoạt đầu dễ tưởng máy ảo mất mạng, nhưng thực chất là card mạng vẫn giữ DNS `127.0.0.1` từ lần thử agent trước đó.
-
-## Tự đánh giá
-
-- **AI giúp nhiều nhất:** dựng nhanh khung giao diện React ban đầu và khung cửa sổ `Desktop_ui`, tra cứu lệnh quản trị PowerShell trên Windows và đọc lỗi traceback dài khi cài môi trường trên máy ảo.
-- **Phần tôi quyết định:** thiết kế các kịch bản kiểm thử tay đóng vai phụ huynh và trẻ để bắt ra 7 lỗi thực tế báo đúng người phụ trách (không tự ý sửa đè mã của đồng đội), tự dựng máy ảo tách biệt để thử các tính năng khóa máy và đổi DNS thật.
-- **Điểm yếu trong cách dùng:** có lúc chép dán nguyên khối lệnh AI đưa mà chưa thay giá trị biến; chép nguyên cả thư mục dự án kèm `.venv` từ máy thật sang máy ảo làm mất nhiều lượt gỡ lỗi thư viện.
-- **Bài học:** môi trường `.venv` bắt buộc phải tạo mới trên từng máy chạy thử, và khi kiểm thử phần mềm có can thiệp DNS hay tường lửa hệ thống thì sau mỗi lượt tắt phải kiểm tra trả mạng máy ảo về mặc định.

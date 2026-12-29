@@ -95,6 +95,8 @@ class AppClassifier:
 
         # Danh mục tiến trình hệ thống (không tính thời gian giới hạn và không bao giờ chặn - NT6)
         self.default_system_apps: List[str] = [
+            # Giao diện của chính OpenGuard Kids: trẻ xem giờ / xin thêm giờ không bị trừ giờ
+            "ogk-goccuacon.exe", "ogk-agent.exe",
             "explorer.exe", "taskmgr.exe", "dwm.exe", "shellexperiencehost.exe",
             "searchhost.exe", "lockapp.exe", "logonui.exe", "applicationframehost.exe",
             "systemsettings.exe", "cmd.exe", "powershell.exe", "windowsterminal.exe",
@@ -192,6 +194,7 @@ class AppClassifier:
         self._policy_blocked_apps = set()
         self._policy_hashes = set()
         self._policy_categories = {}
+        self._policy_reasons = {}
 
         for rule in rules or []:
             if not isinstance(rule, dict):
@@ -217,6 +220,9 @@ class AppClassifier:
             if is_blocked and pname and pname not in self.default_system_apps:
                 self.blocked_apps.add(pname)
                 self._policy_blocked_apps.add(pname)
+                note = str(rule.get("reason", "")).strip()
+                if note:
+                    self._policy_reasons[pname] = note
 
     # Giới hạn số mã băm tự ghi nhớ (mỗi bản cập nhật của ứng dụng bị chặn sinh một mã mới)
     MAX_LEARNED_HASHES = 500
@@ -391,6 +397,10 @@ class AppClassifier:
             )
 
         return (False, pname, "")
+
+    def parent_reason(self, name: str) -> str:
+        """Lời phụ huynh ghi trong quy tắc chặn ứng dụng ('' nếu không có)."""
+        return getattr(self, "_policy_reasons", {}).get(str(name).lower().strip(), "")
 
     def resolve_canonical_name(
         self,

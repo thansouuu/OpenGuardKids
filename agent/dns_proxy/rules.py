@@ -439,6 +439,11 @@ class PolicyRuleEngine:
                 return True
         return fnmatch.fnmatch(domain, pattern)
 
+    def _with_parent_reason(self, base: str, kind: str, key: str) -> str:
+        """NT4: kèm lời phụ huynh tự viết cho tên miền / nhóm này (nếu có)."""
+        note = str((getattr(self, "block_reasons", None) or {}).get(kind, {}).get(key, "")).strip()
+        return f"{base} Lời nhắn của Bố/Mẹ: {note}" if note else base
+
     def evaluate_domain(self, domain: str) -> Tuple[str, Optional[str], Optional[str]]:
         """
         Đánh giá một tên miền theo thứ tự ưu tiên:
@@ -485,7 +490,8 @@ class PolicyRuleEngine:
         # Ưu tiên 4: Danh sách chặn tùy chỉnh của phụ huynh
         for pattern in self.custom_blacklist:
             if self._match_domain_pattern(domain_clean, pattern):
-                return ("BLOCKED", "127.0.0.1", "Trang nằm trong danh sách hạn chế riêng do Phụ huynh thiết lập.")
+                return ("BLOCKED", "127.0.0.1", self._with_parent_reason(
+                    "Trang nằm trong danh sách hạn chế riêng do Phụ huynh thiết lập.", "domains", pattern))
 
         # Ưu tiên 4b (NC-6): giờ tập trung -> chặn thêm giải trí / mạng xã hội / trò chơi (NT6 và whitelist đã được xét ở trên)
         focus = getattr(self, "focus", None)
@@ -510,7 +516,8 @@ class PolicyRuleEngine:
                     return (
                         "BLOCKED",
                         "127.0.0.1",
-                        f"Thuộc danh mục '{cat_info['name']}' do Phụ huynh thiết lập."
+                        self._with_parent_reason(
+                            f"Thuộc danh mục '{cat_info['name']}' do Phụ huynh thiết lập.", "categories", cat_id)
                     )
 
         # Mặc định: Cho phép truy cập bình thường

@@ -130,6 +130,8 @@ class Policy(Base):
     offline_weekend_limit_minutes = Column(Integer, default=45, nullable=False)
     break_reminder_minutes = Column(Integer, default=0, nullable=False)
     break_length_minutes = Column(Integer, default=5, nullable=False)
+    # NT4: lời phụ huynh tự viết, hiện cho trẻ khi bị chặn: {"categories": {...}, "domains": {...}}
+    block_reasons_json = Column(Text, default="{}", nullable=False)
     hmac_signature = Column(String(128), nullable=False)
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow, nullable=False)
 

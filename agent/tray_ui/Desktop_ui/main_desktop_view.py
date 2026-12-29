@@ -9,9 +9,9 @@ import json
 from typing import Any, Dict
 
 try:
-    from .child_theme import CHILD_THEME_SCRIPT, ICONS_JS, INPUT, LABEL, btn, icon
+    from .child_theme import CHILD_THEME_SCRIPT, TAILWIND_SCRIPT, ICONS_JS, INPUT, LABEL, btn, icon
 except ImportError:  # desktop_ui.py nạp file này ngoài package
-    from child_theme import CHILD_THEME_SCRIPT, ICONS_JS, INPUT, LABEL, btn, icon
+    from child_theme import CHILD_THEME_SCRIPT, TAILWIND_SCRIPT, ICONS_JS, INPUT, LABEL, btn, icon
 
 
 _NAV = "nav w-full h-10 flex items-center gap-3 px-2.5 rounded-lg text-left text-sm cursor-pointer transition-colors"
@@ -81,7 +81,7 @@ def build_pywebview_html(initial_state: Dict[str, Any]) -> str:
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OpenGuard Kids — Người Bạn Đồng Hành (Máy của Trẻ)</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  {TAILWIND_SCRIPT}
   {CHILD_THEME_SCRIPT}
   <style>
     [aria-current="page"] .nav-ic {{ color: oklch(var(--brand)); }}

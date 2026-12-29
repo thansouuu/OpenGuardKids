@@ -13,6 +13,21 @@ from process_monitor import localclock
 
 logger = logging.getLogger("ogk.agent")
 
+# Vòng tick chạy vài giây một lần; khoảng cách lớn hơn mức này nghĩa là máy vừa ngủ hoặc bị treo
+SLEEP_GAP_SECONDS = 60.0
+
+
+def has_logged_in_user() -> bool:
+    """False khi phiên của tiến trình đang ở màn hình đăng nhập Windows (chưa thể có giao diện / biểu tượng)."""
+    try:
+        import win32ts
+
+        return bool(win32ts.WTSQuerySessionInformation(
+            win32ts.WTS_CURRENT_SERVER_HANDLE, win32ts.WTS_CURRENT_SESSION, win32ts.WTSUserName
+        ))
+    except Exception:  # không xác định được thì giữ watchdog như cũ
+        return True
+
 
 class AgentIpcMixin:
     """Nhóm phương thức của OGKAgentOrchestrator (xem agent_core/orchestrator.py)."""
@@ -67,8 +82,13 @@ class AgentIpcMixin:
         limit = self.require_tray_report_seconds
         if not limit:
             return
+        now = time.time()
+        previous, self._watchdog_checked_ts = self._watchdog_checked_ts, now
+        if (previous is not None and now - previous > SLEEP_GAP_SECONDS) or not has_logged_in_user():
+            self._tray_reported_ts = now  # tính lại từ đầu: tray chưa có cơ hội báo
+            return
         last = self._tray_reported_ts or self._started_ts
-        if time.time() - last > limit:
+        if now - last > limit:
             logger.error("Không nhận được báo cáo hiển thị từ tray trong %.0f giây -> agent tự dừng (F5).", limit)
             threading.Thread(target=self._self_stop, name="ogk-self-stop", daemon=True).start()
 

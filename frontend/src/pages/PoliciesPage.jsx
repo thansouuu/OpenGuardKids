@@ -3,6 +3,8 @@
 import { Plus, Lock, Edit3, Check } from 'lucide-react';
 import WeeklyScheduleGrid from '../components/schedule/WeeklyScheduleGrid';
 import AppRulesTable from '../components/policies/AppRulesTable';
+import AppBudgetCard from '../components/policies/AppBudgetCard';
+import MinutesInput from '../components/ui/MinutesInput';
 import { AdvancedPolicyCard } from '../components/advanced/AdvancedFeatures';
 
 export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdatePolicyField, customDomain, setCustomDomain, customAction, setCustomAction, customReason, setCustomReason, policyMessage, setPolicyMessage, editingCatId, setEditingCatId, editingCatReason, setEditingCatReason, editingDomainKey, setEditingDomainKey, editingDomainReason, setEditingDomainReason, quickReasons, screenTime, policies, handleSubmitDomain, handleSaveCategoryReason, handleSelectCategoryStatus, handleSaveDomainReason, handleToggleDomainAction, handleApplyPreset6To11, rawPolicy, onPatchPolicy }) {
@@ -401,19 +403,10 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                 <label htmlFor="limit-minutes" className="font-semibold">
                   Hoặc nhập số phút chính xác:
                 </label>
-                <input
+                <MinutesInput
                   id="limit-minutes"
-                  type="number"
-                  min="1"
-                  max="1440"
-                  step="1"
                   value={baseLimit}
-                  onChange={(e) => {
-                    const minutes = Math.round(Number(e.target.value));
-                    if (Number.isFinite(minutes) && minutes >= 1 && minutes <= 1440) {
-                      onUpdateEntertainmentLimit(minutes);
-                    }
-                  }}
+                  onCommit={onUpdateEntertainmentLimit}
                   className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-800"
                 />
                 <span>phút (từ 1 đến 1440)</span>
@@ -425,6 +418,8 @@ export default function PoliciesPage({ data, onUpdateEntertainmentLimit, onUpdat
                 </p>
               )}
             </div>
+
+            <AppBudgetCard key={rawPolicy?.version ?? 0} rawPolicy={rawPolicy} onPatchPolicy={onPatchPolicy} />
 
             <label className="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
               <input

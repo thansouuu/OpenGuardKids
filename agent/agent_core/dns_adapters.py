@@ -16,6 +16,17 @@ def set_dns_to_localhost_all() -> List[str]:
     return changed
 
 
+def cover_new_adapters(covered: List[str]) -> List[str]:
+    """Trỏ DNS cho card mạng vừa hoạt động (vd. Wi-Fi nối sau khi dịch vụ đã chạy). Trả danh sách đã trỏ, gồm cả cũ."""
+    from dns_proxy import adapter_config
+
+    result = list(covered)
+    for adapter in adapter_config.get_active_adapters():
+        if adapter not in result and adapter_config.set_dns_to_localhost(adapter):
+            result.append(adapter)
+    return result
+
+
 def restore_dns_all(adapters: List[str]) -> None:
     from dns_proxy import adapter_config
 

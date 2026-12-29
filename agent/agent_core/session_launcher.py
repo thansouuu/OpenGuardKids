@@ -155,6 +155,7 @@ class SessionProcessLauncher:
         tray_cooldown_seconds: float = 1800.0,
         healthy_seconds: float = 600.0,
         clock: Callable[[], float] = time.monotonic,
+        on_running: Optional[Callable[[], None]] = None,
     ):
         # F5: agent tự dừng vì không hiện được biểu tượng thì chỉ được thử lại vài lần, sau đó để dừng một thời gian
         self.user_present = user_present
@@ -175,6 +176,7 @@ class SessionProcessLauncher:
         self.poll_interval = poll_interval
         self.on_up = on_up
         self.on_down = on_down
+        self.on_running = on_running
         self.label = label
         self._last_error: Optional[str] = None
         self.launch_count = 0
@@ -270,6 +272,11 @@ class SessionProcessLauncher:
             self._terminate_child()
         alive = self._handle is not None and self.api.is_alive(self._handle)
         if alive and self._session_id == session_id:
+            if self.on_running:
+                try:
+                    self.on_running()
+                except Exception:
+                    logger.exception("Việc định kỳ khi %s đang chạy thất bại", self.label)
             return "running"
         if self._handle is not None and not alive and self._session_id == session_id:
             self._note_exit(user_present)
@@ -330,6 +337,9 @@ def find_pythonw() -> str:
 
 def build_child_ui_command() -> str:
     """Dòng lệnh mở giao diện + biểu tượng khay của trẻ (chạy với thư mục làm việc là agent/ để nạp được gói tray_ui)."""
+    if getattr(sys, "frozen", False):  # bản cài đặt: <app>\\agent\\OGK-Agent.exe và <app>\\ui\\OGK-GocCuaCon.exe
+        app_dir = os.path.dirname(os.path.dirname(sys.executable))
+        return subprocess.list2cmdline([os.path.join(app_dir, "ui", "OGK-GocCuaCon.exe")])
     return subprocess.list2cmdline([find_pythonw(), "-m", "tray_ui.Desktop_ui.desktop_ui"])
 
 
@@ -339,9 +349,9 @@ def block_doh_enabled() -> bool:
 
 
 def build_session_agent_command(extra_args: Optional[List[str]] = None) -> str:
-    args = [
-        find_pythonw(),
-        os.path.join(AGENT_DIR, "service.py"),
+    # Bản cài đặt: chính OGK-Agent.exe chạy agent, máy không cần Python
+    program = [sys.executable] if getattr(sys, "frozen", False) else [find_pythonw(), os.path.join(AGENT_DIR, "service.py")]
+    args = program + [
         "--run", "--enforce", "--user-session", "--strict-acl",
         "--dns-port", "53", "--block-port", "80", "--ipc-port", str(DEFAULT_IPC_PORT),
         "--server", DEFAULT_SERVER_URL,

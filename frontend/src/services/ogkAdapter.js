@@ -65,7 +65,7 @@ export const todayLimitField = () =>
 export const toUiRequestType = (t) => (t === 'UNBLOCK_DOMAIN' ? 'UNBLOCK_WEB' : t);
 export const toApiRequestType = (t) => (t === 'UNBLOCK_WEB' ? 'UNBLOCK_DOMAIN' : t);
 
-const mapRequest = (r, overlay) => {
+const mapRequest = (r) => {
   const type = toUiRequestType(r.request_type);
   return {
     id: r.id,
@@ -76,7 +76,7 @@ const mapRequest = (r, overlay) => {
     reason: r.reason,
     createdAt: timeAgo(r.created_at),
     status: r.status,
-    parentReply: overlay.replies[r.id] || r.parent_response_note || '',
+    parentReply: r.parent_response_note || '',
   };
 };
 
@@ -228,6 +228,8 @@ const describeAudit = (log) => {
       return `${log.action === 'APPROVE_REQUEST' ? 'Đã duyệt' : 'Từ chối'} yêu cầu "${
         nv.subject || ''
       }"${nv.note ? ` — Lý do: "${nv.note}"` : ''}`;
+    case 'UPDATE_REQUEST_NOTE':
+      return `Sửa lời nhắn cho yêu cầu thành "${nv.note || ''}"`;
     case 'SEND_MESSAGE':
       return 'Gửi lời nhắn khẩn tới máy của con';
     case 'WIPE_CHILD_DATA':
@@ -296,7 +298,7 @@ export const emptyData = {
     id: null,
     name: 'Chưa có hồ sơ',
     age: '',
-    device: { name: 'Chưa ghép đôi', isOnline: false, lastSeen: 'Chưa có dữ liệu', isLocked: false },
+    device: { name: 'Chưa ghép đôi', isOnline: false, lastSeen: 'Chưa có dữ liệu' },
     screenTime: {
       entertainmentUsedMinutes: 0,
       entertainmentLimitMinutes: 60,
@@ -325,7 +327,7 @@ export const emptyData = {
   pairing: { otpCode: '', expiresInSeconds: 0 },
 };
 
-export function buildDashboardData({ profile, policy, daySummary, weekSummary, audit, pairing, isLocked }) {
+export function buildDashboardData({ profile, policy, daySummary, weekSummary, audit, pairing }) {
   const child = profile?.children?.[0];
   if (!child) {
     return {
@@ -352,7 +354,7 @@ export function buildDashboardData({ profile, policy, daySummary, weekSummary, a
   const entertainmentUsed = Math.round(entertainmentSec / 60);
 
   const requestsHistory = (daySummary?.unlock_requests || weekSummary?.unlock_requests || []).map((r) =>
-    mapRequest(r, overlay)
+    mapRequest(r)
   );
   const pendingRequest = requestsHistory.find((r) => r.status === 'PENDING') || null;
 
@@ -365,7 +367,7 @@ export function buildDashboardData({ profile, policy, daySummary, weekSummary, a
         id,
         name: CATEGORY_META[id].name,
         status: categories[id] ? 'BLOCK' : 'ALLOW',
-        reason: local.reason || CATEGORY_META[id].reason,
+        reason: policy?.block_reasons?.categories?.[id] || local.reason || CATEGORY_META[id].reason,
       };
     });
 
@@ -378,7 +380,7 @@ export function buildDashboardData({ profile, policy, daySummary, weekSummary, a
       domain: key,
       time,
       action,
-      reason: overlay.domains[key] || defaultReason,
+      reason: policy?.block_reasons?.domains?.[key] || overlay.domains[key] || defaultReason,
       ruleBy,
     });
   };
@@ -425,7 +427,6 @@ export function buildDashboardData({ profile, policy, daySummary, weekSummary, a
             name: mainDevice.device_name,
             isOnline: mainDevice.is_online,
             lastSeen: timeAgo(mainDevice.last_heartbeat_at),
-            isLocked: Boolean(isLocked),
             enforcing: Boolean(mainDevice.enforcing),
           }
         : { ...emptyData.child.device },

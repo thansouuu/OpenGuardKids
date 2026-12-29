@@ -142,6 +142,8 @@ class ScreenTimeManager:
 
         # Thêm giờ gia hạn đã cấp (phút)
         self.extra_minutes_granted: int = 0
+        # Cộng giờ TRONG khung khóa / giới nghiêm: khung đó tạm mở tới mốc này (giây, theo đồng hồ tin cậy)
+        self._curfew_override_until: float = 0.0
 
         # Lưu các mốc cảnh báo đã thông báo hôm nay để tránh spam lặp lại
         self._triggered_budget_warnings: Set[int] = set()
@@ -209,6 +211,7 @@ class ScreenTimeManager:
             "study_seconds_used": self.study_seconds_used,
             "total_active_seconds": self.total_active_seconds,
             "extra_minutes_granted": self.extra_minutes_granted,
+            "curfew_override_until": self._curfew_override_until,
             "app_usage_seconds": dict(self.app_usage_seconds),
             "group_seconds_used": dict(self.group_seconds_used),
             "triggered_group_warnings": sorted(self._triggered_group_warnings),
@@ -251,6 +254,7 @@ class ScreenTimeManager:
                 self.on_action("CLOCK_TAMPERED", "system_clock", reason)
             self._current_date = self._get_today_str()
 
+        self._curfew_override_until = float(state.get("curfew_override_until", 0.0) or 0.0)
         self._unverified_days = {
             str(day): dict(saved)
             for day, saved in (state.get("unverified_days") or {}).items()
@@ -493,6 +497,9 @@ class ScreenTimeManager:
         1. Kiểm tra ma trận lịch tuần 7x48 (độ phân giải 30 phút) nếu được cấu hình.
         2. Kiểm tra khung giờ giới nghiêm (hỗ trợ vắt qua nửa đêm, VD: 22:00 -> 06:00).
         """
+        # Phụ huynh vừa cộng giờ trong khung khóa (so bằng đồng hồ tin cậy nên chỉnh giờ máy không kéo dài được)
+        if self.get_trusted_timestamp() < self._curfew_override_until:
+            return False
         now = now or self.get_trusted_now()
 
         # 1. Kiểm tra ma trận lịch tuần 7x48 (7 ngày x 48 ô 30 phút) (F1)
@@ -520,6 +527,9 @@ class ScreenTimeManager:
 
     def get_minutes_until_curfew(self, now: Optional[datetime.datetime] = None) -> Optional[int]:
         """Số phút còn lại trước khi bắt đầu giờ giới nghiêm (nếu giới nghiêm bật)."""
+        override_left = self._curfew_override_until - self.get_trusted_timestamp()
+        if override_left > 0:  # sắp hết giờ được cộng thêm: vẫn cảnh báo 10/5/1 phút trước khi khóa lại
+            return int(-(-override_left // 60))
         if not self.policy.curfew_enabled:
             return None
 
@@ -539,6 +549,10 @@ class ScreenTimeManager:
     def grant_extension(self, minutes: int) -> None:
         """Phụ huynh phê duyệt gia hạn thêm thời gian chơi cho trẻ (NT3 & F3)."""
         if minutes > 0:
+            now_ts = self.get_trusted_timestamp()
+            if now_ts < self._curfew_override_until or self.is_curfew_active():
+                self._curfew_override_until = max(now_ts, self._curfew_override_until) + minutes * 60
+                self._triggered_curfew_warnings.clear()
             self.extra_minutes_granted += minutes
             self._reset_grace()
             # Reset một số cảnh báo để nếu còn thời gian thì cảnh báo lại khi sắp hết
@@ -551,6 +565,10 @@ class ScreenTimeManager:
                 if (self.get_group_remaining_seconds(k.split(":")[0]) or 0.0) < int(k.split(":")[1]) * 60
             }
             self._record_f3_event(EventType.OVERRIDE_GRANTED, f"+{minutes}m", minutes * 60)
+
+    def cancel_curfew_override(self) -> None:
+        """Phụ huynh đổi lịch / giới nghiêm thì luật mới áp ngay, không còn hưởng giờ cộng trong khung cũ."""
+        self._curfew_override_until = 0.0
 
     def request_extension(self, minutes: int, reason: str) -> ExtensionRequest:
         """Trẻ gửi yêu cầu xin thêm thời gian (NT3 - Quyền lên tiếng & F3)."""
@@ -704,6 +722,9 @@ class ScreenTimeManager:
             )
             if is_blocked:
                 window.canonical_name = canonical_blocked
+                note = self.tracker.classifier.parent_reason(canonical_blocked or pname)
+                if note:
+                    block_reason = f"{block_reason} Lời nhắn của Bố/Mẹ: {note}"
                 self._handle_policy_blocked_app(window, canonical_blocked or pname, block_reason)
                 return window
 

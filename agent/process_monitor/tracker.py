@@ -10,6 +10,7 @@ Tuân thủ tiêu chuẩn đạo đức & kỹ thuật:
 - F2: Lấy đường dẫn tệp thực thi và mã băm SHA-256 để nhận diện chính xác ứng dụng khi bị đổi tên.
 """
 
+import os
 import sys
 import time
 import ctypes
@@ -30,6 +31,38 @@ class LASTINPUTINFO(ctypes.Structure):
         ("cbSize", ctypes.c_uint),
         ("dwTime", ctypes.c_uint)
     ]
+
+
+CHILD_UI_ARGS = ["-m", "tray_ui.Desktop_ui.desktop_ui"]
+_AGENT_ROOT = os.path.normcase(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_PYTHON_DIRS = {
+    os.path.normcase(d) for d in (
+        os.path.dirname(sys.executable), sys.prefix, sys.base_prefix, os.path.join(sys.prefix, "Scripts"),
+    )
+}
+
+
+def is_own_window(pid: int) -> bool:
+    """
+    True cho hộp thoại của agent và cửa sổ trẻ chạy từ mã nguồn. Để trò chơi không giả dạng được, cửa sổ trẻ phải là
+    đúng trình thông dịch Python của agent, chạy đúng lệnh, ở đúng thư mục agent (nên nạp đúng mã của agent).
+    Bản cài đặt không đi đường này (ogk-goccuacon.exe đã nằm trong danh sách hệ thống).
+    """
+    if getattr(sys, "frozen", False):
+        return False
+    if pid == os.getpid():
+        return True
+    try:
+        proc = psutil.Process(pid)
+        exe = os.path.normcase(proc.exe())
+        return (
+            os.path.basename(exe) in ("python.exe", "pythonw.exe")
+            and os.path.dirname(exe) in _PYTHON_DIRS
+            and proc.cmdline()[1:] == CHILD_UI_ARGS
+            and os.path.normcase(proc.cwd()) == _AGENT_ROOT
+        )
+    except Exception:
+        return False
 
 
 class WindowTracker:
@@ -134,6 +167,9 @@ class WindowTracker:
                 exe_path=exe_path,
                 sha256_hash=sha256_hash,
             )
+            # Cửa sổ của chính OpenGuard Kids (bản chạy bằng Python) không bị trừ giờ
+            if is_own_window(pid_val):
+                category = AppCategory.SYSTEM
 
             return WindowInfo(
                 hwnd=hwnd,

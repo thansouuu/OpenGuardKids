@@ -6,12 +6,13 @@ cấu hình Service Recovery Options (tự khởi động lại sau 5 giây) và
 
 import os
 import subprocess
+import time
 import sys
 from typing import List, Optional
 
 from local_cache import enforce_directory_acl_windows
 from agent_core.settings import AGENT_DIR, default_data_dir, configure_logging
-from agent_core.dns_adapters import set_dns_to_localhost_all, restore_dns_all
+from agent_core.dns_adapters import set_dns_to_localhost_all, restore_dns_all, cover_new_adapters
 from agent_core.session_launcher import (
     SessionProcessLauncher,
     Win32UserSessionApi,
@@ -56,7 +57,7 @@ def configure_scm_recovery_options(service_name: str = "OGKAgentService") -> boo
             "actions=",
             "restart/5000/restart/5000/restart/5000",
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=5)
+        res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return res.returncode == 0
     except Exception:
         return False
@@ -82,11 +83,19 @@ try:
             self.launcher: Optional[SessionProcessLauncher] = None
             self.ui_launcher: Optional[SessionProcessLauncher] = None
             self._adapters: List[str] = []
+            self._adapters_checked = 0.0
 
         # ---- DNS card mạng: dịch vụ (SYSTEM) lo, agent trong phiên người dùng chỉ lắng nghe cổng 53 ----
         def _dns_up(self) -> None:
             if os.getenv("OGK_MANAGE_DNS", "1") != "0":
                 self._adapters = set_dns_to_localhost_all()
+
+        def _dns_refresh(self) -> None:
+            """Card mạng có thể hoạt động sau lúc đặt DNS (khởi động máy, bật lại Wi-Fi): kiểm tra lại mỗi 15 giây."""
+            if os.getenv("OGK_MANAGE_DNS", "1") == "0" or time.monotonic() - self._adapters_checked < 15.0:
+                return
+            self._adapters_checked = time.monotonic()
+            self._adapters = cover_new_adapters(self._adapters)
 
         def _dns_down(self) -> None:
             if self._adapters:
@@ -126,6 +135,7 @@ try:
                     AGENT_DIR,
                     on_up=self._dns_up,
                     on_down=self._dns_down,
+                    on_running=self._dns_refresh,
                     user_present=user_api.has_user,
                     on_tray_failure=self._restart_child_ui,
                 )

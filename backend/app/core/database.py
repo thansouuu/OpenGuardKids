@@ -75,6 +75,7 @@ _ADDED_COLUMNS = [
     ("password_resets", "requested_ip", "VARCHAR(64)"),
     # Agent báo đang ở chế độ thực thi (khóa máy thật) hay chế độ thử
     ("devices", "enforcing", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("policies", "block_reasons_json", "TEXT NOT NULL DEFAULT '{}'"),
 ]
 
 

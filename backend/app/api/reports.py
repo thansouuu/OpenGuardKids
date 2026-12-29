@@ -37,6 +37,7 @@ from app.api.policy import (
 from app.schemas import (
     normalize_policy_domain,
     UnlockRequestCreate,
+    UnlockRequestNote,
     UnlockRequestOut,
     UnlockRequestReview,
 )
@@ -280,6 +281,36 @@ async def review_unlock_request(
         },
         "ws_delivery": ws_delivery,
     }
+
+
+@router.patch("/api/v1/requests/{request_id}/note")
+def update_request_note(
+    request_id: int,
+    payload: UnlockRequestNote,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_parent),
+):
+    """Phụ huynh sửa lời nhắn của yêu cầu đã xử lý; máy trẻ nhận ở nhịp đồng bộ kế tiếp. Không đổi kết quả duyệt."""
+    req_row = db.query(UnlockRequest).filter(UnlockRequest.id == request_id).first()
+    if not req_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy yêu cầu.")
+    child = verify_child_ownership(db, req_row.child_id, current_user)
+    if req_row.status == "PENDING":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Yêu cầu chưa được duyệt hoặc từ chối.")
+    old_note = req_row.parent_response_note
+    req_row.parent_response_note = payload.parent_response_note.strip()
+    db.add(AuditLog(
+        child_id=child.id,
+        actor_id=current_user.id,
+        actor_name=current_user.full_name,
+        ip_address=request.client.host if request.client else "127.0.0.1",
+        action="UPDATE_REQUEST_NOTE",
+        old_value_json=json.dumps({"request_id": req_row.id, "note": old_note}, ensure_ascii=False),
+        new_value_json=json.dumps({"request_id": req_row.id, "note": req_row.parent_response_note}, ensure_ascii=False),
+    ))
+    db.commit()
+    return {"ok": True, "parent_response_note": req_row.parent_response_note}
 
 
 @router.get("/api/v1/reports/{child_id}/summary")

@@ -141,6 +141,7 @@ class OGKAgentOrchestrator(AgentEventsMixin, AgentIpcMixin, AgentStatusMixin):
         self.exit_reason: Optional[str] = None  # "tray_unavailable" khi agent tự dừng theo F5
         self.tray_reported_visible: Optional[bool] = None
         self._tray_reported_ts: Optional[float] = None
+        self._watchdog_checked_ts: Optional[float] = None
         self._started_ts: float = time.time()
         self._offline_expiry_applied = False
 

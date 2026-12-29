@@ -25,7 +25,7 @@ def _adapters_from_powershell(runner=None) -> Optional[List[str]]:
         if runner is not None:
             code, output = runner(cmd)
         else:
-            proc = subprocess.run(cmd, capture_output=True, timeout=20)
+            proc = subprocess.run(cmd, capture_output=True, timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             code, output = proc.returncode, proc.stdout.decode("utf-8", errors="replace")
     except Exception:
         return None
@@ -50,7 +50,8 @@ def get_active_adapters(runner=None) -> List[str]:
             ["netsh", "interface", "show", "interface"], 
             text=True, 
             encoding="utf-8", 
-            errors="ignore"
+            errors="ignore",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
         )
         adapters = []
         for line in output.splitlines():
@@ -73,7 +74,7 @@ def set_dns_to_localhost(adapter_name: str, dns_ip: str = "127.0.0.1") -> bool:
     """
     try:
         cmd = f'netsh interface ip set dns name="{adapter_name}" static {dns_ip} primary'
-        res = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+        res = subprocess.run(cmd, shell=True, capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if res.returncode == 0:
             print(f"[AdapterConfig] Đã trỏ DNS của [{adapter_name}] về {dns_ip}")
             return True
@@ -92,7 +93,7 @@ def restore_dns_to_dhcp(adapter_name: str) -> bool:
     """
     try:
         cmd = f'netsh interface ip set dns name="{adapter_name}" dhcp'
-        res = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+        res = subprocess.run(cmd, shell=True, capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if res.returncode == 0:
             print(f"[AdapterConfig] Đã khôi phục DNS tự động (DHCP) cho [{adapter_name}]")
             return True

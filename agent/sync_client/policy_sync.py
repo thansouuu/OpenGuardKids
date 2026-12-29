@@ -23,7 +23,8 @@ class PolicyMixin:
         if all(k in policy_bundle for k in cls.SIGNABLE_POLICY_KEYS):
             signable = {k: policy_bundle[k] for k in cls.SIGNABLE_POLICY_KEYS}
             for k in cls.OPTIONAL_SIGNABLE_POLICY_KEYS:
-                if k in policy_bundle:
+                # block_reasons rỗng/None không nằm trong phần ký của máy chủ
+                if k in policy_bundle and not (k == "block_reasons" and not policy_bundle[k]):
                     signable[k] = policy_bundle[k]
             return signable
         # Hỗ trợ cả gói rút gọn trong unit test
@@ -82,12 +83,20 @@ class PolicyMixin:
             self.rule_engine.custom_blacklist = list(signable_policy["custom_blacklist"])
         if "custom_whitelist" in signable_policy:
             self.rule_engine.custom_whitelist = list(signable_policy["custom_whitelist"])
+        # Lý do phụ huynh tự viết (máy chủ chỉ gửi khi có, nên thiếu nghĩa là đã xóa hết)
+        self.rule_engine.block_reasons = signable_policy.get("block_reasons") or {}
 
         # 2. Cập nhật ScreenTimeManager & AppClassifier (SHA-256 app_rules)
         if self.screen_time_manager is not None:
             pol: ScreenTimePolicy = self.screen_time_manager.policy
             pol.policy_id = policy_id
             pol.policy_version = version
+
+            def _lock_hours():
+                return (pol.curfew_enabled, pol.curfew_start_hour, pol.curfew_start_minute,
+                        pol.curfew_end_hour, pol.curfew_end_minute, str(pol.weekly_schedule))
+
+            lock_hours_before = _lock_hours()
 
             if "weekday_limit_minutes" in signable_policy and signable_policy["weekday_limit_minutes"] is not None:
                 pol.weekday_limit_minutes = int(signable_policy["weekday_limit_minutes"])
@@ -123,6 +132,8 @@ class PolicyMixin:
 
             if "weekly_schedule" in signable_policy and isinstance(signable_policy["weekly_schedule"], list):
                 pol.weekly_schedule = signable_policy["weekly_schedule"]
+            if _lock_hours() != lock_hours_before:
+                self.screen_time_manager.cancel_curfew_override()
 
             # Cập nhật danh sách kiểm soát ứng dụng kèm mã băm SHA-256 (Mục F2 BẮT BUỘC)
             classifier = getattr(self.screen_time_manager.tracker, "classifier", None)

@@ -82,7 +82,7 @@ def build_signable_policy_payload(policy: Policy) -> Dict[str, Any]:
     Tạo gói dữ liệu chính sách chuẩn hóa để tính chữ ký HMAC-SHA256 (F4).
     Khớp trực tiếp với `PolicyRuleEngine.compute_policy_hmac` và `verify_and_update_policy` của Agent.
     """
-    return {
+    payload = {
         "policy_id": policy_version_label(policy),
         "child_id": policy.child_id,
         "version": policy.version,
@@ -105,6 +105,11 @@ def build_signable_policy_payload(policy: Policy) -> Dict[str, Any]:
         "break_reminder_minutes": policy.break_reminder_minutes,
         "break_length_minutes": policy.break_length_minutes,
     }
+    # Chỉ đưa vào phần ký khi có nội dung: agent đời cũ không biết khóa này vẫn xác thực được chữ ký
+    reasons = json.loads(policy.block_reasons_json or "{}")
+    if reasons:
+        payload["block_reasons"] = reasons
+    return payload
 
 
 def serialize_policy_response(policy: Policy, secret_key: str) -> Dict[str, Any]:
@@ -205,7 +210,7 @@ def ensure_default_policy_for_child(db: Session, child: Child) -> Policy:
     return policy
 
 
-@router.get("/{child_id}", response_model=PolicyResponse)
+@router.get("/{child_id}", response_model=PolicyResponse, response_model_exclude_none=True)
 def get_policy(
     child_id: int,
     db: Session = Depends(get_db),
@@ -224,7 +229,7 @@ def get_policy(
     return response_data
 
 
-@router.put("/{child_id}", response_model=PolicyResponse)
+@router.put("/{child_id}", response_model=PolicyResponse, response_model_exclude_none=True)
 async def update_policy(
     child_id: int,
     payload: PolicyUpdateRequest,
@@ -277,6 +282,12 @@ async def update_policy(
         policy.custom_blacklist_json = json.dumps(payload.custom_blacklist)
     if payload.custom_whitelist is not None:
         policy.custom_whitelist_json = json.dumps(payload.custom_whitelist)
+    if payload.block_reasons is not None:
+        reasons = json.loads(policy.block_reasons_json or "{}")
+        for kind, notes in payload.block_reasons.items():
+            merged = {**reasons.get(kind, {}), **notes}
+            reasons[kind] = {key: note.strip() for key, note in merged.items() if note.strip()}
+        policy.block_reasons_json = json.dumps({k: v for k, v in reasons.items() if v}, ensure_ascii=False)
     for field in (
         "offline_weekday_limit_minutes",
         "offline_weekend_limit_minutes",

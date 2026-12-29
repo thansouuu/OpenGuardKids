@@ -97,8 +97,10 @@ class HeartbeatMixin:
         Đẩy LẶP từng lô (tối đa 500 sự kiện/lô theo hợp đồng giao thức) cho đến khi hết hàng đợi hoặc gặp lỗi,
         để hàng đợi không phình mãi. `idempotency_key` đảm bảo không bao giờ bị đếm trùng.
         """
-        if not self.cache.load_device_credentials():
+        creds = self.cache.load_device_credentials()
+        if not creds:
             return 0
+        self.cache.skip_foreign_rows(creds["device_id"], creds["child_id"])
         if self.pre_flush_hook is not None:
             try:
                 self.pre_flush_hook()
@@ -154,8 +156,10 @@ class HeartbeatMixin:
         return queued
 
     def flush_offline_requests(self) -> int:
-        if not self.cache.load_device_credentials():
+        creds = self.cache.load_device_credentials()
+        if not creds:
             return 0
+        self.cache.skip_foreign_rows(creds["device_id"], creds["child_id"])
         with self._request_flush_lock:
             return self._flush_offline_requests_locked()
 

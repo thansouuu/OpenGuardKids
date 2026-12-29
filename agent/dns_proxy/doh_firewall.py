@@ -45,7 +45,7 @@ Resolver = Callable[[str], List[str]]
 
 
 def _default_runner(cmd: List[str]) -> Tuple[int, str]:
-    proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=30)
+    proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 

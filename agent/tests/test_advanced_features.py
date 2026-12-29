@@ -15,6 +15,7 @@ Chạy:  python test_advanced_features.py
 
 import os
 import sys
+import threading
 import tempfile
 import time
 from typing import Any, Dict, List
@@ -788,7 +789,9 @@ def test_nc9_agent_emits_bypass_event_notifies_child_and_off_by_default():
 
         det = BypassDetector(runner=_fake_runner(adapters="Local|WireGuard Tunnel"), proxy_reader=lambda: ["manual"], min_interval=0)
         a = _agent(tmp, "on.db", bypass_detector=det)
-        a._check_bypass()
+        a._check_bypass()  # bắt đầu quét nền
+        det.wait_scan(5)
+        a._check_bypass()  # lấy kết quả
         a.event_writer.flush()
         events = [e for e in a.cache.get_unsynced_events(50) if e.get("type") == "quota_warning"]
         subjects = sorted(e["subject"] for e in events)
@@ -796,8 +799,45 @@ def test_nc9_agent_emits_bypass_event_notifies_child_and_off_by_default():
         assert a.get_live_agent_status()["bypass_active"] == ["proxy", "vpn"]
         assert any(n.get("category") == "BYPASS_NT1" for n in a.tray_ui.get_notifications_since(-1)), "Trẻ phải biết Bố/Mẹ được báo (NT1)"
         a._check_bypass()
+        det.wait_scan(5)
+        a._check_bypass()
         a.event_writer.flush()
         assert len([e for e in a.cache.get_unsynced_events(50) if e["subject"].startswith("bypass_")]) == 2, "Không báo lặp"
+
+
+def test_nc9_slow_system_commands_do_not_stall_the_tick_loop():
+    release = threading.Event()
+    commands: List[str] = []
+    fast = _fake_runner(adapters="Local|WireGuard Tunnel")
+
+    def slow(cmd):
+        commands.append(cmd[0])
+        release.wait(10)  # lệnh "treo" cho tới khi test thả ra
+        return fast(cmd)
+
+    with _tmpdir() as tmp:
+        det = BypassDetector(runner=slow, proxy_reader=lambda: [], admin_check=lambda: False, min_interval=0)
+        a = _agent(tmp, "slow.db", bypass_detector=det)
+        ticks: List[float] = []
+        a.screen_time_manager.tick = ticks.append
+        a.tick_interval = 0.05
+        loop = threading.Thread(target=a._tick_loop, daemon=True)
+        loop.start()
+        try:
+            time.sleep(1.0)
+            assert len(ticks) >= 5, f"Vòng tick bị treo theo lệnh quét: {len(ticks)} nhịp"
+            assert commands == ["powershell"], f"Không được mở lượt quét chồng nhau: {commands}"
+            assert det.active == {}
+            release.set()
+            deadline = time.monotonic() + 5
+            while "vpn" not in det.active and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert "vpn" in det.active, "Quét xong thì vòng tick phải nhận kết quả"
+        finally:
+            release.set()
+            a._tick_stop.set()
+            loop.join(5)
+        assert a.tick_errors == 0
 
 
 # ------------------------------------------------------------------------------

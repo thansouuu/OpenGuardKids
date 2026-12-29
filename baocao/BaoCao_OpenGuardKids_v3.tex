@@ -222,7 +222,7 @@
                 \multicolumn{2}{@{}c@{}}{\vspace{-0.22cm}\color{gray!45}\rule{\linewidth}{0.4pt}} \\
                 \textbf{\color{ogknavy}Thành viên 1:} & Hứa Phước Duy \hfill \textbf{MSSV:} 25120182 \\
                 \textbf{\color{ogknavy}Thành viên 2:} & Huỳnh Hải Đăng \hfill \textbf{MSSV:} 25120002 \\
-                \textbf{\color{ogknavy}Thành viên 3:} & Trương Lâm Thành Danh \hfill \textbf{MSSV:} 23120174 \\
+                \textbf{\color{ogknavy}Thành viên 3:} & Trương Lâm Thành Danh \hfill \textbf{MSSV:} 25120174 \\
             \end{tabularx}
         \end{tcolorbox}
 
@@ -847,7 +847,7 @@ CSDL của máy chủ có 14 bảng. Quan hệ trung tâm là \emph{một phụ 
 \texttt{policies} & Mỗi trẻ một dòng; lịch, luật ứng dụng, luật web lưu dạng JSON; có phiên bản và chữ ký \\
 \texttt{events} & Sự kiện sử dụng, xóa sau 90 ngày; khóa chống trùng là duy nhất \\
 \texttt{unlock\_requests} & Yêu cầu của trẻ: chờ, đã duyệt hoặc từ chối \\
-\texttt{audit\_logs} & Nhật ký đổi luật; vẫn giữ khi tài khoản người thao tác bị xóa \\
+\texttt{audit\_logs} & Nhật ký đổi luật; bị xóa cùng hồ sơ trẻ, kể cả khi xóa tài khoản phụ huynh \\
 \texttt{pending\_commands} & Lệnh chờ giao khi máy trẻ không trực tuyến \\
 \texttt{tasks}, \texttt{reminders}, \texttt{parent\_messages}, \texttt{notifications} & Nhiệm vụ thưởng giờ, nhắc việc, lời nhắn khẩn, thông báo cho phụ huynh \\
 \bottomrule
@@ -1157,7 +1157,7 @@ Hướng phát triển: khắc phục các điểm trên, cho phép nhiều ph�
 \midrule
 Hứa Phước Duy (trưởng nhóm), 25120182 & Agent: dịch vụ Windows, DNS proxy, đếm giờ, IPC, đồng bộ; báo cáo & \dien \\
 Huỳnh Hải Đăng, 25120002 & Máy chủ, bảo mật, CSDL; web phụ huynh, giao diện trẻ & \dien \\
-Trương Lâm Thành Danh, 23120174 & Giao diện, kiểm thử: chạy thử từ bản mới, kiểm lỗi, kiểm tính năng, cung cấp kết quả và ảnh & \dien \\
+Trương Lâm Thành Danh, 25120174 & Giao diện, kiểm thử: nghiệm thu lọc DNS; chặn DoH và phát hiện lách trong agent; chạy thử từ bản mới, kiểm lỗi, kiểm tính năng, cung cấp kết quả và ảnh & \dien \\
 \bottomrule
 \end{tabularx}
 \end{table}

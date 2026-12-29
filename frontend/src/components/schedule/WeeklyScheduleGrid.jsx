@@ -1,5 +1,6 @@
 // File: frontend/src/components/WeeklyScheduleGrid.jsx
 import { useState, useEffect, useRef } from 'react';
+import MinutesInput from '../ui/MinutesInput';
 import {
   Clock,
   Calendar,
@@ -298,13 +299,9 @@ export default function WeeklyScheduleGrid({
           />
           <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
             Hoặc nhập số phút chính xác:
-            <input
-              type="number"
-              min="1"
-              max="1440"
-              step="1"
+            <MinutesInput
               value={localWeekdayLimit}
-              onChange={handleWeekdaySliderChange}
+              onCommit={(minutes) => handleWeekdaySliderChange({ target: { value: minutes } })}
               className="w-24 px-2 py-1 rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-800"
             />
             phút (1 đến 1440)
@@ -348,13 +345,9 @@ export default function WeeklyScheduleGrid({
           />
           <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
             Hoặc nhập số phút chính xác:
-            <input
-              type="number"
-              min="1"
-              max="1440"
-              step="1"
+            <MinutesInput
               value={localWeekendLimit}
-              onChange={handleWeekendSliderChange}
+              onCommit={(minutes) => handleWeekendSliderChange({ target: { value: minutes } })}
               className="w-24 px-2 py-1 rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-800"
             />
             phút (1 đến 1440)
