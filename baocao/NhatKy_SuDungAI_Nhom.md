@@ -12,7 +12,7 @@
 |---|---|
 | 1. 18/10 – 26/10 | Khung dự án, lọc DNS, theo dõi ứng dụng, service, đồng bộ |
 | 2. 30/10 – 31/10 | Review, lập kế hoạch, phân việc, sửa lỗi agent |
-| 3. 01/11 – 10/11 | Giao diện trẻ, kiểm thử nghiệm thu, tính năng nâng cao, gộp mã, HTTPS, email, sửa lỗi tester, tái cấu trúc, chống lách |
+| 3. 01/11 – 10/11 | Giao diện trẻ, tính năng nâng cao, gộp mã, HTTPS, email, sửa lỗi tester, tái cấu trúc |
 | 4. 29/11 – 01/12 | Vá lỗ hổng theo đề, lời nhắn khẩn, gộp mã, chạy thử, chuẩn bị demo |
 
 ### Giai đoạn 1: Dựng nền (18/10 – 26/10)
@@ -83,13 +83,12 @@
 | 03/11 | Chạy đầu cuối | Viết kịch bản nối agent với backend thật từ ghép đôi đến nhận lệnh; sửa lỗi đồng bộ lộ ra khi chạy | `e2e_with_backend.py`, `ws_client.py` | `2b62d12` |
 | 03/11 | Hướng dẫn chạy | Viết hướng dẫn từ cài đặt đến chạy đủ máy chủ, web, agent, cửa sổ trẻ để thành viên mới làm theo được | `start_project.md` | `3250087` |
 
-#### 3.3. Gộp đợt một và kiểm thử nghiệm thu
+#### 3.3. Gộp đợt một và kiểm lại
 
 | Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 04/11 | Gộp mã | Gộp bản sửa lỗi web, backend và thư mục `Desktop_ui/` của các thành viên vào nhánh chính; giữ cửa sổ trẻ vẫn dùng dữ liệu thật | Cửa sổ trẻ chuyển sang `Desktop_ui/` | `1b9edff` |
 | 04/11 | Kiểm lại sau gộp | Chạy lại toàn bộ test, sửa chỗ lệch giữa giao diện mới và agent, bổ sung test | `test_child_view.py`, `test_agent_fixes.py` | `1b9edff` |
-| 04/11 | Nghiệm thu lọc DNS | Viết bộ kiểm thử với danh sách tên miền bị chặn, tên miền học tập và điểm cuối DoH; xuất kết quả ra file làm minh chứng | `tools/acceptance/` | `1b9edff` |
 
 #### 3.4. Tính năng nâng cao
 
@@ -101,7 +100,6 @@
 | 04/11 | Nhiệm vụ thưởng giờ | Trẻ báo hoàn thành, gửi lại được khi mất mạng, giờ chỉ cộng sau khi phụ huynh duyệt (NC-7) | `cache_manager.py`, `client.py` | `e10b9fa` |
 | 04/11 | Mất kết nối | Cho phụ huynh đặt trước mức giải trí khi mất kết nối lâu, các trường mới phải nằm trong chữ ký HMAC (NC-1) | `cache_manager.py`, `service.py` | `e10b9fa` |
 | 04/11 | Báo agent dừng | Gửi tín hiệu lên máy chủ trước khi agent tự dừng để phụ huynh biết (NC-5) | `service.py` | `e10b9fa` |
-| 04/11 | Chặn DoH | Chặn đường vòng DoH bằng luật tường lửa, chỉ bật khi được yêu cầu và luôn gỡ đúng luật của mình khi dừng (NC-10) | `doh_firewall.py`, script gỡ service | `e10b9fa` |
 | 04/11 | Đưa lên giao diện | Bổ sung dữ liệu và thao tác IPC cho các tính năng mới để cửa sổ trẻ và khay hiển thị được | `child_view.py`, `agent_controller.py`, `tray_manager.py` | `e10b9fa` |
 | 04/11 | Kiểm thử | Test từng tính năng bằng đối tượng giả; ghi rõ phần chưa thử máy thật và chưa ghép backend | `test_advanced_features.py` (12 test tại thời điểm đó) | `e10b9fa` |
 | 04/11 | Chia phần còn lại | Phân việc máy chủ và web cho thành viên, ghi rõ giao kèo sự kiện với agent; chuyển kiểm thử tay sang readme frontend | 2 readme | `de442af` |
@@ -137,14 +135,6 @@
 | 08/11 | Backend và web | Xếp backend theo lớp API, lõi, dịch vụ; chia component web theo chức năng | `backend/app/`, `components/` | `2c0e992` |
 | 08/11 | Dọn và kiểm lại | Xóa file thừa, gom tài liệu, cập nhật đường dẫn trong hướng dẫn chạy và chạy lại test | `docs/`, `start_project.md` | `2c0e992` |
 
-#### 3.8. Chống lách
-
-| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
-|---|---|---|---|---|
-| 10/11 | Phân tích cách lách | Liệt kê các cách trẻ có thể vượt kiểm soát và dấu hiệu agent phát hiện được | VPN, proxy, đổi DNS, tài khoản admin (NC-9) | `f4b7ad3` |
-| 10/11 | Cài đặt | Phát hiện và báo cho phụ huynh lẫn trẻ, không tự can thiệp mạng; mỗi dấu hiệu chỉ báo một lần | `bypass_detector.py`, `events.py`, thông báo trên web | `f4b7ad3` |
-| 10/11 | Kiểm thử và giới hạn | Test bằng dữ liệu giả, không báo nhầm card ảo hợp lệ; ghi rõ những trường hợp không phát hiện được | `test_advanced_features.py` | `f4b7ad3` |
-
 ### Giai đoạn 4: Kiểm tra theo đề, gộp mã, demo (29/11 – 01/12)
 
 | Ngày | Mục đích | Yêu cầu của tôi | Kết quả AI trả về | Minh chứng |
@@ -165,7 +155,7 @@
 
 ## 2. Trương Lâm Thành Danh – 25120174
 
-- **Vai trò:** Phụ trách giao diện web giai đoạn đầu và khung giao diện cửa sổ máy trẻ; kiểm thử sản phẩm (tester) trên máy thật và máy ảo
+- **Vai trò:** Phụ trách giao diện web giai đoạn đầu và khung giao diện cửa sổ máy trẻ; nghiệm thu lọc DNS, chặn DoH và phát hiện lách trong agent; kiểm thử sản phẩm (tester) trên máy thật và máy ảo
 - **Công cụ:** Antigravity
 - **Tài khoản git:** `toiladanhhaha-afk`
 
@@ -174,8 +164,8 @@
 | Giai đoạn | Nội dung chính |
 |---|---|
 | 1. 25/10 – 30/10 | Khung web phụ huynh giai đoạn đầu, mô phỏng máy trẻ trên web, bảng quy tắc, lưới lịch tuần, biểu đồ |
-| 2. 01/11 – 03/11 | Gỡ agent giả khỏi web, dựng cửa sổ máy trẻ (`Desktop_ui/`), chỉnh giao diện sát thực tế, script chạy thử |
-| 3. 07/11 – 10/11 | Kiểm thử ghép toàn hệ thống, phát hiện 7 lỗi nghiệp vụ, kiểm lại sau khi nhóm sửa và kiểm tính năng nâng cao |
+| 2. 01/11 – 04/11 | Gỡ agent giả khỏi web, dựng cửa sổ máy trẻ (`Desktop_ui/`), chỉnh giao diện sát thực tế, script chạy thử; nghiệm thu lọc DNS, chặn DoH |
+| 3. 07/11 – 10/11 | Kiểm thử ghép toàn hệ thống, phát hiện 7 lỗi nghiệp vụ, kiểm lại sau khi nhóm sửa và kiểm tính năng nâng cao; phát hiện các cách lách |
 | 4. 01/12 | Cài đặt, cấu hình và gỡ lỗi môi trường chạy agent trên máy thật và máy ảo Windows |
 
 ### Giai đoạn 1: Dựng giao diện giai đoạn đầu (25/10 – 30/10)
@@ -198,7 +188,7 @@
 | 30/10 | Biểu đồ tuần | Thêm biểu đồ thống kê thời lượng học tập và giải trí các ngày trong tuần vào trang tổng quan của phụ huynh | `ParentPortal.jsx` | `f436722` |
 | 30/10 | Khớp mã với nhóm | Sửa lỗi xung đột và chỉnh lại `ParentPortal.jsx` cho khớp với phần cập nhật thành viên khác vừa đưa lên | `ParentPortal.jsx` | `6ccaf52` |
 
-### Giai đoạn 2: Chuyển giao diện trẻ xuống máy con (01/11 – 03/11)
+### Giai đoạn 2: Chuyển giao diện trẻ xuống máy con, lọc DNS và chặn DoH (01/11 – 04/11)
 
 #### 2.1. Bỏ agent giả trên web và dựng khung `Desktop_ui`
 
@@ -216,7 +206,14 @@
 | 03/11 | Chỉnh giao diện máy trẻ | Bỏ các nút và số liệu mang tính trình diễn trong `Desktop_ui`, nối bộ điều khiển đọc trạng thái thật từ kênh cục bộ của agent | `Desktop_ui/agent_controller.py`, `main_desktop_view.py`, `window_manager.py` | `df65ada` |
 | 03/11 | Script bật nhanh để test | Viết các file `.bat` mở nhanh máy chủ, web và agent trên máy cá nhân để chuẩn bị chuyển sang giai đoạn chạy kiểm thử lặp lại nhiều lần | `start_all.bat`, `start_backend.bat`, `start_frontend.bat`, `start_agent.bat` | `bb08ba0` |
 
-### Giai đoạn 3: Kiểm thử sản phẩm với vai trò Tester (07/11 – 10/11)
+#### 2.3. Nghiệm thu lọc DNS và chặn DoH
+
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
+|---|---|---|---|---|
+| 04/11 | Nghiệm thu lọc DNS | Viết bộ kiểm thử với danh sách tên miền bị chặn, tên miền học tập và điểm cuối DoH; xuất kết quả ra file làm minh chứng | `tools/acceptance/` | `1b9edff` |
+| 04/11 | Chặn DoH | Chặn đường vòng DoH bằng luật tường lửa, chỉ bật khi được yêu cầu và luôn gỡ đúng luật của mình khi dừng (NC-10) | `doh_firewall.py`, script gỡ service | `e10b9fa` |
+
+### Giai đoạn 3: Kiểm thử sản phẩm và phát hiện lách (07/11 – 10/11)
 
 #### 3.1. Chạy ghép toàn hệ thống và phát hiện 7 lỗi thực tế
 
@@ -232,6 +229,14 @@
 |---|---|---|---|---|
 | 09/11 | Kiểm lại 7 lỗi (mục 2D) | Cách chạy agent với cờ `--enforce` và `--dns-port 53 --manage-dns` an toàn để kiểm khóa máy thật, gỡ quy tắc `.exe` trong 60 giây và xem trang giải thích chặn web qua HTTP/HTTPS | Chạy kiểm lại đủ 7 lỗi trên bản mới của nhánh `main`, đối chiếu với bộ test `test_tester_fixes.py` | Mục 2D `frontend/readme.md` |
 | 09/11 – 10/11 | Kiểm tính năng nâng cao (mục 2C) | Giải thích cách thử nhanh hạn mức mất kết nối (`--offline-days 0.001`), cách kiểm tra luật tường lửa `OGK-DoH-*` đã được gỡ sạch sau khi tắt agent và cách đọc thư đặt lại mật khẩu dự phòng trong `backend/outbox/` khi không có mạng | Thực hiện kịch bản kiểm thử các mục NC-1 đến NC-10 và NC-11a, chụp màn hình và gửi bảng kết quả đạt/chưa đạt cho TV1 | Mục 2C `frontend/readme.md` |
+
+#### 3.3. Phát hiện lách
+
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
+|---|---|---|---|---|
+| 10/11 | Phân tích cách lách | Liệt kê các cách trẻ có thể vượt kiểm soát và dấu hiệu agent phát hiện được | VPN, proxy, đổi DNS, tài khoản admin (NC-9) | `f4b7ad3` |
+| 10/11 | Cài đặt | Phát hiện và báo cho phụ huynh lẫn trẻ, không tự can thiệp mạng; mỗi dấu hiệu chỉ báo một lần | `bypass_detector.py`, `events.py`, thông báo trên web | `f4b7ad3` |
+| 10/11 | Kiểm thử và giới hạn | Test bằng dữ liệu giả, không báo nhầm card ảo hợp lệ; ghi rõ những trường hợp không phát hiện được | `test_advanced_features.py` | `f4b7ad3` |
 
 ### Giai đoạn 4: Cài đặt và gỡ lỗi triển khai trên máy thật & máy ảo (01/12)
 
