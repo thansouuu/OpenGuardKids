@@ -20,6 +20,7 @@ Mọi hàm đọc hệ thống đều tiêm được (runner / registry reader) 
 
 import logging
 import subprocess
+import threading
 import time
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
@@ -155,6 +156,8 @@ class BypassDetector:
         self.min_interval = min_interval
         self._clock = clock
         self._last_poll: Optional[float] = None
+        self._worker: Optional[threading.Thread] = None  # lượt quét nền đang chạy / chờ lấy kết quả
+        self._result: Optional[Dict[str, str]] = None
         self.active: Dict[str, str] = {}  # code -> chi tiết ngắn (chỉ ở RAM, hiển thị cho trẻ / nhật ký cục bộ)
 
     # -- tín hiệu -----------------------------------------------------------------
@@ -209,13 +212,44 @@ class BypassDetector:
             logger.debug("Không xác định được quyền của tài khoản đang đăng nhập", exc_info=True)
         return found
 
-    def poll(self, force: bool = False) -> List[str]:
-        """Trả các mã mới phát hiện kể từ lần quét trước. Tự giãn cách `min_interval` giây (quét có chạy lệnh hệ thống)."""
+    def _due(self, force: bool = False) -> bool:
+        """Đủ `min_interval` giây kể từ lần bắt đầu quét trước thì ghi nhận lượt mới và trả True."""
         now = self._clock()
         if not force and self._last_poll is not None and now - self._last_poll < self.min_interval:
-            return []
+            return False
         self._last_poll = now
-        current = self.scan()
+        return True
+
+    def _apply(self, current: Dict[str, str]) -> List[str]:
         new_codes = [code for code in current if code not in self.active]
         self.active = current
         return new_codes
+
+    def poll(self, force: bool = False) -> List[str]:
+        """Quét ĐỒNG BỘ, trả các mã mới phát hiện kể từ lần quét trước. Vòng tick dùng `poll_background`."""
+        return self._apply(self.scan()) if self._due(force) else []
+
+    def poll_background(self) -> List[str]:
+        """
+        Như `poll` nhưng không bao giờ chờ lệnh hệ thống: `scan()` chạy ở luồng phụ, lần gọi sau khi quét xong mới trả
+        kết quả. Luồng phụ chỉ đọc; `active` và danh sách mã mới được cập nhật ở luồng gọi. Mỗi lúc tối đa một lượt quét.
+        """
+        worker = self._worker
+        if worker is not None:
+            if worker.is_alive():
+                return []
+            self._worker = None
+            current, self._result = self._result, None
+            return [] if current is None else self._apply(current)
+        if self._due():
+            self._worker = threading.Thread(target=self._scan_into_result, name="ogk-bypass-scan", daemon=True)
+            self._worker.start()
+        return []
+
+    def _scan_into_result(self) -> None:
+        self._result = self.scan()
+
+    def wait_scan(self, timeout: Optional[float] = None) -> None:
+        """Chờ lượt quét nền hiện tại xong (dùng cho kiểm thử)."""
+        if self._worker is not None:
+            self._worker.join(timeout)

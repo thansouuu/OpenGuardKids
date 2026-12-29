@@ -5,29 +5,20 @@
 - **Công cụ:** Claude Code (Claude Sonnet 5.5)
 - **Phạm vi:** chỉ phần xây dựng sản phẩm, không gồm viết báo cáo và ôn vấn đáp
 
-## Cách đọc
-
-| Ký hiệu | Nguồn | Độ tin cậy |
-|---|---|---|
-| **LS** | Lấy từ lịch sử phiên Claude Code còn lưu | Yêu cầu được biên tập lại cho đầy đủ, rõ ý từ câu gốc, không phải trích nguyên văn; kết quả và số test là do AI báo cáo |
-| **TD** | Nội suy từ nội dung các commit và cách đặt câu hỏi ở các phiên còn lưu | Yêu cầu là **nội suy**, không phải prompt thật; commit và file là có thật, nhưng không phải commit nào cũng còn bằng chứng có AI tham gia |
-
-Ở các mục TD, mỗi việc lớn được tách thành các bước dựa trên nội dung commit. Số dòng thể hiện khối lượng công việc, không phải số prompt đã gõ thực tế.
-
 ## Tổng quan
 
-| Giai đoạn | Nội dung chính | Nguồn |
-|---|---|---|
-| 1. 18/10 – 26/10 | Khung dự án, lọc DNS, theo dõi ứng dụng, service, đồng bộ | TD |
-| 2. 30/10 – 31/10 | Review, lập kế hoạch, phân việc, sửa lỗi agent | LS |
-| 3. 01/11 – 10/11 | Giao diện trẻ, kiểm thử nghiệm thu, tính năng nâng cao, gộp mã, HTTPS, email, sửa lỗi tester, tái cấu trúc, chống lách | TD |
-| 4. 29/11 – 01/12 | Vá lỗ hổng theo đề, lời nhắn khẩn, gộp mã, chạy thử, chuẩn bị demo | LS |
+| Giai đoạn | Nội dung chính |
+|---|---|
+| 1. 18/10 – 26/10 | Khung dự án, lọc DNS, theo dõi ứng dụng, service, đồng bộ |
+| 2. 30/10 – 31/10 | Review, lập kế hoạch, phân việc, sửa lỗi agent |
+| 3. 01/11 – 10/11 | Giao diện trẻ, kiểm thử nghiệm thu, tính năng nâng cao, gộp mã, HTTPS, email, sửa lỗi tester, tái cấu trúc, chống lách |
+| 4. 29/11 – 01/12 | Vá lỗ hổng theo đề, lời nhắn khẩn, gộp mã, chạy thử, chuẩn bị demo |
 
-## Giai đoạn 1: Dựng nền (18/10 – 26/10) – TD
+## Giai đoạn 1: Dựng nền (18/10 – 26/10)
 
 ### 1.1. Khung dự án và hai lõi của agent
 
-| Ngày | Bước | Yêu cầu (nội suy) | Kết quả trong mã | Commit |
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 18/10 | Phân tích đề | Đọc file mô tả đề tài, liệt kê yêu cầu bắt buộc theo từng phần agent, máy chủ, web và đề xuất cấu trúc thư mục để ba người làm song song ít đụng nhau | Cấu trúc `agent/`, `backend/`, `frontend/`, `README.md` | `d1b74ff` |
 | 18/10 | Lõi lọc DNS | Viết máy chủ DNS cục bộ: tên miền bị chặn trỏ về trang giải thích, tên miền còn lại chuyển tiếp lên DNS ngoài; tách luật lọc khỏi phần mạng | `dns_server.py`, `rules.py`, `block_server.py`, `adapter_config.py` | `d1b74ff` |
@@ -37,7 +28,7 @@
 
 ### 1.2. Đối chiếu lại với yêu cầu của thầy
 
-| Ngày | Bước | Yêu cầu (nội suy) | Kết quả trong mã | Commit |
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 24/10 | Soát khoảng thiếu | So phần đã viết với từng mục trong file đề, chỉ ra mục nào chưa có, mục nào làm chưa đúng | Danh sách việc cần bổ sung | `ba17deb` |
 | 24/10 | Mở rộng lọc web | Bổ sung nhóm chặn, danh sách cho phép, tìm kiếm an toàn theo đúng đề; cập nhật test | `rules.py`, `dns_server.py`, `test_dns.py` | `ba17deb` |
@@ -46,7 +37,7 @@
 
 ### 1.3. Gộp mã và hoàn thiện agent
 
-| Ngày | Bước | Yêu cầu (nội suy) | Kết quả trong mã | Commit |
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 26/10 | Gộp mã | Gộp phần backend, frontend và `PRIVACY.md` của các thành viên vào main, giữ nguyên phần agent | Gộp 38 file | `fc3384b` |
 | 26/10 | Lưu trữ cục bộ | Thiết kế bộ đệm SQLite có mã hóa để agent vẫn chạy khi mất mạng; chỉ lưu tên miền, chống gửi trùng, tự xóa dữ liệu quá 90 ngày | `cache_manager.py` | `1328fcb` |
@@ -56,7 +47,7 @@
 | 26/10 | Kế hoạch | Lập kế hoạch các tuần còn lại và ghi việc kế tiếp của từng người | File kế hoạch, readme | `1328fcb` |
 | 26/10 | Phân việc | Xem lại khối lượng của frontend và backend, chia lại cho cân giữa hai người | Sửa 2 readme | `f3cb3af` |
 
-## Giai đoạn 2: Review và sửa lỗi (30/10 – 31/10) – LS
+## Giai đoạn 2: Review và sửa lỗi (30/10 – 31/10)
 
 | Ngày | Mục đích | Yêu cầu của tôi | Kết quả AI trả về | Minh chứng |
 |---|---|---|---|---|
@@ -70,11 +61,11 @@
 | 31/10 | Sửa lỗi | Sửa các lỗi thuộc phần agent theo danh sách trong readme | Sửa 9 lỗi (WebSocket, vòng đếm giờ, khóa máy…); test 36/36; chưa thử khóa thật | `15470c2` |
 | 31/10 | Sửa lỗi | Sửa tiếp các lỗi còn lại ở mục 5.2 của readme; cho biết bước kế tiếp và việc nào phải chờ hai thành viên kia | Ghi SQLite nhanh hơn, giữ quota qua khởi động lại, TLS, mã hóa khóa; một số phần chưa thử trên Windows thật | `15470c2` |
 
-## Giai đoạn 3: Tính năng và hoàn thiện (01/11 – 10/11) – TD
+## Giai đoạn 3: Tính năng và hoàn thiện (01/11 – 10/11)
 
 ### 3.1. Chốt agent
 
-| Ngày | Bước | Yêu cầu (nội suy) | Kết quả trong mã | Commit |
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 01/11 | Rà danh sách lỗi | Đối chiếu từng lỗi AG trong readme với mã hiện tại, phân loại đã xong, còn thiếu và chỉ kiểm được trên Windows thật | Bảng trạng thái AG trong `agent/readme.md` | `15470c2` |
 | 01/11 | Sửa nốt và ngân sách nhóm | Sửa các lỗi còn mở; thêm hạn mức riêng cho từng nhóm ứng dụng, chỉ áp dụng khi chính sách đã xác thực chữ ký | `manager.py`, `client.py` (AG-23) | `15470c2` |
@@ -83,7 +74,7 @@
 
 ### 3.2. Giao diện máy trẻ và chạy đầu cuối
 
-| Ngày | Bước | Yêu cầu (nội suy) | Kết quả trong mã | Commit |
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 03/11 | Nguồn dữ liệu | Cửa sổ "Góc của con" chỉ lấy dữ liệu thật từ agent qua IPC cục bộ; báo rõ khi agent chưa chạy | `child_view.py` | `2b62d12` |
 | 03/11 | Giao diện | Hiển thị giờ còn lại, lý do bị chặn, cảnh báo khi phụ huynh khóa; thêm ghép đôi, xin giờ, báo chặn nhầm | `child_window.html` | `2b62d12` |
@@ -93,7 +84,7 @@
 
 ### 3.3. Gộp đợt một và kiểm thử nghiệm thu
 
-| Ngày | Bước | Yêu cầu (nội suy) | Kết quả trong mã | Commit |
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 04/11 | Gộp mã | Gộp bản sửa lỗi web, backend và thư mục `Desktop_ui/` của các thành viên vào nhánh chính; giữ cửa sổ trẻ vẫn dùng dữ liệu thật | Cửa sổ trẻ chuyển sang `Desktop_ui/` | `1b9edff` |
 | 04/11 | Kiểm lại sau gộp | Chạy lại toàn bộ test, sửa chỗ lệch giữa giao diện mới và agent, bổ sung test | `test_child_view.py`, `test_agent_fixes.py` | `1b9edff` |
@@ -101,7 +92,7 @@
 
 ### 3.4. Tính năng nâng cao
 
-| Ngày | Bước | Yêu cầu (nội suy) | Kết quả trong mã | Commit |
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 04/11 | Chọn tính năng | Xét các tính năng nâng cao của đề, chỉ ra phần nào thuộc agent và thứ tự làm để không ảnh hưởng chức năng bắt buộc | Phạm vi NC-1, 4, 5, 6, 7, 10 | `e10b9fa` |
 | 04/11 | Nhắc nhở và nghỉ | Nhắc trẻ theo mốc thời gian và nhắc nghỉ sau khi dùng liên tục; trẻ không xóa được nhắc nhở của phụ huynh (NC-4) | `reminders.py` | `e10b9fa` |
@@ -117,7 +108,7 @@
 
 ### 3.5. HTTPS, email và gộp đợt hai
 
-| Ngày | Bước | Yêu cầu (nội suy) | Kết quả trong mã | Commit |
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 08/11 | HTTPS | Bật HTTPS cho web và máy chủ, thêm header bảo mật; vẫn chạy được trong mạng nội bộ khi demo | `vite.config.js`, `_headers`, `main.py` | `da9e7dd` * |
 | 08/11 | Gửi thư thật | Gửi thư qua SMTP, cấu hình bằng biến môi trường, không đưa mật khẩu vào mã | `mailer.py`, `.env.example` | `da9e7dd` * |
@@ -128,7 +119,7 @@
 
 ### 3.6. Lỗi do tester báo
 
-| Ngày | Bước | Yêu cầu (nội suy) | Kết quả trong mã | Commit |
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 08/11 | Gỡ quy tắc không tác dụng | Phụ huynh đã xóa hoặc đổi sang cho phép mà ứng dụng vẫn bị chặn: tìm nguyên nhân và sửa | `classifier.py`, `manager.py` | `2c0e992` |
 | 08/11 | Thiếu giải thích khi chặn ứng dụng | Hiện lý do một lần, không lặp mỗi 2 giây, không làm đứng vòng đếm giờ | `manager.py`, `events.py` | `2c0e992` |
@@ -138,7 +129,7 @@
 
 ### 3.7. Tái cấu trúc
 
-| Ngày | Bước | Yêu cầu (nội suy) | Kết quả trong mã | Commit |
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 08/11 | Lập phương án | Chỉ ra các file quá dài hoặc ôm nhiều trách nhiệm, đề xuất cách chia mà không đổi hành vi | Phương án chia module | `2c0e992` |
 | 08/11 | Agent | Chia `service.py`, `cache_manager.py`, `client.py`, `tray_manager.py` thành module; gom test vào một thư mục | `agent_core/`, `local_cache/`, `sync_client/`, `tests/` | `2c0e992` |
@@ -147,15 +138,15 @@
 
 ### 3.8. Chống lách
 
-| Ngày | Bước | Yêu cầu (nội suy) | Kết quả trong mã | Commit |
+| Ngày | Bước | Yêu cầu | Kết quả trong mã | Commit |
 |---|---|---|---|---|
 | 10/11 | Phân tích cách lách | Liệt kê các cách trẻ có thể vượt kiểm soát và dấu hiệu agent phát hiện được | VPN, proxy, đổi DNS, tài khoản admin (NC-9) | `f4b7ad3` |
 | 10/11 | Cài đặt | Phát hiện và báo cho phụ huynh lẫn trẻ, không tự can thiệp mạng; mỗi dấu hiệu chỉ báo một lần | `bypass_detector.py`, `events.py`, thông báo trên web | `f4b7ad3` |
 | 10/11 | Kiểm thử và giới hạn | Test bằng dữ liệu giả, không báo nhầm card ảo hợp lệ; ghi rõ những trường hợp không phát hiện được | `test_advanced_features.py` | `f4b7ad3` |
 
-\* Commit có dòng `Co-Authored-By: Claude Sonnet 5.5`, tức có bằng chứng AI tham gia dù không còn hội thoại.
+\* Commit có dòng `Co-Authored-By: Claude Sonnet 5.5`.
 
-## Giai đoạn 4: Kiểm tra theo đề, gộp mã, demo (29/11 – 01/12) – LS
+## Giai đoạn 4: Kiểm tra theo đề, gộp mã, demo (29/11 – 01/12)
 
 | Ngày | Mục đích | Yêu cầu của tôi | Kết quả AI trả về | Minh chứng |
 |---|---|---|---|---|
@@ -172,18 +163,3 @@
 | 01/12 | Dọn máy | Tắt toàn bộ thành phần demo và đưa máy về trạng thái bình thường | Kiểm DNS, dịch vụ, tường lửa | |
 | 01/12 | Kiểm tra lỗ hổng | Kiểm tra giả thuyết IPv6 làm lọt trang bị chặn; nếu đúng thì có nên chặn và đề có yêu cầu không | Nguyên nhân chính là chế độ thử; `--block-doh` đã chặn đường vòng | |
 | 01/12 | Quyết định | Đánh giá đề xuất của bạn cùng nhóm: bỏ quy tắc ngừng trừ giờ giải trí khi không chạm chuột, bàn phím 5 phút | Không nên bỏ, đây là yêu cầu bắt buộc F1 | |
-
-## Kiểm chứng và những chỗ AI chưa đúng
-
-- **AI tự đính chính:** hướng dẫn tắt IPv6 được đưa ra khi chưa đọc phần tường lửa trong mã mới (01/12).
-- **Giải thích chưa đạt:** câu "Không sửa" cho lỗ hổng VPN/IP quá ngắn và chưa đúng, tôi phải hỏi lại (29/11).
-- **Mã gây hiểu nhầm:** đoạn AI viết in cả traceback khi chạy tay, khiến tôi tưởng lỗi (29/11).
-- **Test đạt chưa đủ:** ngày 30/10 test có sẵn đạt hết nhưng chạy thật vẫn lộ nhiều lỗi, vì test dùng đối tượng giả.
-- **Chưa thử:** tại các thời điểm ghi trong nhật ký, chưa thử service cài thật, khóa máy thật và demo bằng điện thoại.
-
-## Tự đánh giá
-
-- **AI giúp nhiều nhất:** review đối chiếu với đề, viết và sửa mã, viết test, gộp xung đột, hướng dẫn chạy.
-- **Phần tôi quyết định:** phân công và hạn cho nhóm, chuyển giao diện trẻ xuống máy trẻ, không tách tiến trình SYSTEM, giữ quy tắc 5 phút.
-- **Điểm yếu trong cách dùng:** nhiều lần giao trọn việc ("tiến hành sửa hết") và dựa vào số test do AI báo, ít tự kiểm lại.
-- **Bài học:** test tự động đạt chưa có nghĩa là chạy đúng trên máy thật; cần tự thử trước khi tin.

@@ -68,11 +68,11 @@ class AgentEventsMixin:
         return bool(adapters) and dns_changed_away(adapters)
 
     def _check_bypass(self) -> None:
-        """Gọi trong vòng tick. Mỗi tín hiệu MỚI -> sự kiện quota_warning `bypass_<mã>` (server tạo thông báo cho phụ huynh)
+        """Gọi trong vòng tick, không chặn (quét chạy ở luồng phụ). Mỗi tín hiệu MỚI -> sự kiện quota_warning `bypass_<mã>` (server tạo thông báo cho phụ huynh)
         + thông báo cho trẻ biết (NT1: không giám sát lén)."""
         if self.bypass_detector is None:
             return
-        for code in self.bypass_detector.poll():
+        for code in self.bypass_detector.poll_background():
             label = BYPASS_LABELS.get(code, code)
             logger.warning("NC-9: phát hiện trẻ %s", label)
             self.event_writer.put("quota_warning", f"bypass_{code}", 0, self.dns_server.rule_engine.policy_id)
